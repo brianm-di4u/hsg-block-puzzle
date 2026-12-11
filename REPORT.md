@@ -7,6 +7,41 @@ bathhouse tile floor. Wave 1, built 2026-10-28.
 **50 of 50 tests passing**. The tests cover desktop 1280×800 and mobile 390×844, with zero console errors
 and zero external requests. They produce **75 screenshots** (38 desktop, 37 mobile), and every one was opened and inspected.
 
+## Fix: Android Back gesture could leave the game (2026-12-10, branch `fix/android-edge-back`)
+
+**Cause.** Android's gesture navigation reads a touch that starts in the outer ~24 dp of the left or right screen edge and moves
+inward as **Back** (a CSS px is a dp in Android Chrome). When the game is the tab's first page, Back closes the tab, which looks
+like the browser quitting. A scan in Chromium emulating Android at 412x915, 915x412 and 863x256 (the site player's landscape frame)
+found Pause and Sound 10 px from the side edges at all three sizes, and in portrait the board and the tray slots under it 6 px from
+both edges, with the outer pieces about 22 px in. Pieces are dragged from the tray, so a drag from the first or third slot could
+start inside the strip. The game had no Back guard. iPhone Chrome has no side-edge Back gesture, so only Android is affected.
+
+**Fixes (all in `index.html`).**
+- **Android flag.** `IS_ANDROID` from the user agent; at startup `html.android` is set. The CSS and layout changes below apply
+  only under it, so iOS and desktop layouts and the screenshot baselines do not move.
+- **Edge insets (Android only).** `--edge-guard: 32px`. The HUD pads its sides to `max(--edge-guard, safe-area)` (Pause and Sound:
+  10 → 32 px from the edges). The first-game tip's Skip button keeps 32 px too (portrait tip narrower; the landscape tip/toast rail
+  starts at 32 px, and `--rail-w` shrinks by the same amount so it still clears the thermometer). In `computeLayout()` the
+  portrait board and tray keep 24 px from each edge (board 400 → 364 px at 412 wide; frame 6 → 24 px, board cells 22 → 39 px,
+  tray slots 6 → 24 px, so every tray piece is ≥ 35 px in). In landscape the tray slots and the thermometer/Trail queue keep
+  ≥ 32 px from the edges (915x412: tray slots 22 → 32 px from the right edge, or 21 → 33 px from the left with the tray on the left).
+- **Back guard (Android only, while a game is live).** A press (`pointerup`/`click`/`keydown`) in a live game pushes one history
+  entry. A Back then lands on it: a drag or a selected piece is dropped; an open confirm, postcard, pause card or a card opened
+  from the pause card closes, as Escape does; otherwise the game saves and a toast says "Go back again to leave the game." Play is
+  turn-based (the heat only changes when a piece is placed), so nothing needs pausing. The entry is never put back on its own, so
+  the next Back leaves. A Back within 700 ms of a card closing is ignored (on Android the swipe's first touch reaches the page and
+  can already have closed the card from its backdrop). The title screen, the end of a game (results card, Trail win) and
+  "Quit to menu" step off an armed entry, so no dead entry is left behind. New hook `backGuard(opts)` (MECHANICS §10).
+- **Canvas context loss: no change.** The WebGL water already handles `webglcontextlost`/`webglcontextrestored`. The 2D board,
+  backdrop and tile-sprite caches have no context-loss handling; that was out of scope for this fix and is left as a known gap.
+
+**Tests.** New `tests/android-edge.test.mjs` (android-01..04): with `html.android` on, every visible button at the three sizes on
+the title screen, during the first-game tips and in play (tray on the right and on the left) keeps 32 px from both side edges
+(controls wider than 60% of the viewport 12 px), the board cells ≥ 32 px and the board frame and tray slots ≥ 24 px, the HUD does
+not overflow or overlap and the board and tray fit; without Android nothing is clipped and the 412 px portrait board keeps its
+full width; the guard catches one Back (game untouched, toast shown), Back closes the pause card without a toast, and the next
+Back leaves to the page before; the guard never arms on the title screen and is stepped off on Quit to menu and at game over.
+
 ## Visual v2 (2026-10-29)
 
 The visual enhancement pass replaced the procedural art with painted era backdrops of the real Bathhouse Row view,

@@ -159,3 +159,4 @@ Pause and hidden-tab events ramp smoothly and hold/suspend audio without glitche
 | `getLevels()` | all 24 Spring Trail level definitions |
 | `pieces()` | the 40-piece table |
 | `layout()` | board, tray, info strip, and scale rectangles in CSS pixels |
+| `backGuard(opts)` | (2026-12 Android fix) the Android Back guard `{android, armed, onEntry, live, arms, caught}`; `opts.android` turns the Android behaviour (the guard, the `html.android` edge insets and the inset board/tray layout) on or off and relays out, `opts.arm` arms it now if a game is live |

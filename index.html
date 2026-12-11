@@ -442,6 +442,14 @@ table.keys td{padding:4px 6px;border-bottom:1px solid var(--color-border);vertic
 :root.lay-land.tray-left #tip.on{animation:railRightIn var(--dur-toast) var(--ease-settle) both}
 :root.lay-land #tip span{flex:1 1 100%}
 :root.lay-land #tip button{flex:1 1 100%}
+/* Android's Back gesture is a swipe in from either side edge (24 dp by default, ~32 dp at high sensitivity; a CSS px is a dp there).
+   A tap that drifts inside that strip is read as Back and leaves the page, so on Android the HUD buttons and the tip's Skip button
+   keep --edge-guard clear of both side edges (the board and tray move in through computeLayout). iOS and desktop keep their layout. */
+html.android{--edge-guard:32px}
+html.android #hud{padding-left:max(var(--edge-guard),env(safe-area-inset-left));padding-right:max(var(--edge-guard),env(safe-area-inset-right))}
+html.android #tip{width:min(420px,calc(100% - 2 * var(--edge-guard) - env(safe-area-inset-left) - env(safe-area-inset-right)))}
+html.android.lay-land #tip,html.android.lay-land #toast:not(.above),html.android.lay-land #achtoast{left:max(var(--edge-guard),env(safe-area-inset-left))}
+html.android.lay-land.tray-left #tip,html.android.lay-land.tray-left #toast:not(.above),html.android.lay-land.tray-left #achtoast{left:auto;right:max(var(--edge-guard),env(safe-area-inset-right))}
 /* Elevated 4,400-year groundwater aquifer bar & interactive 5-col (<500px) / 6-col (>=500px) >=44px Daily calendar (CD-WF5-05, W6-S2-03) */
 .aquifer{margin:0 0 12px;padding:10px 12px;border-radius:var(--radius-lg);background:var(--color-surface);border:1.5px solid #C9A23F;display:grid;gap:6px}
 .aq-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -3127,6 +3135,14 @@ function rr(g, x, y, w, h, r) { g.beginPath(); addRRPath(g, x, y, w, h, r); }
 // above it (portrait), an open tray shelf, and a one-line caption.
 // Notch and home-bar insets (read from a hidden element padded with env(safe-area-inset-*)). The HUD already grows by
 // the top inset, so the board and tray only avoid the left, right and bottom ones.
+// Android browsers turn a swipe in from either side edge into Back (a 24 dp strip by default, ~32 dp at high sensitivity; a CSS px
+// is a dp there), so a drag or a sloppy tap that starts there can leave the game. On Android (html.android, --edge-guard in CSS)
+// the HUD buttons keep 32 px clear of both side edges and the board and tray keep 24 px, which puts every piece >= 32 px in.
+// BG.android also switches the Back guard (see armBackGuard); iOS and desktop keep their layout.
+const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
+const BG = { android: IS_ANDROID, armed: false, skip: 0, arms: 0, caught: 0 };
+const edgeGuard = () => (BG.android ? 32 : 0);
+let overlayClosedAt = -1e9; // when a dialog or menu card last closed (the Back guard ignores a Back that follows within 700 ms)
 let INS = { l: 0, r: 0, b: 0 };
 function readInsets() {
   const cs = getComputedStyle(document.getElementById('inset')), px = v => Math.max(0, parseFloat(v) || 0);
@@ -3145,7 +3161,7 @@ function computeLayout() {
     const short = H < 480, capH = short ? 30 : (big ? 38 : 34), top = hud + (short ? 6 : 10), availH = H - top - capH - (short ? 8 : 12);
     L.short = short;
     const gap = W <= 640 ? Math.max(10, Math.round(W * 0.022)) : 28;
-    const sideMargin = 8;
+    const sideMargin = Math.max(8, edgeGuard()), infoEdge = Math.max(6, edgeGuard());
     const maxSideBoard = W <= 640 ? Math.max(180, W - 2 * (104 + gap + sideMargin)) : W * 0.56;
     const size = Math.max(168, Math.floor(Math.min(availH, W * 0.56, maxSideBoard, 720)));
     const maxTrayW = Math.floor((W - size) / 2 - gap - sideMargin);
@@ -3162,11 +3178,11 @@ function computeLayout() {
     const infoGap = W <= 640 ? 10 : 18;
     if (S && S.mode === 'trail') {
       const iw = Math.max(76, Math.min(108, bx - (W <= 640 ? 16 : 22)));
-      const ix = left ? Math.min(W - iw - 6, bx + size + (W <= 640 ? 10 : 14)) : Math.max(6, bx - iw - (W <= 640 ? 10 : 14));
+      const ix = left ? Math.min(W - iw - infoEdge, bx + size + (W <= 640 ? 10 : 14)) : Math.max(infoEdge, bx - iw - (W <= 640 ? 10 : 14));
       L.info = { x: ix, y: by, w: iw, h: size };
     } else {
       const iw = 60;
-      const ix = left ? Math.min(W - iw - 6, bx + size + infoGap) : Math.max(6, bx - infoGap - iw);
+      const ix = left ? Math.min(W - iw - infoEdge, bx + size + infoGap) : Math.max(infoEdge, bx - infoGap - iw);
       L.info = { x: ix, y: by, w: iw, h: size };
     }
     L.cap = { x: bx, y: by + size + 8, w: size, h: capH - 8 };
@@ -3180,7 +3196,8 @@ function computeLayout() {
     const maxBoardH = availPort - minTray;
     const maxBoardShare = Math.floor(availPort * 0.72);
     const minBoard = maxBoardH < 216 ? Math.max(180, maxBoardH) : 216;
-    const size = Math.max(minBoard, Math.floor(Math.min(W - 12, maxBoardH, maxBoardShare, 640)));
+    const side = edgeGuard() ? 24 : 6; // the board frame and the tray slots start this far in (Android: out of the Back strip)
+    const size = Math.max(minBoard, Math.floor(Math.min(W - 2 * side, maxBoardH, maxBoardShare, 640)));
     const trayH = Math.max(minTray, Math.min(Math.round(size * 0.58), availPort - size));
     const total = stripH + gap + size + gap + trayH;
     const y0 = hud + Math.max(2, Math.min(28, (H - hud - total - tipRoom) * 0.3));
@@ -3215,7 +3232,7 @@ function resize(force = false) {
   document.documentElement.classList.toggle('lay-land', !!nextLay.land); // authoritative JS orientation sync (CD-WF2-07)
   const laySig = [VW, VH, DPR, INS.l, INS.r, INS.b, nextLay.hud, nextLay.land ? 1 : 0, nextLay.board.x, nextLay.board.y, nextLay.board.size,
     nextLay.slots[0].x, nextLay.slots[0].y, nextLay.slots[0].w, nextLay.slots[0].h, nextLay.info.x, nextLay.info.y, nextLay.info.w, nextLay.info.h,
-    nextLay.cap ? nextLay.cap.h : 0, nextLay.trayScale.toFixed(2), SAVE.settings.bigText ? 1 : 0, SAVE.settings.traySide === 'left' ? 1 : 0].join('|');
+    nextLay.cap ? nextLay.cap.h : 0, nextLay.trayScale.toFixed(2), SAVE.settings.bigText ? 1 : 0, SAVE.settings.traySide === 'left' ? 1 : 0, edgeGuard()].join('|');
   if (!force && laySig === lastLaySig && LAY) return;
   lastLaySig = laySig;
   const cw = Math.round(VW * DPR), ch = Math.round(VH * DPR);
@@ -3232,12 +3249,13 @@ function resize(force = false) {
     rootStyle.removeProperty('--info-h');
     rootStyle.removeProperty('--info-w');
     const left = SAVE.settings.traySide === 'left';
+    const railEdge = Math.max(12, edgeGuard()); // the toast/tip rail starts 12 px in (CSS), or at --edge-guard on Android
     const wingRoom = left
-      ? Math.floor((VW - INS.r) - Math.max(LAY.board.x + LAY.board.size, LAY.info.x + LAY.info.w) - 22)
-      : Math.floor(Math.min(LAY.board.x, LAY.info.x) - INS.l - 22);
+      ? Math.floor((VW - INS.r) - Math.max(LAY.board.x + LAY.board.size, LAY.info.x + LAY.info.w) - 10 - railEdge)
+      : Math.floor(Math.min(LAY.board.x, LAY.info.x) - INS.l - 10 - railEdge);
     const boardRoom = left
-      ? Math.floor((VW - INS.r) - (LAY.board.x + LAY.board.size) - 18)
-      : Math.floor(LAY.board.x - INS.l - 18);
+      ? Math.floor((VW - INS.r) - (LAY.board.x + LAY.board.size) - 6 - railEdge)
+      : Math.floor(LAY.board.x - INS.l - 6 - railEdge);
     const railW = wingRoom >= 120 ? Math.min(300, wingRoom) : Math.max(110, Math.min(150, boardRoom));
     rootStyle.setProperty('--rail-w', railW + 'px');
   }
@@ -6325,6 +6343,7 @@ function replayTips() {
   announce('Tips will show in your next game.');
 }
 function endGame(res) {
+  disarmBackGuard(); // a finished game has nothing left to lose, so Back leaves at once (an Undo from the results re-arms on the next press)
   const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
   if (S.won) S.undoStack = [];
@@ -6770,7 +6789,7 @@ function stepLightbox(delta) {
 }
 function closeLightbox(restore = true) {
   const lb = UI.lightbox; if (!lb) return;
-  UI.lightbox = null;
+  UI.lightbox = null; overlayClosedAt = performance.now();
   $('sc-lightbox').classList.remove('on');
   syncInertness();
   syncTickerTimer();
@@ -6857,6 +6876,8 @@ function showScene(name, restoreEl = null) {
   setTimeout(tipRender, 0);
   const prev = S.scene;
   const subScenes = ['help', 'settings', 'trail', 'cards', 'records'];
+  if (prev !== name && prev !== 'game' && prev !== 'title') overlayClosedAt = performance.now();
+  if (name === 'title' || name === 'over' || name === 'win') disarmBackGuard(); // nothing left to guard: Back leaves at once
   if (subScenes.includes(name) && prev !== name) {
     const prevRoot = SCREENS[prev] ? $(SCREENS[prev]) : null;
     const opener = document.activeElement && prevRoot && prevRoot.contains(document.activeElement) ? document.activeElement : null;
@@ -7692,7 +7713,7 @@ function askConfirm(title, body, yes, no, onYes) {
 }
 function closeConfirm(yes) {
   const c = UI.confirm; if (!c) return;
-  UI.confirm = null; $('sc-confirm').classList.remove('on');
+  UI.confirm = null; $('sc-confirm').classList.remove('on'); overlayClosedAt = performance.now();
   syncInertness();
   syncTickerTimer();
   if (yes) c.onYes();
@@ -8418,6 +8439,45 @@ window.addEventListener('pageshow', () => {
   restoreAudioOnVisible();
 });
 
+// --- Android Back guard ---
+// Android's Back (an edge swipe or the Back key) leaves the page, and on a tab's first page it closes the tab, so a stray swipe
+// would drop a game in progress. While a game is live the page keeps one extra history entry: the first Back lands on it, closes
+// an open card or dialog or says how to leave, and the next Back leaves as usual. The entry is pushed from a press (Chrome skips
+// entries pushed without one) and never put back on its own, so the guard costs at most one extra Back. Play is turn-based (heat
+// only changes when a piece is placed), so a caught Back does not need to pause anything; the game saves after every move anyway.
+const onGuardEntry = () => { try { return !!(history.state && history.state.hsgGuard); } catch (e) { return false; } };
+const backGuardLive = () => BG.android && !!S.tray && S.tray.some(Boolean) && !S.over && S.scene !== 'over' && S.scene !== 'win' && inGame();
+function armBackGuard() {
+  if (BG.armed || !backGuardLive()) return;
+  try { history.pushState({ hsgGuard: 1 }, ''); BG.armed = true; BG.arms++; } catch (e) { /* history locked (sandboxed frame) */ }
+}
+function disarmBackGuard() {
+  if (!BG.armed) return;
+  BG.armed = false;
+  // Step off the entry so the next Back leaves at once instead of landing on a guard that no longer guards anything.
+  if (onGuardEntry()) { BG.skip++; try { history.back(); } catch (e) { BG.skip--; } }
+}
+for (const ev of ['pointerup', 'click', 'keydown']) document.addEventListener(ev, () => { if (BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true }); // after the press's own handler, so Play on the title arms the game it opens
+window.addEventListener('popstate', () => {
+  const was = BG.armed;
+  BG.armed = onGuardEntry();
+  if (BG.skip) { BG.skip--; return; }
+  if (!was || BG.armed) return;
+  BG.caught++;
+  if (UI.drag) cancelDrag({ animate: false });
+  if (S.scene === 'game' && UI.sel >= 0) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
+  // Back closes what is open first, as Escape does.
+  if (UI.confirm) { closeConfirm(false); return; }
+  if (UI.lightbox) { closeLightbox(true); return; }
+  if (S.scene === 'pause') { resumeGame(); return; }
+  if (['help', 'settings', 'trail', 'cards', 'records'].includes(S.scene)) { back(); return; }
+  if (performance.now() - overlayClosedAt < 700) return; // Android hands the swipe's first touch to the page before taking it as Back, and on a backdrop that touch already closed the card
+  if (!backGuardLive()) return;
+  saveResume();
+  toast('Go back again to leave the game.', '', 3500);
+});
+window.addEventListener('pageshow', () => { BG.armed = onGuardEntry(); BG.skip = 0; });
+
 // ===================================================================== TEST HOOKS
 window.__game = {
   seed(n) { SEED_PENDING = n >>> 0; S.rng = n >>> 0; return true; },
@@ -8516,12 +8576,19 @@ window.__game = {
   getLevels() { return LEVELS; },
   pieces() { return PIECES; },
   layout() { return { board: LAY.board, slots: LAY.slots, info: LAY.info, land: LAY.land, trayScale: LAY.trayScale }; },
+  // Android Back guard (see armBackGuard). {android:true|false} turns the Android behaviour (the guard and the edge insets) on or off for tests.
+  backGuard(o) {
+    if (o && typeof o.android === 'boolean') { BG.android = o.android; document.documentElement.classList.toggle('android', o.android); if (!o.android) disarmBackGuard(); resize(true); }
+    if (o && o.arm) armBackGuard();
+    return { android: BG.android, armed: BG.armed, onEntry: onGuardEntry(), live: backGuardLive(), arms: BG.arms, caught: BG.caught };
+  },
 };
 
 // ===================================================================== BOOT
 loadSave();
 const discardedResume = dropBadResume();
 wireDom();
+document.documentElement.classList.toggle('android', IS_ANDROID); // keeps controls out of the Back-gesture edge strips (CSS --edge-guard)
 checkPadConnected();
 if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700 20px Fraunces'), document.fonts.load('900 20px Fraunces')]).then(() => { dirty = true; }, () => {});
 loadArtFor('title');
