@@ -143,6 +143,11 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 #clue-sheet[open]{display:flex}
 #clue-sheet::backdrop{background:transparent}
 #clue-sheet #toast{all:unset;display:block;flex:1;font:600 clamp(13px,3.6vw,17px)/1.23 var(--font-sans)}
+@media (max-height:400px) and (max-width:640px){
+  :root.lay-land #clue-sheet{top:calc(env(safe-area-inset-top) + 2px);padding:3px 6px}
+  :root.lay-land #clue-sheet #toast{font-size:14px;line-height:1.1}
+  :root.lay-land.big #clue-sheet #toast{font-size:15px}
+}
 #clue-sheet button{flex:none;min-width:44px;min-height:44px;padding:0;border-radius:50%;background:#F7CF62;color:#0A2429;font-size:24px}
 #b-undo .cnt{font-weight:800;font-family:var(--font-sans);font-variant-numeric:lining-nums tabular-nums}
 #b-undo.coach{border-color:#F7CF62;background:rgba(46,34,15,.86);box-shadow:0 0 0 2px rgba(247,207,98,.48),0 2px 10px rgba(0,0,0,.4)}
@@ -6068,6 +6073,10 @@ function boardSummary() {
   const coords = cells => cells.map(([r,c]) => 'row ' + r + ' column ' + c).join(', ');
   if (vents.length) parts.push(vents.length + (vents.length === 1 ? ' vent at ' : ' vents at ') + coords(vents) + '.');
   if (stones.length) parts.push(stones.length + (stones.length === 1 ? ' tufa stone at ' : ' tufa stones at ') + coords(stones) + '.');
+  if (S.mode === 'trail') {
+    const tiles = S.board.flatMap((v,i) => v >= 1 && v <= 6 ? [[Math.floor(i/9)+1, i%9+1]] : []);
+    if (tiles.length) parts.push('Glazed tiles at ' + coords(tiles) + '.');
+  }
   if (near.length) parts.push('Nearly full: ' + near.slice(0, 4).join(', ') + '.');
   if (S.mode === 'trail') {
     parts.push('Tray: ' + S.tray.map((t,k) => (k+1) + ' ' + (t ? trailPieceDesc(t.id) : 'empty')).join('; ') + '.');
