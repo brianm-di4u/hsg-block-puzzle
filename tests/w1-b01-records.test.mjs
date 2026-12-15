@@ -62,6 +62,9 @@ tests.push({
             localStorage.setItem(STORE_KEY,JSON.stringify(initial));
             localStorage.removeItem(RUN_KEY);
           },[mode,prior,day]);
+          // A browser delivers storage changes asynchronously between renderers.
+          // Wait for each writer's receipt without refreshing the rival's live SAVE.
+          await b.waitForFunction(()=>JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games===0);
           for (const page of [a,b]) {
             await page.clock.setFixedTime(new Date(2026,11,12,23,59));
             await page.evaluate(()=>loadSave());
@@ -69,10 +72,12 @@ tests.push({
           await setup(a,mode,diff); if (!late) await setup(b,mode,diff);
           for (const page of [a,b]) await page.clock.setFixedTime(new Date(2026,11,13,0,1));
           const aEnd=await end(a,score);
+          await b.waitForFunction(()=>JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games===1);
           if (late) { await b.evaluate(()=>loadSave()); await setup(b,mode,diff); }
           const bEnd=rival?await end(b,rival):null;
           if (bEnd) t.expect(aEnd.run!==bEnd.run,'separate private runs');
           if (aged) for (let i=101;i<=110;i++) { await setup(b,mode,diff); await end(b,i); }
+          if (rival) await a.waitForFunction(n=>JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games===n,aged?12:2);
           const before=await inspect(a);
           t.expect((await a.evaluate(()=>doUndo())).ok,'can reverse');
           const undone=await inspect(a);
