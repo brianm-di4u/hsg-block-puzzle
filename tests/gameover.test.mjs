@@ -259,6 +259,9 @@ export const tests = [
       }, KEY);
       await t.page.click('#b-pause');
       await t.page.click('#b-quit');
+      t.expect(await t.page.isVisible('#sc-confirm') && /Stay/.test(await t.page.textContent('#cf-no')),
+        'a failed Save & Menu offers to stay before returning to title');
+      await t.page.click('#cf-yes');
       const quitToast = await t.page.evaluate(() => {
         const el = document.getElementById('toast');
         return { scene: window.__game.getState().scene, on: el.classList.contains('on'), above: el.classList.contains('above'), z: getComputedStyle(el).zIndex, text: el.textContent };

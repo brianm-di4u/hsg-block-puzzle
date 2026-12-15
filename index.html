@@ -590,6 +590,7 @@ html.android.lay-land.tray-left #tip,html.android.lay-land.tray-left #toast:not(
       <div class="row col">
         <button class="primary" id="cf-no"></button>
         <button id="cf-yes"></button>
+        <button id="cf-other" hidden></button>
       </div>
     </div>
   </div>
@@ -1508,7 +1509,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
   let acknowledged = copy(slot(value));
   function read() {
     const raw = storage.getItem();
-    newer = false;
+    if (newer) return defaults();
     if (raw === null || raw === '') return defaults();
     try { const data = JSON.parse(raw); newer = isNewer(data); return newer ? defaults() : normalize(data); }
     catch { return copy(base); } // Keep the last known valid save if current bytes are corrupt.
@@ -1522,6 +1523,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
   function readResume() {
     try {
       const latest = read();
+      if (newer) return null;
       acknowledged = copy(slot(latest)); pending = null; warned = false;
       value.resume = copy(latest.resume);
       for (const key of ['resumeGeneration', 'resumeRevision']) {
@@ -1538,7 +1540,11 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     catch { if (pending) pending.admitted = true; dirty = true; return { ok: false, conflict: false }; }
     if (newer) { pending = null; return { ok: false, conflict: false, newer: true }; }
     if (pending?.kind === 'replace' && !pending.admitted) {
-      // Only this explicit new-game action may replace a foreign run. Its retry is still exact-slot guarded.
+      // This new game is allowed to replace only the position the player approved.
+      if (opts?.expected && !equal(slot(latest), opts.expected)) {
+        pending = null;
+        return { ok: false, conflict: true };
+      }
       acknowledged = copy(slot(latest)); pending.admitted = true; warned = false;
     }
     const merged = copy(latest), def = defaults(), prevBest = copy(latest.best);
@@ -1627,7 +1633,11 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (wroteResume) { acknowledged = copy(slot(value)); pending = null; warned = false; }
     return { ok: true, conflict, wroteResume, prevBest };
   }
-  return { get value() { return value; }, get newer() { return newer; }, load, readResume, persist };
+  return { get value() { return value; }, get newer() { return newer; }, load, readResume, persist,
+    currentSlot: () => copy(slot(value)),
+    ownsResume: () => equal(slot(value), acknowledged),
+    matches: expected => { try { return equal(slot(read()), expected) && !newer; } catch { return false; } },
+  };
 }
 // END SAVE MERGE CORE
 let saveRevisionCounter = 0;
@@ -1684,18 +1694,26 @@ function normalizeLedger(raw) {
 // leaving Classic's SAVE.resume inside SAVE MERGE CORE untouched so all four modes preserve independent runs.
 const RUN_KEY = 'hs-thermal-blocks-v1-run';
 const RUN_MODES = ['springs', 'daily', 'trail'];
-const RUN_ACK = { springs: undefined, daily: undefined, trail: undefined };
+const RUN_ACK = { springs: null, daily: null, trail: null };
 const RUN_WARNED = { springs: false, daily: false, trail: false };
 function runKey(mode, level, date) { return mode === 'trail' ? level : mode === 'daily' ? date : 'springs'; }
 function emptyRunStore() { return { rv: RESUME_VERSION, springs: null, daily: null, trail: null }; }
 // A save or a stored run from a newer build is never written over (wave-4 ruling 11): the whole visit goes unsaved.
-function runSlotNewer() {
-  try { const o = JSON.parse(localStorage.getItem(RUN_KEY)); return !!o && typeof o.rv === 'number' && o.rv > RESUME_VERSION; } catch (e) { return false; }
-}
+let visitLocked = false;
 function savesLocked() {
-  const locked = SAVE_STORE.newer || runSlotNewer();
-  if (locked) saveNotice('newer');
-  return locked;
+  if (!visitLocked) {
+    try {
+      const save = JSON.parse(localStorage.getItem(STORE_KEY));
+      visitLocked = !!save && typeof save.v === 'number' && save.v > 1;
+    } catch { /* malformed data follows ordinary repair */ }
+    try {
+      const runs = JSON.parse(localStorage.getItem(RUN_KEY));
+      visitLocked ||= !!runs && typeof runs.rv === 'number' && runs.rv > RESUME_VERSION;
+    } catch { /* storage denied or malformed */ }
+    visitLocked ||= SAVE_STORE.newer;
+  }
+  if (visitLocked) saveNotice('newer');
+  return visitLocked;
 }
 const NOTICED = {};
 function saveNotice(kind) {   // each notice is shown once per visit, and waits for a toast that is already up
@@ -1713,7 +1731,7 @@ function readRunStore() {
     if (!raw) return emptyRunStore();
     const o = JSON.parse(raw);
     if (!o || typeof o !== 'object' || Array.isArray(o)) return emptyRunStore();
-    if (typeof o.rv === 'number' && o.rv > RESUME_VERSION) return null;
+    if (typeof o.rv === 'number' && o.rv > RESUME_VERSION) { visitLocked = true; saveNotice('newer'); return null; }
     if (o.rv !== RESUME_VERSION) return emptyRunStore();
     const out = emptyRunStore();
     if (RUN_MODES.includes(o.mode) && o.state && typeof o.state === 'object' && !Array.isArray(o.state)) {
@@ -1776,49 +1794,55 @@ function expandTrailStack(base, rawStack) {
   }
   return out;
 }
-function clearRun(mode = S.mode, onlyKey = null) {
-  if (savesLocked() || !RUN_MODES.includes(mode)) return;
+// Include the key and the payload as well as the revision. Old slots can lack a revision.
+const runToken = entry => entry ? JSON.stringify(entry) : null;
+function changedRun(mode) {
+  if (!RUN_WARNED[mode]) {
+    RUN_WARNED[mode] = true;
+    const entry = readRunStore()?.[mode];
+    const other = entry && entry.key !== runKey(mode, S.level, S.daily);
+    toast(other ? 'A different game is saved' : 'Saved game changed in another tab',
+      'Your saved position is safe. You can keep playing this board here.', 6000, { above:true });
+  }
+  return false;
+}
+function ownsRun(mode, entry, key) {
+  return !RUN_WARNED[mode] && RUN_ACK[mode] === runToken(entry) && (!entry || entry.key === key);
+}
+function clearRun(mode, key) {
+  if (savesLocked() || !RUN_MODES.includes(mode)) return false;
   try {
     const store = readRunStore();
-    if (!store) return;
-    if (!store[mode]) { RUN_ACK[mode] = null; RUN_WARNED[mode] = false; return; }
-    if (onlyKey !== null && store[mode].key !== onlyKey) {
-      RUN_ACK[mode] = store[mode].rev;
-      RUN_WARNED[mode] = false;
-      return;
-    }
+    if (!store) return false;
+    if (!ownsRun(mode, store[mode], key)) return changedRun(mode);
+    if (!store[mode]) return true;
     store[mode] = null;
     if (RUN_MODES.every(m => !store[m])) localStorage.removeItem(RUN_KEY);
     else localStorage.setItem(RUN_KEY, JSON.stringify(store));
     RUN_ACK[mode] = null; RUN_WARNED[mode] = false;
-  } catch (e) { /* storage unavailable */ }
+    return true;
+  } catch { return false; }
 }
-function saveRun() {
+function saveRun(replace = null) {
   if (savesLocked() || S.over || !RUN_MODES.includes(S.mode)) return false;
   try {
     const store = readRunStore();
     if (!store) return false;
     const mode = S.mode;
-    const curRev = store[mode] ? store[mode].rev : null;
-    if (RUN_ACK[mode] !== undefined && curRev !== RUN_ACK[mode]) {
-      if (!RUN_WARNED[mode]) {
-        RUN_WARNED[mode] = true;
-        toast('Saved game changed in another tab', 'This game is still playable here. Continue from the title to use the saved game, or start a new game.', 6000, { above: true });
-      }
-      return false;
-    }
+    if (replace ? replace.mode !== mode || replace.token !== runToken(store[mode]) :
+        !ownsRun(mode, store[mode], runKey(mode, S.level, S.daily))) return changedRun(mode);
     const state = snapshot();
     state.undoStack = mode === 'trail' ? S.undoStack.slice(-60).map(compactTrailSnap) : [];
     const rev = nextRevision();
     store[mode] = { key: runKey(mode, S.level, S.daily), rev, updatedAt: Date.now(), state };
     localStorage.setItem(RUN_KEY, JSON.stringify(store));
-    RUN_ACK[mode] = rev; RUN_WARNED[mode] = false;
+    RUN_ACK[mode] = runToken(store[mode]); RUN_WARNED[mode] = false;
     return true;
   } catch (e) { return false; /* storage unavailable: the run just will not survive a reload */ }
 }
 function savedRunEntry(mode, key = mode === 'springs' ? 'springs' : null) {
   try {
-    if (SAVE_STORE.newer || runSlotNewer() || !RUN_MODES.includes(mode)) return null;
+    if (savesLocked() || !RUN_MODES.includes(mode)) return null;
     const store = readRunStore();
     if (!store) return null;
     const entry = store[mode];
@@ -1853,7 +1877,7 @@ function persist(intent = 'none', opts = null) {
   if (result.newer) saveNotice('newer');
   else if (!result.ok) saveNotice('blocked');
   if (result.conflict) toast('Saved game changed in another tab', 'This game is still playable here. Continue from the title to use the saved game, or start a new game.', 6000, { above: true });
-  return result.ok;
+  return result.ok && (intent === 'none' || result.wroteResume);
 }
 
 let S = freshGame('classic');
@@ -5805,6 +5829,7 @@ function newGame(opts = {}) {
   cancelCountUp();
   const mode = opts.mode || 'classic';
   const rKey = runKey(mode, opts.level, opts.date || todayStr());
+  if (opts.replace && !offerCurrent(opts.replace)) { staleOffer(); return S; }
   const keptEntry = opts.resume && RUN_MODES.includes(mode) ? savedRunEntry(mode, rKey) : null;
   const kept = keptEntry ? keptEntry.state : null;
   let g;
@@ -5827,18 +5852,18 @@ function newGame(opts = {}) {
     g.provBest = null;
     g.ledger = normalizeLedger(kept.ledger);
     if (mode === 'trail') g.undoStack = expandTrailStack(g, rawStack);
-    RUN_ACK[mode] = keptEntry.rev;
+    RUN_ACK[mode] = runToken(keptEntry);
     RUN_WARNED[mode] = false;
   } else {
     g = freshGame(mode);
     if (RUN_MODES.includes(mode)) {
-      if (!opts.resume) {
-        clearRun(mode, rKey);
-        if (mode === 'springs' && SAVE.resume && SAVE.resume.mode === 'springs') { SAVE.resume = null; persist('clear'); }
-      } else {
-        const curStore = readRunStore();
-        RUN_ACK[mode] = curStore && curStore[mode] ? curStore[mode].rev : null;
-        RUN_WARNED[mode] = false;
+      // Starting a different stop, a new day or a replay confers no right to a stored run.
+      // Only a matching confirmation can grant that right.
+      RUN_WARNED[mode] = false;
+      RUN_ACK[mode] = opts.replace?.token ?? null;
+      if (opts.replace?.token) clearRun(mode, opts.replace.key);
+      if (mode === 'springs' && opts.replace?.classic && SAVE.resume?.mode === 'springs') {
+        SAVE.resume = null; persist('replace', { expected:opts.replace.classic });
       }
     }
     const seeded = opts.seed != null || SEED_PENDING != null;
@@ -5861,7 +5886,11 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
   syncGauges(true);
-  if (mode === 'classic') { SAVE.resume = null; persist('replace'); }
+  if (mode === 'classic') {
+    SAVE.resume = null;
+    if (opts.replace) persist('replace', { expected:opts.replace.classic });
+    else persist('clear');
+  }
   clearSuspendedNotices();
   hideToast();
   clearGoalToasts();
@@ -6073,10 +6102,11 @@ function saveResume() {
     SAVE.resume = snapshot();
     SAVE.resume.undoStack = [];
     SAVE.resume.updatedAt = Date.now();
-    persist('update');
+    return persist('update');
   } else if (RUN_MODES.includes(S.mode)) {
-    if (S.placed > 0 || (S.mode === 'trail' && S.undosUsed > 0)) saveRun();
+    if (S.placed > 0 || (S.mode === 'trail' && S.undosUsed > 0)) return saveRun();
   }
+  return true;
 }
 // Hint (S2-12), Classic, Daily Soak and Springs: one per tray. A one-move search over every place each tray piece can go. It prefers a
 // move after which the pieces left can still all be placed, then one that clears the most (vents and tufa count extra), then one that
@@ -7169,6 +7199,7 @@ function fillTitle() {
   const d = SAVE.best.daily[todayKey], dailySaved = !!savedRun('daily', todayKey);
   const run = dailyStreak(), streak = run ? run + '-day streak · ' : '';
   $('daily-sub').textContent = dailySaved ? 'Run in progress · tap to continue' : d ? streak + 'Today’s best: ' + d.toLocaleString('en-US') : run ? streak + 'play today to keep it' : 'Today’s board on this device · ' + todayShort;   // the date stays on one line
+  UI.dailyOffer = dailySaved ? todayKey : null;
   $('daily-mtag').textContent = dailySaved ? 'In progress' : d ? (run ? run + 'd · ' + d.toLocaleString('en-US') : 'Best ' + d.toLocaleString('en-US')) : run ? run + 'd streak · ' + todayShort : '8 tufa · ' + todayShort;
   const dailyBtn = document.querySelector('#sc-title [data-mode="daily"]');
   if (dailyBtn) dailyBtn.classList.toggle('unplayed', !d && !dailySaved);
@@ -7675,6 +7706,10 @@ function setSetting(k, v) {
 function wireDom() {
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode(b.dataset.mode); }));
   $('cf-yes').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeConfirm(true); });
+  $('cf-other').addEventListener('click', () => {
+    const other = UI.confirm?.other;
+    if (other) { closeConfirm(false); other(); }
+  });
   $('cf-no').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); closeConfirm(false); });
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); showScene(b.dataset.go); }));
   document.querySelectorAll('[data-back],[data-close]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); back(); }));
@@ -7701,8 +7736,8 @@ function wireDom() {
   $('b-pause').addEventListener('click', () => { audioInit(); pauseGame(); });
   $('b-resume').addEventListener('click', resumeGame);
   $('b-restart').addEventListener('click', () => { sfx('click'); askRestart(); });
-  $('b-pause-trail').addEventListener('click', () => { audioInit(); sfx('click'); saveResume(); showScene('trail'); });
-  $('b-quit').addEventListener('click', () => { sfx('click', { dir: -1 }); saveResume(); showScene('title'); });
+  $('b-pause-trail').addEventListener('click', () => { audioInit(); sfx('click'); saveAndLeave('trail'); });
+  $('b-quit').addEventListener('click', () => { sfx('click', { dir: -1 }); saveAndLeave('title'); });
   $('b-again').addEventListener('click', () => { sfx('click', { dir: 1 }); restart(); });
   $('b-ov-trail').addEventListener('click', () => { audioInit(); sfx('click'); showScene('trail'); });
   $('b-menu1').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });
@@ -7768,9 +7803,11 @@ function goalSentence() {
   return 'Goal: fill a row, column or 3×3 pool to clear it, and keep going until no piece fits.';
 }
 // A small yes/no card for the two actions that throw a run away. The safe answer has the focus; Escape means no.
-function askConfirm(title, body, yes, no, onYes) {
+function askConfirm(title, body, yes, no, onYes, otherLabel = '', other = null) {
   $('cf-title').textContent = title; $('cf-body').textContent = body; $('cf-yes').textContent = yes; $('cf-no').textContent = no;
-  UI.confirm = { onYes, from: document.activeElement };
+  $('cf-other').hidden = !other;
+  $('cf-other').textContent = otherLabel;
+  UI.confirm = { onYes, other, from: document.activeElement };
   suspendNotices(false);
   $('sc-confirm').classList.add('on');
   bumpUiSettle(220);
@@ -7803,16 +7840,55 @@ function savedRunWorth(mode) {
   }
   return null;
 }
+function savedOffer(mode) {
+  const entry = RUN_MODES.includes(mode) ? readRunStore()?.[mode] : null;
+  const legacy = mode === 'springs' && !entry && SAVE.resume?.mode === 'springs';
+  return { mode, key:entry?.key, token:runToken(entry),
+    classic:mode === 'classic' || legacy ? SAVE_STORE.currentSlot() : null };
+}
+function offerCurrent(offer) {
+  if (savesLocked()) return false;
+  if (offer.classic && !SAVE_STORE.matches(offer.classic)) return false;
+  return offer.mode === 'classic' || runToken(readRunStore()?.[offer.mode]) === offer.token;
+}
+function staleOffer() {
+  if (S.scene === 'title' && !savesLocked()) { SAVE_STORE.readResume(); fillTitle(); }
+  if (!savesLocked()) toast('Saved game changed in another tab', 'Check the saved position again before replacing it.', 6000, { above:true });
+  resumeNotices();
+  if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
+}
+function saveAndLeave(destination) {
+  const leave = () => showScene(destination);
+  if (!(S.placed || S.undosUsed) || saveResume()) return leave();
+  const offer = savedOffer(S.mode);
+  const other = offer.token && offer.key !== runKey(S.mode, S.level, S.daily) && !savesLocked();
+  const label = other && (S.mode === 'trail' ? LEVELS.find(l => l.id === offer.key)?.name : offer.key);
+  askConfirm('Leave without saving?', label ? 'You already have a saved game for ' + label + '. Keep it or replace it with this board.' :
+    'This board could not be saved. If you leave, your latest moves here will be lost.',
+    'Leave without saving', 'Stay here', leave, 'Replace saved game', other ? () => {
+      if (!offerCurrent(offer)) return staleOffer();
+      if (saveRun(offer)) leave();
+      else saveNotice('blocked');
+    } : null);
+}
 function startMode(mode) {
-  const w = (mode === 'classic' || mode === 'springs') && savedRunWorth(mode);
-  if (!w) return newGame({ mode, resume: mode === 'daily' || mode === 'trail' });
+  if (mode === 'daily') return newGame({ mode, date:(S.scene === 'title' && UI.dailyOffer) || todayStr(), resume:true });
+  if (mode !== 'classic' && mode !== 'springs') return newGame({ mode, resume:true });
+  if (savesLocked()) return newGame({ mode });
+  SAVE_STORE.readResume();
+  const offer = savedOffer(mode), w = savedRunWorth(mode);
+  if (!w) return newGame({ mode });
   const name = { classic: 'Classic', springs: 'Springs' }[w.mode];
-  askConfirm('Start a new game?', 'Your saved ' + name + ' run at ' + w.score.toLocaleString('en-US') + ' points will be replaced.', 'Start new game', 'Keep my saved run', () => newGame({ mode }));
+  askConfirm('Start a new game?', 'Your saved ' + name + ' run at ' + w.score.toLocaleString('en-US') + ' points will be replaced.',
+    'Start new game', 'Keep my saved run', () => newGame({ mode, replace:offer }),
+    'Resume ' + name, () => offerCurrent(offer) ? resumeSaved(mode) : staleOffer());
 }
 function askRestart() {
   if (S.over || !(S.placed > 0)) return restart();
   const what = S.mode === 'trail' ? 'puzzle' : S.mode === 'daily' ? 'Daily Soak' : 'game';
-  askConfirm('Restart this ' + what + '?', S.mode === 'trail' ? 'Your moves so far will be undone.' : 'You are at ' + S.score.toLocaleString('en-US') + ' points. They will be lost.', 'Restart', 'Keep playing', restart);
+  const offer = savedOffer(S.mode);
+  const owns = S.mode === 'classic' ? SAVE_STORE.ownsResume() && SAVE_STORE.matches(offer.classic) : ownsRun(S.mode, readRunStore()?.[S.mode], runKey(S.mode, S.level, S.daily));
+  askConfirm('Restart this ' + what + '?', S.mode === 'trail' ? 'Your moves so far will be undone.' : 'You are at ' + S.score.toLocaleString('en-US') + ' points. They will be lost.', 'Restart', 'Keep playing', () => restart(owns ? offer : null));
 }
 function pauseGame() { if (S.scene === 'game' && !S.over) { AU.pendingResumeSfx = false; cancelDrag({ animate: false }); UI.sel = -1; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; if (UI.pausedAt == null) UI.pausedAt = performance.now(); PERF.n = 0; PERF.sum = 0; $('pause-goal').textContent = goalSentence(); sfx('pause'); showScene('pause'); } }
 function resumeGame() {
@@ -7834,14 +7910,11 @@ function resumeGame() {
     sfx('resume');
   }
 }
-function restart() {
-  if (S.mode === 'trail') newGame({ mode: 'trail', level: S.level });
-  else if (S.mode === 'daily') {
-    const today = todayStr();
-    if (S.daily && S.daily !== today) clearRun('daily', S.daily);
-    newGame({ mode: 'daily', date: today });
+function restart(replace = null) {
+  if (!replace && !S.over && RUN_MODES.includes(S.mode) && ownsRun(S.mode, readRunStore()?.[S.mode], runKey(S.mode, S.level, S.daily))) {
+    replace = savedOffer(S.mode);
   }
-  else newGame({ mode: S.mode });
+  newGame({ mode:S.mode, level:S.level, date:todayStr(), replace });
 }
 function resumeSaved(preferredMode = null) {
   cancelDrag({ animate: false });
@@ -7852,7 +7925,7 @@ function resumeSaved(preferredMode = null) {
   let r = null;
   if (mode === 'springs') {
     const e = savedRunEntry('springs', 'springs');
-    if (e) { r = e.state; RUN_ACK.springs = e.rev; RUN_WARNED.springs = false; }
+    if (e) { r = e.state; RUN_ACK.springs = runToken(e); RUN_WARNED.springs = false; }
     else {
       const sr = SAVE_STORE.readResume(); SAVE = SAVE_STORE.value;
       if (sr && validResume(sr, ['springs']) && !sr.over) r = sr;
