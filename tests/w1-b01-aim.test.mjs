@@ -106,6 +106,16 @@ tests.push({
           t.equal([contact.score,contact.placed],[4,1],'one four');
           t.equal(contact.cells.flatMap((v,i)=>v?[i]:[]),[0,1,2,3].map(i=>r*9+c+i),'exact four cells');
         }
+        if (kind==='drag' && height===568 && !big) {
+          const next=await points(p,2,0,0);
+          await touch(session,'touchStart',next.from);
+          const pickup=await sample(p);
+          t.expect(pickup.drag!=null,'next pickup allowed during landing');
+          t.equal(layout(pickup),layout(held),'second pickup inherits fixed transform');
+          await touch(session,'touchCancel');
+          t.equal(state(await sample(p)),state(contact),'second cancel preserves first turn');
+          contact.nextPickup={time:pickup.time,drag:pickup.drag,from:next.from,board:pickup.board};
+        }
         const frames=await p.evaluate(async()=>{
           const frames=[];
           while (FX.some(f=>['land','return'].includes(f.type)) && frames.length<90) {
@@ -131,7 +141,7 @@ tests.push({
   async run(t) {
     const p=t.page, session=await p.context().newCDPSession(p);
     const traces=[];
-    for (const [width,height] of phones.slice(1)) {
+    for (const [width,height] of phones) {
       await size(p,width,height);
       for (const mode of ['classic','springs','daily','trail']) {
         await p.evaluate(()=>{
@@ -195,6 +205,17 @@ tests.push({
     await session.detach();
     await mkdir(t.shotDir,{recursive:true});
     await writeFile(join(t.shotDir,'b01-rotation.json'),JSON.stringify(traces));
+    const sweep=[];
+    await p.evaluate(()=>{setSetting('bigText',true);window.__game.backGuard({android:true});});
+    for (let width=320;width<=430;width++) {
+      await size(p,width,568);
+      const {board,slots,controls}=await sample(p);
+      t.expect(board.x>=0 && board.x+board.size<=width+.1 &&
+        slots.every(s=>s.w>=44 && s.h>=44 && s.x>=0 && s.x+s.w<=width+.1) &&
+        controls.every(c=>c.width>=44 && c.height>=44 && c.x>=0 && c.x+c.width<=width+.1),'portrait bounds '+width);
+      sweep.push({width,board,slots,controls});
+    }
+    await writeFile(join(t.shotDir,'b01-sweep.json'),JSON.stringify(sweep));
   },
 },{
   name:'Mouse and keyboard keep target across Skip and real orientation changes cost no turn',
@@ -208,7 +229,7 @@ tests.push({
       if (keyboard) {
         await p.keyboard.press('1');
         await p.keyboard.press('ArrowUp');await p.keyboard.press('ArrowUp');
-        await p.keyboard.press('ArrowLeft');
+        t.equal(await p.evaluate(()=>[UI.ghost.r,UI.ghost.c]),[2,2],'keyboard targets intended origin');
       } else {
         await p.mouse.move(pts.from.x,pts.from.y);await p.mouse.down();
         await p.mouse.move(pts.target.x,pts.target.y);

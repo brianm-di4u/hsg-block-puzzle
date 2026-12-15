@@ -7780,7 +7780,36 @@ function setSetting(k, v) {
   return SAVE.settings;
 }
 
+// A fast canvas drag can suppress the browser's next compatibility click.
+// For Pause and the last-move rescue, deliver one stationary touch through
+// the ordinary button handler. Mouse, key and assistive clicks stay native.
+function wirePostDragTap(button) {
+  let start;
+  const cancel = () => { start = null; };
+  const near = t => start && t.identifier === start.id &&
+    Math.hypot(t.clientX - start.x, t.clientY - start.y) <= 12;
+  button.addEventListener('touchstart', e => {
+    const t = e.changedTouches[0];
+    start = !button.disabled && e.touches.length === 1 ?
+      { id:t.identifier, x:t.clientX, y:t.clientY, scene:S.scene } : null;
+  }, { passive:true });
+  button.addEventListener('touchmove', e => {
+    if (e.touches.length !== 1 || !near(e.touches[0])) cancel();
+  }, { passive:true });
+  button.addEventListener('touchcancel', cancel);
+  button.addEventListener('touchend', e => {
+    const t = e.changedTouches[0];
+    const tap = !e.touches.length && near(t) && start.scene === S.scene &&
+      button.contains(document.elementFromPoint(t.clientX, t.clientY));
+    cancel();
+    if (!tap || !e.cancelable || e.defaultPrevented || button.disabled) return;
+    e.preventDefault();
+    button.click();
+  }, { passive:false });
+}
 function wireDom() {
+  wirePostDragTap($('b-pause'));
+  wirePostDragTap($('b-ovundo'));
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode(b.dataset.mode); }));
   $('cf-yes').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeConfirm(true); });
   $('cf-other').addEventListener('click', () => {
