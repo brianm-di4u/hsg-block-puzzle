@@ -48,6 +48,32 @@ test('run-owned results survive late rivals, withdrawal and eviction without mat
     assert.equal(store.saved.best.classic,score);
   }
 });
+test('a resumed 900 ending at 845 owns only its original Daily or Master row, including offline', () => {
+  for (const mode of ['daily','springs']) for (const offline of [false,true]) for (const aged of [false,true]) {
+    const store = rig(defaultSave()), a = store.tab(), b = offline ? a : store.tab();
+    a.load(); b.load();
+    const diff = mode === 'daily' ? 'standard' : 'master';
+    const finish = (client,id,score,withdraw=false) => {
+      client.stageResult({id,mode,diff,daily:'2026-12-12',score,finish:id+'-'+score,withdraw,
+        lines:0,springs:0,boiled:0,ledger:{games:id==='a' && score===845 ? 1 : 0}});
+      if (!offline) assert.ok(client.persist().ok);
+    };
+    finish(a,'a',900);
+    finish(a,'a',900,true);
+    const rivals = aged ? Array.from({length:10},(_,i)=>901+i) : [901,900];
+    rivals.forEach((score,i)=>finish(b,'b'+i,score));
+    const list = s => mode==='daily' ? s.stats.recent.daily : s.stats.recentDiff.master.springs;
+    const before = offline ? a.value : store.saved;
+    const owners = [...before.recentOwners[mode+':'+diff]];
+    assert.deepEqual(list(before),[900,...rivals].slice(-10));
+    finish(a,'a',845);
+    const after = offline ? a.value : store.tab().load();
+    assert.deepEqual(list(after),aged ? rivals : [845,901,900]);
+    assert.deepEqual(after.recentOwners[mode+':'+diff],owners);
+    assert.equal(after.stats.games,1+rivals.length);
+  }
+});
+
 test('damaged history falls back to empty and keeps at most the last ten numbers', () => {
   const bad = copy(defaultSave());
   bad.stats.recent = { classic: [1, 2, 'x', null, 3, -4, 5, 6, 7, 8, 9, 10, 11, 12, 13], springs: 'no', daily: { a: 1 }, extra: [1] };
