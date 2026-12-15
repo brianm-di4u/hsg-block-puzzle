@@ -130,10 +130,20 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 #hud .mode.hintable:hover{border-color:#F7CF62;background:rgba(8,24,28,.78)}
 #hud button{display:flex;align-items:center;justify-content:center;gap:4px;padding:6px 10px;border-radius:999px;background:rgba(8,24,28,.62);border:1.5px solid rgba(240,207,117,.65);color:#F4F2EC;box-shadow:0 2px 8px rgba(0,0,0,.35);transition:transform var(--dur-tap) var(--ease-press),border-color 120ms ease-out,background-color 120ms ease-out}
 #hud button:hover{border-color:#F7CF62;background:rgba(8,24,28,.8)}
-#hud button:active:not(:disabled){transform:scale(.94)}
+#hud button:active:not(:disabled){border-color:#F7CF62;background:#122F32}
+#hud button:active:not(:disabled) svg{transform:scale(.94)}
 #hud button:disabled{opacity:1;background:rgba(8,24,28,.45);border:1.5px solid rgba(240,207,117,.28);color:#B8C2BF}
 #hud svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#b-hint[hidden]{display:none}
+#b-hint[hidden],#hud #b-clue[hidden]{display:none}
+#hud #b-clue{flex-direction:column;gap:0;padding:2px 4px;line-height:1.1;font-size:12px;font-weight:750}
+#hud #b-clue svg{width:19px;height:19px;color:#F7CF62}
+#hud.mixed #h-goal{justify-content:center;gap:3px}
+#hud.mixed #h-goal span{font:700 clamp(12px,3.6vw,16px)/1.1 var(--font-sans);text-transform:none;letter-spacing:0;margin:0}
+#clue-sheet{position:fixed;inset:calc(env(safe-area-inset-top) + 3px) 0 auto;margin:0 auto;width:min(610px,calc(100% - 2 * var(--edge-guard,12px) - env(safe-area-inset-left) - env(safe-area-inset-right)));max-width:calc(100% - 16px);padding:5px 8px;gap:8px;align-items:center;background:#0A2429;color:#FFF7E0;border:1px solid #E7C875;border-radius:14px;box-shadow:0 4px 16px #061A1F80}
+#clue-sheet[open]{display:flex}
+#clue-sheet::backdrop{background:transparent}
+#clue-sheet #toast{all:unset;display:block;flex:1;font:600 clamp(13px,3.6vw,17px)/1.23 var(--font-sans)}
+#clue-sheet button{flex:none;min-width:44px;min-height:44px;padding:0;border-radius:50%;background:#F7CF62;color:#0A2429;font-size:24px}
 #b-undo .cnt{font-weight:800;font-family:var(--font-sans);font-variant-numeric:lining-nums tabular-nums}
 #b-undo.coach{border-color:#F7CF62;background:rgba(46,34,15,.86);box-shadow:0 0 0 2px rgba(247,207,98,.48),0 2px 10px rgba(0,0,0,.4)}
 #b-sound{margin-left:6px;background:rgba(8,24,28,.50);border-color:rgba(240,207,117,.45)}
@@ -542,11 +552,15 @@ html.android.lay-land.tray-left #tip,html.android.lay-land.tray-left #toast:not(
     <div class="mode" id="h-mode">Classic</div>
   </div>
   <button id="b-hint" aria-label="Hint" title="Hint (H): show one good move, once for each tray"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/></svg></button>
+  <button id="b-clue" hidden title="Read the written clue (H)" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Clue</button>
   <button id="b-undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span class="cnt" id="h-undo">1</span></button>
   <button id="b-sound" aria-label="Sound on" aria-pressed="true" title="Mute / Unmute (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="snd-wave" d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/><path id="snd-slash" d="M16 9l5 6M21 9l-5 6" style="display:none"/></svg></button>
 </header>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<dialog id="clue-sheet" aria-label="Spring Trail clue" aria-describedby="toast">
+  <button id="clue-close" aria-label="Close clue" autofocus>×</button>
+</dialog>
 <div id="live" class="sr" aria-live="polite"></div>
 <div id="achtoast" role="status" aria-live="polite"></div>
 <div id="tip" role="group" aria-label="Tip"><span id="tip-text"></span><button id="tip-skip" type="button">Skip tips</button></div>
@@ -710,8 +724,8 @@ html.android.lay-land.tray-left #tip,html.android.lay-land.tray-left #toast:not(
       <table class="keys">
         <tr><td>Mouse</td><td>Drag a piece and drop it. Or click a piece, then click the board.</td></tr>
         <tr><td>Touch</td><td>Drag a piece onto the board (it floats above your finger and snaps to the nearest open spot). Prefer tapping? Turn on <b>Tap to place</b> in Settings: tap a piece, tap the board to preview, and tap the preview to place.</td></tr>
-        <tr><td>Keyboard</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, or <kbd>Tab</kbd> pick a piece · arrows move · <kbd>Enter</kbd>/<kbd>Space</kbd> place · <kbd>V</kbd> next valid spot · <kbd>R</kbd> board summary · <kbd>U</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>H</kbd> hint · <kbd>M</kbd> mute · <kbd>P</kbd> pause · <kbd>Esc</kbd> cancel or pause</td></tr>
-        <tr><td>Gamepad</td><td>D-pad or left stick moves · <kbd>A</kbd> places · <kbd>B</kbd> cancels piece or undoes (back in menus) · <kbd>LB</kbd>/<kbd>RB</kbd> pick a piece · <kbd>Y</kbd> hint · <kbd>Start</kbd> pauses</td></tr>
+        <tr><td>Keyboard</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, or <kbd>Tab</kbd> pick a piece · arrows move · <kbd>Enter</kbd>/<kbd>Space</kbd> place · <kbd>V</kbd> next valid spot · <kbd>R</kbd> board summary · <kbd>U</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>H</kbd> hint (written Clue in Spring Trail) · <kbd>M</kbd> mute · <kbd>P</kbd> pause · <kbd>Esc</kbd> cancel or pause</td></tr>
+        <tr><td>Gamepad</td><td>D-pad or left stick moves · <kbd>A</kbd> places · <kbd>B</kbd> cancels piece or undoes (back in menus) · <kbd>LB</kbd>/<kbd>RB</kbd> pick a piece · <kbd>Y</kbd> hint (written Clue in Spring Trail) · <kbd>Start</kbd> pauses</td></tr>
       </table>
       <p class="muted">Undo: one per round by default in Classic and Springs (change it in Settings), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs.</p>
       <div class="row"><button id="b-tips-help" type="button">Show tips again</button></div>
@@ -3981,9 +3995,14 @@ function drawTrailInfo(lv) {
         }
       });
     }
-    const line = infoLine(); let lfs = big ? 16 : 14;
-    for (; lfs > 12; lfs--) { if (measureW(lfs + 'px ' + FONT_SANS, line) <= I.w - 28) break; }
-    text(line, I.x + 14, I.y + I.h - (big ? 16 : 15), lfs, '#E2DDD0', 'left', 'sans');
+    const remaining = S.tray.filter(Boolean).length + S.queue.length;
+    const supply = remaining + (remaining === 1 ? ' piece' : ' pieces');
+    const lines = [infoLine(), (lv ? lv.name + ' · ' : '') + supply, supply];
+    const fits = (s, fs) => measureW(fs + 'px ' + FONT_SANS, s) <= I.w - 20;
+    const line = lines.find(s => fits(s, 12)) || supply;
+    let fs = big ? 16 : 14;
+    while (fs > 12 && !fits(line, fs)) fs--;
+    text(line, I.x + 10, I.y + I.h - (big ? 16 : 15), fs, '#E2DDD0', 'left', 'sans');
   }
 }
 function syncGauges(snap = false, opts = null) {
@@ -5620,7 +5639,40 @@ function chan1Next() {
     toast(q.title, q.body, q.ms);
   }
 }
+// During a manual reread the same caption rail sits in a transparent native dialog.
+// Only its close button is active. The board stays visible, including the aimed piece.
+function readClue() {
+  if (S.scene !== 'game' || S.mode !== 'trail' || S.over || UI.drag || UI.confirm) return;
+  const sheet = $('clue-sheet'), el = $('toast');
+  const lv = LEVELS.find(l => l.id === S.level);
+  if (sheet.open || !lv || !lv.hint || el.classList.contains('above')) return;
+  if (UI.tabAim) { Object.assign(UI, UI.tabAim); dirty = true; }
+  UI.tabAim = null;
+  UI.clueReturn = UI.sel < 0 && document.activeElement === $('b-clue') ? $('b-clue') : cv;
+  audioInit(); sfx('click', { soft: 0.5 });
+  hideToast();
+  suspendNotices();
+  // The dialog description alone reads the text. Cancel pending tray narration from Tab.
+  clearTimeout(liveTimer); clearTimeout(liveWriteTimer); liveQueue = [];
+  el.setAttribute('aria-live', 'off');
+  el.textContent = lv.hint;
+  sheet.prepend(el);
+  sheet.showModal();
+}
+function closeClue() {
+  const sheet = $('clue-sheet');
+  if (!sheet.open) return;
+  sheet.close();
+  const el = $('toast');
+  el.textContent = '';
+  sheet.before(el);
+  el.setAttribute('aria-live', 'polite');
+  UI.clueReturn.focus({ preventScroll: true });
+  UI.clueReturn = null;
+  resumeNotices();
+}
 function toast(title, body, ms = 4500, opts = null) {
+  if ($('clue-sheet').open) closeClue();
   const el = $('toast');
   const above = !!(opts && opts.above);
   if (!above && el.classList.contains('on') && el.classList.contains('above')) return;
@@ -5853,6 +5905,11 @@ function ghostDesc(gh) {
   if (stones) out += ', clears ' + stones + (stones === 1 ? ' tufa stone' : ' tufa stones');
   return out + '.';
 }
+function trailPieceDesc(id) {
+  const p = PIECES[id];
+  const rows = Array.from({ length: p.h }, (_, i) => p.cells.filter(([r]) => r === i).map(([, c]) => c + 1).join(', '));
+  return p.name + ', occupied columns by row ' + rows.join(' / ');
+}
 function boardSummary() {
   let filled = 0;
   const vents = [], stones = [];
@@ -5880,7 +5937,7 @@ function boardSummary() {
   if (S.mode === 'trail') {
     const L = LEVELS.find(l => l.id === S.level);
     head = (L ? L.name + '. ' : 'Spring Trail. ') + goalText() + '. Worth ' + trailStars(S.undosUsed) + ' stars.';
-    if (S.queue && S.queue.length) head += ' ' + S.queue.length + (S.queue.length === 1 ? ' piece' : ' pieces') + ' up next.';
+    if (S.queue.length) head += ' Up next: ' + S.queue.map(trailPieceDesc).join('; ') + '.';
   } else if (S.mode === 'springs') {
     head = 'Springs: ' + S.springs + ' of 47 vents opened. Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
   } else if (S.mode === 'daily') {
@@ -5889,10 +5946,15 @@ function boardSummary() {
     head = 'Classic, ' + ERAS[S.era].name + ': score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
   }
   const parts = [head, filled + ' of 81 cells filled, ' + (81 - filled) + ' open.'];
-  if (vents.length) parts.push((vents.length === 1 ? '1 vent at ' : vents.length + ' vents' + (vents.length <= 4 ? ' at ' : '')) + (vents.length <= 4 ? vents.map(([r, c]) => 'row ' + r + ' column ' + c).join(', ') : '') + '.');
-  if (stones.length) parts.push(stones.length + (stones.length === 1 ? ' tufa stone' : ' tufa stones') + ' on board.');
+  const coords = cells => cells.map(([r,c]) => 'row ' + r + ' column ' + c).join(', ');
+  if (vents.length) parts.push(vents.length + (vents.length === 1 ? ' vent at ' : ' vents at ') + coords(vents) + '.');
+  if (stones.length) parts.push(stones.length + (stones.length === 1 ? ' tufa stone at ' : ' tufa stones at ') + coords(stones) + '.');
   if (near.length) parts.push('Nearly full: ' + near.slice(0, 4).join(', ') + '.');
-  parts.push(trayDesc());
+  if (S.mode === 'trail') {
+    parts.push('Tray: ' + S.tray.map((t,k) => (k+1) + ' ' + (t ? trailPieceDesc(t.id) : 'empty')).join('; ') + '.');
+    if (UI.ghost) parts.push('Piece ' + (UI.ghost.slot + 1) + '. ' + ghostDesc(UI.ghost));
+    parts.push('H reads the clue. Enter confirms an aim. Escape cancels or pauses.');
+  } else parts.push(trayDesc());
   return parts.join(' ');
 }
 function snapshot() {
@@ -6865,6 +6927,8 @@ function syncInertness() {
   }
 }
 function showScene(name, restoreEl = null) {
+  closeClue();
+  UI.tabAim = null;
   if (name === 'game' && !S.tray) name = 'title';
   if (UI.lightbox) closeLightbox(false);
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
@@ -6979,7 +7043,7 @@ function back() {
 function hudGoal() {
   if (S.mode === 'springs') return ['Vents', Math.min(47, S.springs) + '/47'];
   if (S.mode !== 'trail') return null;
-  if (S.goal === 'stones+vents') return ['Left', count(S.board, 7) + count(S.board, 8)];
+  if (S.goal === 'stones+vents') return ['Tufa ' + count(S.board, 7), count(S.board, 8), 'Vents ' + count(S.board, 8)];
   if (S.goal === 'stones') return ['Tufa left', count(S.board, 7)];
   if (S.goal === 'vents') return ['Vents left', count(S.board, 8)];
   return ['Groups', S.groups + '/' + S.goal.slice(6)];
@@ -7008,10 +7072,15 @@ function updateHud() {
   const modeEl = $('h-mode');
   modeEl.textContent = trail ? (LEVELS.find(l => l.id === S.level) || {}).name || '' : modeLabel();
   modeEl.classList.toggle('hintable', trail);
-  modeEl.title = trail ? 'Click to re-read this puzzle’s hint' : '';
+  modeEl.title = trail ? 'Click to re-read this puzzle’s clue' : '';
   const gl = hudGoal(); $('h-goal').hidden = !gl; $('hud').classList.toggle('hasgoal', !!gl);
   $('hud').classList.toggle('long', Math.max(trail ? 0 : targetScoreTxt.length, $('h-best').textContent.length) > 5);
-  if (gl) { $('h-goal-lbl').textContent = gl[0]; $('h-goal-num').textContent = gl[1]; }
+  $('hud').classList.toggle('mixed', !!(gl && gl[2]));
+  if (gl) { $('h-goal-lbl').textContent = gl[0]; $('h-goal-num').textContent = gl[2] || gl[1]; }
+  $('b-clue').hidden = !trail;
+  $('b-clue').disabled = !!S.over;
+  cv.setAttribute('aria-label', 'Thermal Blocks board. Keys: 1 2 3 pick a piece, arrows move, Enter places, R reads the board, U undoes, H ' +
+    (trail ? 'reads the written clue' : 'shows a hint') + ', P or Escape pauses, M mutes.');
   $('b-pause').disabled = !!S.over;
   $('b-hint').hidden = S.mode === 'trail';
   $('b-hint').disabled = !hintAvail();
@@ -7650,11 +7719,10 @@ function wireDom() {
     const mqRed = matchMedia('(prefers-reduced-motion: reduce)');
     if (mqRed && mqRed.addEventListener) mqRed.addEventListener('change', () => { syncTickerTimer(); WATER.refresh(); dirty = true; });
   }
-  $('h-mode').addEventListener('click', () => {
-    if (S.scene !== 'game' || S.mode !== 'trail' || S.over) return;
-    const L = LEVELS.find(l => l.id === S.level);
-    if (L && L.hint) { audioInit(); sfx('click', { soft: 0.5 }); toast(L.name, L.hint, 5000); }
-  });
+  $('h-mode').addEventListener('click', readClue);
+  $('b-clue').addEventListener('click', readClue);
+  $('clue-close').addEventListener('click', closeClue);
+  $('clue-sheet').addEventListener('cancel', e => { e.preventDefault(); closeClue(); });
   $('tip-skip').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); tipEnd(); cv.focus({ preventScroll: true }); });
   $('tip').addEventListener('click', e => { if (e.target === $('tip-skip') || !UI.tip) return; audioInit(); sfx('click', { dir: -1 }); UI.tip.cur = null; tipRender(); });
   $('b-tips').addEventListener('click', replayTips);
@@ -7950,6 +8018,7 @@ for (const ev of ['pointerdown', 'pointermove', 'keydown']) window.addEventListe
   if (kind !== UI.input) { UI.input = kind; if (UI.tip) tipRender(); }
 }, { capture: true, passive: true });
 cv.addEventListener('pointerdown', e => {
+  UI.tabAim = null;
   if (S.scene === 'game' && S.over && UI.overAt) { UI.skipEnd = true; return; }   // a tap skips the wait for the results card (S1-02)
   if (S.scene !== 'game' || S.over) return;
   audioInit();
@@ -8149,6 +8218,13 @@ window.addEventListener('keydown', e => {
   const k = e.key, tag = (document.activeElement && document.activeElement.tagName) || '';
   const hasMod = e.ctrlKey || e.metaKey || e.altKey;
   const isCtrlZ = (k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+  if ($('clue-sheet').open) {
+    if (hasMod) return;
+    if (!e.repeat && ['Escape', 'h', 'H', 'Enter', ' '].includes(k)) closeClue();
+    e.preventDefault();
+    return;
+  }
+  if (!['Tab','Shift','h','H'].includes(k) && !(tag === 'BUTTON' && document.activeElement === $('b-clue') && (k === 'Enter' || k === ' '))) UI.tabAim = null;
   if (UI.confirm) {   // the yes/no alertdialog owns the keyboard: Escape says no, Tab stays inside its visible controls
     if (k === 'Escape' && !hasMod) { e.preventDefault(); closeConfirm(false); }
     else if (k === 'Tab' && !hasMod) {
@@ -8225,6 +8301,9 @@ window.addEventListener('keydown', e => {
   if (tag === 'BUTTON' && (k === 'Enter' || k === ' ')) return;
   if (k === 'Tab' && document.activeElement === cv) {
     // Boundary-releasing #cv Tab (WCAG 2.1.2 / CD-WF5-07): cycle occupied tray slots, then release cleanly to #hud / #tip-skip.
+    if (S.mode === 'trail' && UI.sel >= 0 && !UI.tabAim) {
+      UI.tabAim = { sel: UI.sel, cur: UI.cur, ghost: UI.ghost, ghostCleared: UI.ghostCleared };
+    }
     const ks = [0, 1, 2].filter(idx => S.tray[idx]);
     const ci = ks.indexOf(UI.sel);
     if (!e.shiftKey && ks.length && ci < ks.length - 1) {
@@ -8251,7 +8330,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'Enter' || k === ' ') { markKbd(); confirmPlace(); e.preventDefault(); }
   else if (k === 'v' || k === 'V') { markKbd(); nextValidSpot(); e.preventDefault(); }
   else if (k === 'r' || k === 'R') { markKbd(); announce(boardSummary(), { replace: true }); e.preventDefault(); }
-  else if (k === 'h' || k === 'H') { markKbd(); useHint(); e.preventDefault(); }
+  else if (k === 'h' || k === 'H') { markKbd(); if (!e.repeat) { if (S.mode === 'trail') readClue(); else useHint(); } e.preventDefault(); }
   else if (k === 'u' || k === 'U') { markKbd(); doUndo(); e.preventDefault(); }
 });
 // Gamepad (S1-12): the pad drives the keyboard path the game already has, and nothing else. D-pad and left stick are the arrow keys
@@ -8327,6 +8406,7 @@ function padDirection(dir) {
   padStep(dir);
 }
 function padButton(name) {
+  if ($('clue-sheet').open) { if (['A','B','Y'].includes(name)) closeClue(); return; }
   if (UI.confirm || UI.lightbox || S.scene !== 'game') {
     if (name === 'A') { const el = document.activeElement; if (el && el.tagName === 'SELECT') padSelect(el, 1); else if (el && padControls().includes(el)) el.click(); else if (padControls()[0]) padControls()[0].focus({ preventScroll: true }); }
     else if (name === 'B') { if (UI.lightbox) padKey('Escape'); else if (S.scene === 'over' && !UI.confirm && canUndo()) doUndo(); else padKey('Escape'); }
@@ -8464,6 +8544,7 @@ window.addEventListener('popstate', () => {
   if (BG.skip) { BG.skip--; return; }
   if (!was || BG.armed) return;
   BG.caught++;
+  if ($('clue-sheet').open) { closeClue(); return; }
   if (UI.drag) cancelDrag({ animate: false });
   if (S.scene === 'game' && UI.sel >= 0) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
   // Back closes what is open first, as Escape does.
