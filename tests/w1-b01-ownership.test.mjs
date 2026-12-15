@@ -48,12 +48,18 @@ tests.push({
         await a.evaluate(()=>localStorage.removeItem(RUN_KEY));
         const original=await advance(a,first,321);
         t.expect(original.ok,'original saved');
-        if (key!==first) {
-          // The second client deliberately supersedes the slot outside A.
-          await b.evaluate(()=>localStorage.removeItem(RUN_KEY));
-        }
-        const rival=await advance(b,key,723);
-        t.expect(rival.ok && original.entry.rev!==rival.entry.rev,'second tab advanced');
+        // The other renderer must see the starting revision before acting.
+        await b.waitForFunction(([m,rev])=>readRunStore()[m]?.rev===rev,[mode,original.entry.rev]);
+        const rival=key===first ? await advance(b,key,723) : await b.evaluate(([mode,key])=>{
+          newGame({mode,level:key,date:key,resume:true,seed:723});
+          S.placed=2; S.score=723;
+          pauseGame(); saveAndLeave('title');
+          $('cf-other').click();
+          return {ok:S.scene==='title',entry:readRunStore()[mode]};
+        },[mode,key]);
+        t.expect(rival.ok && original.entry.rev!==rival.entry.rev && rival.entry.key===key,'second tab advanced');
+        // Simulate a stale live board after storage has delivered the competing write.
+        await a.waitForFunction(([m,rev])=>readRunStore()[m]?.rev===rev,[mode,rival.entry.rev]);
         const results=await a.evaluate(mode=>{
           const read=()=>readRunStore()[mode];
           S.undoStack.push(snapshot()); S.over=true; endGame();

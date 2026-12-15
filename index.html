@@ -5954,6 +5954,9 @@ function newGame(opts = {}) {
     if (RUN_MODES.includes(mode)) {
       // Starting a different stop, a new day or a replay confers no right to a stored run.
       // Only a matching confirmation can grant that right.
+      const restartingOwnRun = !opts.resume && !opts.replace && S.mode === mode && !S.over &&
+        runKey(mode, S.level, S.daily) === rKey && RUN_ACK[mode] !== null;
+      if (restartingOwnRun) clearRun(mode, rKey);
       RUN_WARNED[mode] = false;
       RUN_ACK[mode] = opts.replace?.token ?? null;
       if (opts.replace?.token) clearRun(mode, opts.replace.key);
