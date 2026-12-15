@@ -1507,6 +1507,75 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
   const isNewer = data => object(data) && typeof data.v === 'number' && data.v > known.save;
   const slot = save => ({ generation: save.resumeGeneration ?? null, revision: save.resumeRevision ?? null, resume: save.resume });
   let acknowledged = copy(slot(value));
+  // Public v1 bests and numeric histories stay readable by older builds. Alongside
+  // them, keep private per-run credit and row identities for exact withdrawal.
+  const pendingResults = [];
+  function applyResult(save, op) {
+    const { id, mode, diff, daily, score } = op;
+    const bucket = mode + ':' + (mode === 'daily' ? daily : diff);
+    const history = mode + ':' + diff;
+    const records = object(save.results) ? save.results : (save.results = {});
+    const record = object(records[bucket]) ? records[bucket] : (records[bucket] = {});
+    const runs = object(record.runs) ? record.runs : (record.runs = {});
+    const prior = Object.hasOwn(runs, id) && object(runs[id]) ? runs[id] : null;
+    const scored = mode !== 'trail';
+    const otherDiff = diff === 'relaxed' || diff === 'master';
+    const slot = mode === 'daily' ? save.best.daily : otherDiff ? save.best.diff[diff] : save.best;
+    const key = mode === 'daily' ? daily : mode;
+    // A higher legacy score has no private owner. Never retract it.
+    if (scored && (!number(record.floor) || (slot[key] || 0) > (record.peak || 0))) {
+      record.floor = Math.max(number(record.floor) ? record.floor : 0, slot[key] || 0);
+    }
+    if (op.withdraw) {
+      if (!prior || prior.finish !== op.finish) return;
+      delete prior.score;
+      delete prior.finish;
+    } else {
+      const old = prior || op.ledger;
+      if (!prior && !old.games) save.stats.games++;
+      const lines = Math.max(old.lines || 0, op.lines);
+      const springs = Math.max(old.springs || 0, op.springs);
+      save.stats.lines += lines - (old.lines || 0);
+      save.stats.springs += springs - (old.springs || 0);
+      const boiled = old.boiled || op.boiled;
+      if (boiled && !old.boiled) save.goals.boiled++;
+      const next = { lines, springs, boiled };
+      put(runs, id, next);
+      if (!scored) return;
+      const list = (otherDiff ? save.stats.recentDiff[diff] : save.stats.recent)[mode];
+      if (!object(save.recentOwners)) save.recentOwners = {};
+      let owners = save.recentOwners[history];
+      if (!Array.isArray(owners) || owners.length !== list.length) owners = list.map(() => null);
+      const index = owners.indexOf(id);
+      if (!prior && !old.games) {
+        list.push(score); owners.push(id);
+        if (list.length > 10) { list.shift(); owners.shift(); }
+      } else if (index >= 0 && list[index] === prior?.row) list[index] = score;
+      save.recentOwners[history] = owners;
+      next.row = score; next.score = score; next.finish = op.finish;
+    }
+    if (!scored) return;
+    let peak = record.floor;
+    for (const run of Object.values(runs)) if (object(run) && number(run.score)) peak = Math.max(peak, run.score);
+    record.peak = peak;
+    if (mode === 'daily' && !peak) delete slot[key];
+    else put(slot, key, peak);
+  }
+  function stageResult(op) {
+    // Apply immediately for offline play. Advance the delta baseline too so
+    // persist replays only the journal, never a second inferred numeric change.
+    pendingResults.push(copy(op));
+    applyResult(value, op);
+    applyResult(base, op);
+  }
+  function refreshAwards() {
+    try {
+      const latest = read();
+      if (newer) return;
+      Object.assign(value.ach, latest.ach);
+      value.daily.played = [...new Set([...value.daily.played, ...latest.daily.played])].sort().slice(-120);
+    } catch { /* keep in-memory progress */ }
+  }
   function read() {
     const raw = storage.getItem();
     if (newer) return defaults();
@@ -1560,18 +1629,6 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     for (const [key, n] of Object.entries(value.best.daily)) {
       if (number(n) && n > (base.best.daily[key] || 0)) put(merged.best.daily, key, Math.max(merged.best.daily[key] || 0, n));
     }
-    if (opts && opts.rollbackBest) {
-      const rb = opts.rollbackBest;
-      if (rb.mode === 'daily' && rb.daily) {
-        if ((merged.best.daily[rb.daily] || 0) === rb.written) {
-          if (rb.restore > 0) put(merged.best.daily, rb.daily, rb.restore);
-          else delete merged.best.daily[rb.daily];
-        }
-      } else if (rb.mode === 'classic' || rb.mode === 'springs') {
-        const bslot = rb.diff && rb.diff !== 'standard' && object(merged.best.diff) && object(merged.best.diff[rb.diff]) ? merged.best.diff[rb.diff] : merged.best;
-        if (bslot[rb.mode] === rb.written) bslot[rb.mode] = rb.restore;
-      }
-    }
     merged.trail.done = [...new Set([...merged.trail.done, ...value.trail.done.filter(id => !base.trail.done.includes(id))])];
     const stars = value.trail.stars || {}, baseStars = base.trail.stars || {};
     if (!object(merged.trail.stars)) merged.trail.stars = {};
@@ -1604,19 +1661,8 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
           merged.stats.recentDiff[name][m] = [...merged.stats.recentDiff[name][m], ...b.slice(o)].slice(-10);
         }
       }
-      if (opts && opts.replaceRecent && number(opts.replaceRecent.to)) {
-        const rr = opts.replaceRecent;
-        const list = (rr.diff && rr.diff !== 'standard' && object(merged.stats.recentDiff) && object(merged.stats.recentDiff[rr.diff]) && Array.isArray(merged.stats.recentDiff[rr.diff][rr.mode]))
-          ? merged.stats.recentDiff[rr.diff][rr.mode]
-          : Object.hasOwn(merged.stats.recent, rr.mode) ? merged.stats.recent[rr.mode] : null;
-        if (list) {
-          const idx = list.lastIndexOf(rr.from);
-          if (idx >= 0) list[idx] = rr.to;
-          else if (list.length) list[list.length - 1] = rr.to;
-          else list.push(rr.to);
-        }
-      }
     }
+    for (const op of pendingResults) applyResult(merged, op);
     let wroteResume = false, conflict = false;
     if (pending) {
       if (equal(slot(latest), acknowledged)) {
@@ -1629,11 +1675,12 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     }
     try { storage.setItem(JSON.stringify(merged)); }
     catch { dirty = true; return { ok: false, conflict }; }
+    pendingResults.length = 0;
     value = normalize(merged); base = copy(value); dirty = false;
     if (wroteResume) { acknowledged = copy(slot(value)); pending = null; warned = false; }
     return { ok: true, conflict, wroteResume, prevBest };
   }
-  return { get value() { return value; }, get newer() { return newer; }, load, readResume, persist,
+  return { get value() { return value; }, get newer() { return newer; }, load, readResume, persist, stageResult, refreshAwards,
     currentSlot: () => copy(slot(value)),
     ownsResume: () => equal(slot(value), acknowledged),
     matches: expected => { try { return equal(slot(read()), expected) && !newer; } catch { return false; } },
@@ -1647,7 +1694,6 @@ const RESUME_VERSION = 1;
 const SAVE_STORE = createSaveStore({ getItem: () => localStorage.getItem(STORE_KEY), setItem: raw => localStorage.setItem(STORE_KEY, raw) }, defaultSave,
   nextRevision, { save: 1 });
 let SAVE = SAVE_STORE.value;
-let LAST_PERSIST_PREV_BEST = null;
 function loadSave() { SAVE = SAVE_STORE.load(); }
 // A stored run must have the shape the game reads; anything else is dropped instead of breaking the title or the board.
 function validResume(r, modes = ['classic', 'springs']) {
@@ -1679,9 +1725,10 @@ function validResume(r, modes = ['classic', 'springs']) {
 }
 function normalizeLedger(raw) {
   const d = freshLedger();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return d;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...d, id:nextRevision() };
   const int0 = v => (Number.isInteger(v) && v >= 0 ? v : 0);
   return {
+    id: typeof raw.id === 'string' && /^[a-z0-9-]{8,100}$/i.test(raw.id) ? raw.id : nextRevision(),
     games: int0(raw.games) ? 1 : 0,
     lines: int0(raw.lines),
     springs: int0(raw.springs),
@@ -1872,7 +1919,6 @@ function persist(intent = 'none', opts = null) {
   if (savesLocked()) return false;
   const before = JSON.stringify(SAVE.settings), result = SAVE_STORE.persist(intent, opts);
   SAVE = SAVE_STORE.value;
-  LAST_PERSIST_PREV_BEST = result.prevBest || null;
   if (before !== JSON.stringify(SAVE.settings)) applySettings();
   if (result.newer) saveNotice('newer');
   else if (!result.ok) saveNotice('blocked');
@@ -1910,17 +1956,8 @@ function readBestFromObj(best, mode, diff, daily) {
 }
 function bestForState(g) { return readBestFromObj(SAVE.best, g.mode, g.diff, g.daily); }
 function bestFor(mode) { return readBestFromObj(SAVE.best, mode, S.diff, S.daily); }
-function rollbackBestInMemory(rb) {
-  if (!rb) return;
-  if (rb.mode === 'daily' && rb.daily) {
-    if ((SAVE.best.daily[rb.daily] || 0) === rb.written) {
-      if (rb.restore > 0) SAVE.best.daily[rb.daily] = rb.restore;
-      else delete SAVE.best.daily[rb.daily];
-    }
-  } else if (rb.mode === 'classic' || rb.mode === 'springs') {
-    const sl = bestSlot(rb.mode, rb.diff);
-    if (sl[rb.mode] === rb.written) sl[rb.mode] = rb.restore;
-  }
+function rollbackBestInMemory(result) {
+  SAVE_STORE.stageResult({ ...result, withdraw:true });
 }
 function eraId() {
   // Springs exclusively inhabits the Valley of Vapors (era-ancient.webp) across its 3-Act geothermal surge (CD-WF1-04 / W6-S1-01).
@@ -5877,7 +5914,7 @@ function newGame(opts = {}) {
     g.bestCommitted = false;
     g.provBest = null;
     g.hintRound = -1;
-    g.ledger = freshLedger();
+    g.ledger = normalizeLedger(freshLedger());
     UI.trailWin = null;
     const useStarter = opts.starter !== undefined ? !!opts.starter : (!seeded && mode === 'classic' && SAVE.stats.games === 0);
     setupGame(g, useStarter ? Object.assign({}, opts, { starter: true }) : opts);
@@ -6205,7 +6242,7 @@ function doUndo() {
   UI.overAt = 0; UI.hintRound = currentHintRound();
   if (provBest) {
     rollbackBestInMemory(provBest);
-    persist('none', { rollbackBest: provBest });
+    persist();
   }
   if (wasOver) showScene('game');
   clearGoalToasts();
@@ -6289,11 +6326,12 @@ function showGoalToast(ms = GOAL_TOAST_MS) {
   goalEndsAt = performance.now() + ms;
   goalTimer = setTimeout(() => showGoalToast(), ms);
 }
-function earn(id, at = 0) {
+function earn(id, at = 0, staged = false) {
   if (SAVE.ach[id]) return false;
   const g = GOALS.find(x => x[0] === id);
   if (!g) return false;
-  SAVE.ach[id] = todayStr(); persist();
+  SAVE.ach[id] = todayStr();
+  if (!staged) persist();
   (UI.earned = UI.earned || []).push(g[1]);
   if (S && S.scene === 'game') {
     goalQueue.push(g);
@@ -6315,18 +6353,18 @@ function goalsOnPlace(res) {
   }
 }
 function goalsOnEnd(boiledNow = false) {
-  if (boiledNow && S.mode !== 'trail') { SAVE.goals.boiled++; if (SAVE.goals.boiled >= 10) earn('bathhouse-regular', 0.9); }
-  if (S.mode === 'springs' && S.won) earn('every-spring', 0.9);
-  if (S.mode === 'trail' && S.won && trailStars(S.undosUsed || 0) === 3) earn('steady-hand', 0.9);
+  if (boiledNow && S.mode !== 'trail') { if (SAVE.goals.boiled >= 10) earn('bathhouse-regular', 0.9, true); }
+  if (S.mode === 'springs' && S.won) earn('every-spring', 0.9, true);
+  if (S.mode === 'trail' && S.won && trailStars(S.undosUsed || 0) === 3) earn('steady-hand', 0.9, true);
   if (S.mode === 'daily' && S.daily) {
     const d = SAVE.daily;
     d.played = [...new Set([...d.played, S.daily])].sort().slice(-120);
     const run = dailyStreak(S.daily);
     d.longest = Math.max(d.longest, run);
-    if (run >= 3) earn('three-days', 0.9);
-    if (run >= 7) earn('week-at-springs', 0.9);
+    if (run >= 3) earn('three-days', 0.9, true);
+    if (run >= 7) earn('week-at-springs', 0.9, true);
   }
-  if (S.mode !== 'trail' && SAVE.stats.lines >= 440) earn('four-thousand-years', 0.9);
+  if (S.mode !== 'trail' && SAVE.stats.lines >= 440) earn('four-thousand-years', 0.9, true);
 }
 function addDays(day, n) { const [y, m, d] = day.split('-').map(Number); return todayStr(new Date(y, m - 1, d + n)); }
 function dailyDays() { return new Set([...SAVE.daily.played, ...Object.keys(SAVE.best.daily)]); }
@@ -6436,6 +6474,7 @@ function replayTips() {
 }
 function endGame(res) {
   disarmBackGuard(); // a finished game has nothing left to lose, so Back leaves at once (an Undo from the results re-arms on the next press)
+  SAVE_STORE.refreshAwards();
   const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
   if (S.won) S.undoStack = [];
@@ -6443,52 +6482,30 @@ function endGame(res) {
   // Incremental per-run ledger preserved across Post-Loss Undo (W6-S3-06, CD-WF6-03, S6-05):
   // games counts once per run, while post-rescue lines, springs, boiling, and final recent score still credit cleanly.
   const L = (S.ledger = normalizeLedger(S.ledger));
-  if (!L.games) { st.games++; L.games = 1; }
-  let replaceRecent = null, boiledNow = false;
-  if (S.mode !== 'trail') {
-    const dLines = Math.max(0, S.groups - L.lines);
-    if (dLines) { st.lines += dLines; L.lines += dLines; }
-    const dSprings = Math.max(0, S.springs - L.springs);
-    if (dSprings) { st.springs += dSprings; L.springs += dSprings; }
+  const scored = S.mode !== 'trail';
+  const prior = Number.isFinite(S.priorBest) ? S.priorBest : bestFor(S.mode);
+  const hadLegacySpringsSave = S.mode === 'springs' && SAVE.resume?.mode === 'springs';
+  UI.newBest = scored && S.score > prior;
+  UI.prevBest = scored ? prior : 0;
+  const op = {
+    id:L.id, finish:nextRevision(), mode:S.mode, diff:diffOf(S), daily:S.daily, score:S.score,
+    lines:scored ? S.groups : 0, springs:scored ? S.springs : 0, boiled:scored && S.bestHeat >= 12 ? 1 : 0,
+    ledger:{ ...L },
+  };
+  const boiledNow = op.boiled && !L.boiled;
+  S.bestCommitted = scored && S.score > bestFor(S.mode);
+  SAVE_STORE.stageResult(op);
+  L.games = 1;
+  L.lines = Math.max(L.lines, op.lines);
+  L.springs = Math.max(L.springs, op.springs);
+  L.boiled = L.boiled || op.boiled;
+  S.provBest = scored ? op : null;
+  if (S.mode === 'classic' || hadLegacySpringsSave) SAVE.resume = null;
+  if (scored) {
     st.bestHeat = Math.max(st.bestHeat, S.bestHeat);
     st.bestCombo = Math.max(st.bestCombo, S.bestG || 0);
     st.longest = Math.max(st.longest, S.placed);
-    if (S.bestHeat >= 12 && !L.boiled) { L.boiled = 1; boiledNow = true; }
-    const rSlot = recentSlot(S.mode, S.diff);
-    if (rSlot && rSlot[S.mode]) {
-      if (L.recentIdx < 0) {
-        rSlot[S.mode] = [...rSlot[S.mode], S.score].slice(-10);
-        L.recentIdx = rSlot[S.mode].length - 1;
-        L.recentScore = S.score;
-      } else {
-        replaceRecent = { mode: S.mode, diff: S.diff, from: L.recentScore, to: S.score };
-      }
-    }
-  }
-  const prior = Number.isFinite(S.priorBest) ? S.priorBest : bestFor(S.mode);
-  UI.newBest = false;
-  UI.prevBest = S.mode === 'trail' ? 0 : prior;   // the best this run started against (W6-P-N02, S3-08)
-  let wroteBest = null;
-  const hadLegacySpringsSave = S.mode === 'springs' && SAVE.resume && SAVE.resume.mode === 'springs';
-  if (S.mode === 'classic' || S.mode === 'springs') {
-    const slot = bestSlot(S.mode, S.diff);
-    const prevLocal = slot[S.mode] || 0;
-    if (S.score > prior) UI.newBest = true;
-    if (S.score > prevLocal) {
-      slot[S.mode] = S.score;
-      wroteBest = { mode: S.mode, diff: S.diff, daily: null, written: S.score, restore: Math.max(prior, prevLocal) };
-      S.bestCommitted = true;
-    }
-    if (S.mode === 'classic' || hadLegacySpringsSave) SAVE.resume = null;
-  } else if (S.mode === 'daily') {
-    const prevLocal = SAVE.best.daily[S.daily] || 0;
-    if (S.score > prior) UI.newBest = true;
-    if (S.score > prevLocal) {
-      SAVE.best.daily[S.daily] = S.score;
-      wroteBest = { mode: 'daily', diff: 'standard', daily: S.daily, written: S.score, restore: Math.max(prior, prevLocal) };
-      S.bestCommitted = true;
-    }
-  } else if (S.mode === 'trail' && S.won) {
+  } else if (S.won) {
     const stars = trailStars(S.undosUsed || 0), prev = SAVE.trail.stars[S.level] || 0;
     const titled = !!trailTitle(), finished = trailAllDone();
     UI.trailWin = { stars, prev, undos: S.undosUsed || 0, first: !SAVE.trail.done.includes(S.level) };
@@ -6505,23 +6522,11 @@ function endGame(res) {
   const newlyEarnedWater = S.mode === 'trail' ? [] : WATER_CARDS.filter(c => !waterCardOpen(c, linesBefore, streakBefore) && waterCardOpen(c, st.lines, streakNow));
   newlyEarnedWater.forEach(c => UI.freshCards.add('water:' + c.id));
   UI.newCards = newlyEarnedWater.map(c => c.title);
-  const persistOk = persist(S.mode === 'classic' || hadLegacySpringsSave ? 'clear' : 'none', replaceRecent ? { replaceRecent } : null);
-  if (replaceRecent) {
-    const rSlotNow = recentSlot(S.mode, S.diff);
-    if (!persistOk && rSlotNow && rSlotNow[S.mode]) {
-      const list = rSlotNow[S.mode], idx = list.lastIndexOf(replaceRecent.from);
-      if (idx >= 0) list[idx] = replaceRecent.to;
-      else if (list.length) list[list.length - 1] = replaceRecent.to;
-    }
+  persist(S.mode === 'classic' || hadLegacySpringsSave ? 'clear' : 'none');
+  if (scored) {
     L.recentScore = S.score;
-    if (rSlotNow && rSlotNow[S.mode]) L.recentIdx = rSlotNow[S.mode].lastIndexOf(S.score);
+    L.recentIdx = SAVE.recentOwners?.[S.mode + ':' + op.diff]?.indexOf(L.id) ?? -1;
   }
-  if (wroteBest) {
-    const prevRemote = LAST_PERSIST_PREV_BEST ? readBestFromObj(LAST_PERSIST_PREV_BEST, wroteBest.mode, wroteBest.diff, wroteBest.daily) : wroteBest.restore;
-    if (prevRemote >= wroteBest.written) { wroteBest = null; S.bestCommitted = false; }
-    else wroteBest.restore = Math.max(prior, prevRemote);
-  }
-  S.provBest = wroteBest;
   UI.skipEnd = false;
   const red = reducedMotion();
   const waitMs = S.won && S.mode === 'springs' ? (red ? 900 : 2400) : red ? 350 : (res && !res.G && !S.won ? 450 : 1050);

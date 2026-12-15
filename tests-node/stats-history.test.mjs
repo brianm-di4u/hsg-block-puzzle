@@ -20,6 +20,34 @@ test('an older save without the new stats loads with every old stat intact and e
   assert.equal(store.value.stats.longest, 0); assert.equal(store.value.stats.bestCombo, 0);
   assert.deepEqual(store.value.stats.recent, { classic: [], springs: [], daily: [] });
 });
+
+test('run-owned results survive late rivals, withdrawal and eviction without matching by value', () => {
+  const op = (id, score) => ({ id, mode:'classic', diff:'standard', score, finish:'attempt-'+id+'-'+score,
+    lines:3, springs:0, boiled:0, ledger:{ games:0, lines:0, springs:0, boiled:0 } });
+  const credit = (client, result) => { client.stageResult(result); assert.ok(client.persist().ok); };
+  for (const score of [800,900,1000]) for (const late of [false,true]) {
+    const save = defaultSave(); save.best.classic = 100;
+    const store = rig(save), a = store.tab(), b = store.tab();
+    a.load(); if (!late) b.load();
+    const first = op('run-a',900);
+    credit(a,first);
+    if (late) b.load();
+    credit(b,op('run-b',score));
+    credit(a,{ ...first, withdraw:true });
+    assert.equal(store.saved.best.classic, score);
+    credit(a,op('run-a',600));
+    assert.equal(store.saved.best.classic, score);
+    assert.deepEqual(store.saved.stats.recent.classic, [600,score]);
+    assert.equal(store.saved.stats.games, 2);
+    assert.equal(store.saved.stats.lines, 6);
+    for (let i=101;i<=110;i++) credit(b,op('other-'+i,i));
+    credit(a,{...op('run-a',600),withdraw:true});
+    credit(a,op('run-a',610));
+    assert.deepEqual(store.saved.stats.recent.classic, [101,102,103,104,105,106,107,108,109,110]);
+    assert.equal(store.saved.stats.games,12);
+    assert.equal(store.saved.best.classic,score);
+  }
+});
 test('damaged history falls back to empty and keeps at most the last ten numbers', () => {
   const bad = copy(defaultSave());
   bad.stats.recent = { classic: [1, 2, 'x', null, 3, -4, 5, 6, 7, 8, 9, 10, 11, 12, 13], springs: 'no', daily: { a: 1 }, extra: [1] };
