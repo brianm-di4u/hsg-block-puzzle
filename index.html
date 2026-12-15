@@ -1521,7 +1521,9 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
   let value = defaults(), base = copy(value), pending = null, dirty = false, warned = false, newer = false;
   // A save that carries a higher version number than this build knows came from a newer build. It is never written over:
   // this visit plays from defaults in memory and persist() writes nothing, so the newer build finds it as it left it.
-  const isNewer = data => object(data) && typeof data.v === 'number' && data.v > known.save;
+  const isNewer = data => object(data) && (
+    (typeof data.v === 'number' && data.v > known.save) ||
+    (typeof data.resume?.v === 'number' && data.resume.v > (known.resume ?? 1)));
   const slot = save => ({ generation: save.resumeGeneration ?? null, revision: save.resumeRevision ?? null, resume: save.resume });
   let acknowledged = copy(slot(value));
   // Public v1 bests and numeric histories stay readable by older builds. Alongside
@@ -1697,7 +1699,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (wroteResume) { acknowledged = copy(slot(value)); pending = null; warned = false; }
     return { ok: true, conflict, wroteResume, prevBest };
   }
-  return { get value() { return value; }, get newer() { return newer; }, load, readResume, persist, stageResult, refreshAwards,
+  return { get value() { return value; }, get newer() { return newer; }, isNewer, load, readResume, persist, stageResult, refreshAwards,
     currentSlot: () => copy(slot(value)),
     ownsResume: () => equal(slot(value), acknowledged),
     matches: expected => { try { return equal(slot(read()), expected) && !newer; } catch { return false; } },
@@ -1709,7 +1711,7 @@ const nextRevision = () => globalThis.crypto?.randomUUID?.() || (Date.now().toSt
 // Bump RESUME_VERSION when the game state changes shape; older stored runs are then dropped, not loaded half-wrong.
 const RESUME_VERSION = 1;
 const SAVE_STORE = createSaveStore({ getItem: () => localStorage.getItem(STORE_KEY), setItem: raw => localStorage.setItem(STORE_KEY, raw) }, defaultSave,
-  nextRevision, { save: 1 });
+  nextRevision, { save: 1, resume: RESUME_VERSION });
 let SAVE = SAVE_STORE.value;
 function loadSave() { SAVE = SAVE_STORE.load(); }
 // A stored run must have the shape the game reads; anything else is dropped instead of breaking the title or the board.
@@ -1764,15 +1766,20 @@ function runKey(mode, level, date) { return mode === 'trail' ? level : mode === 
 function emptyRunStore() { return { rv: RESUME_VERSION, springs: null, daily: null, trail: null }; }
 // A save or a stored run from a newer build is never written over (wave-4 ruling 11): the whole visit goes unsaved.
 let visitLocked = false;
+function newerRunStore(runs) {
+  // Check before migrating a single-slot run or dropping invalid sub-slots.
+  const future = version => typeof version === 'number' && version > RESUME_VERSION;
+  return future(runs?.rv) || future(runs?.state?.v) || RUN_MODES.some(m => future(runs?.[m]?.state?.v));
+}
 function savesLocked() {
   if (!visitLocked) {
     try {
       const save = JSON.parse(localStorage.getItem(STORE_KEY));
-      visitLocked = !!save && typeof save.v === 'number' && save.v > 1;
+      visitLocked = SAVE_STORE.isNewer(save);
     } catch { /* malformed data follows ordinary repair */ }
     try {
       const runs = JSON.parse(localStorage.getItem(RUN_KEY));
-      visitLocked ||= !!runs && typeof runs.rv === 'number' && runs.rv > RESUME_VERSION;
+      visitLocked ||= newerRunStore(runs);
     } catch { /* storage denied or malformed */ }
     visitLocked ||= SAVE_STORE.newer;
   }
@@ -1795,7 +1802,7 @@ function readRunStore() {
     if (!raw) return emptyRunStore();
     const o = JSON.parse(raw);
     if (!o || typeof o !== 'object' || Array.isArray(o)) return emptyRunStore();
-    if (typeof o.rv === 'number' && o.rv > RESUME_VERSION) { visitLocked = true; saveNotice('newer'); return null; }
+    if (newerRunStore(o)) { visitLocked = true; saveNotice('newer'); return null; }
     if (o.rv !== RESUME_VERSION) return emptyRunStore();
     const out = emptyRunStore();
     if (RUN_MODES.includes(o.mode) && o.state && typeof o.state === 'object' && !Array.isArray(o.state)) {

@@ -168,16 +168,29 @@ export const tests = [
     },
   },
   {
-    name: 'P-N04 a resume slot from another schema version is discarded',
+    name: 'P-N04 a resume slot missing its version is discarded',
     async run(t) {
       const save = await realSave(t);
       t.equal(save.resume.v, 1, 'real slots carry schema version 1');
-      for (const [name, v] of [['newer version', 2], ['no version', undefined]]) {
-        const bad = JSON.parse(JSON.stringify(save));
-        if (v === undefined) delete bad.resume.v; else bad.resume.v = v;
-        await storeAndReload(t, bad);
-        await titleAlive(t, name);
-      }
+      delete save.resume.v;
+      await storeAndReload(t, save);
+      await titleAlive(t, 'no version');
+    },
+  },
+  {
+    name: 'P-N04 a newer Classic resume is preserved and unavailable for this visit',
+    async run(t) {
+      const save = await realSave(t);
+      save.resume.v = 2;
+      await storeAndReload(t, save);
+      t.equal((await t.state()).scene, 'title', 'on the title');
+      t.expect((await rafCount(t)) > 5, 'frames keep running');
+      t.expect(!(await t.page.isVisible('#b-continue')), 'cannot resume a future schema');
+      t.equal((await t.game('act', 'save')).resume, null, 'no unsupported slot in memory');
+      await t.page.waitForFunction(() => /This visit is not being saved/.test(document.querySelector('#toast').textContent));
+      await t.game('newGame', {mode:'classic'});
+      t.equal((await t.state()).scene, 'game', 'memory play');
+      t.equal(await t.page.evaluate(k=>localStorage.getItem(k), KEY), JSON.stringify(save), 'future bytes retained');
     },
   },
   {
