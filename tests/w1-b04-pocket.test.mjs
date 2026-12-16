@@ -143,11 +143,39 @@ export const tests=[{
             await touch(c,'touchEnd');data.back=await t.game('backGuard');
           } else await touch(c,'touchCancel');
         }
-        await p.tap('#tip-skip');
-        await p.tap('#b-sound');await p.tap('#b-sound');
-        await p.tap('#b-pause');await p.tap('#b-resume');
+        data.presses=[];
+        const press=async id=>{
+          const el=p.locator('#'+id),b=await el.boundingBox();
+          await touch(c,'touchStart',[b.x+b.width/2,b.y+b.height/2]);
+          const held=await el.boundingBox();
+          await touch(c,'touchEnd');
+          data.presses.push({id,b,held});
+          t.expect(held.width>=44&&held.height>=44&&held.x>=32&&held.x+held.width<=w-32&&
+            held.y>=24&&held.y+held.height<=h-20,'held '+id+' at '+w);
+        };
+        await press('tip-skip');
+        await press('b-sound');await press('b-sound');
+        await press('b-pause');await p.tap('#b-resume');
         data.after=await p.evaluate(()=>[S.score,S.placed,S.undoLeft,S.tray,S.rng,S.board]);
         t.equal(data.before,data.after,'cancellation and pause preserve actual turn');
+        if(mode==='classic'){
+          await p.evaluate(()=>{setSetting('tapPlace',true);hideToast()});
+          const k=big?0:2;
+          const points=await p.evaluate(k=>{
+            const s=LAY.slots[k],b=LAY.board,shape=PIECES[S.tray[k].id];
+            return [[s.x+s.w/2,s.y+s.h/2],[b.gx+(k?8.5:.5)*b.cell,b.gy+(9-shape.h/2)*b.cell]];
+          },k);
+          await p.touchscreen.tap(...points[0]);await p.touchscreen.tap(...points[1]);
+          const preview=await p.evaluate(()=>UI.ghost);
+          await p.touchscreen.tap(...points[1]);
+          const landed=await p.evaluate(()=>[S.placed,S.board[72],S.board[80]]);
+          t.expect(preview?.valid&&landed[0]===1&&landed[k?2:1]>0,'one tap confirmation at the rim');
+          await press('b-undo');
+          t.equal(await p.evaluate(()=>S.placed),0,'actual reversal');
+          await press('b-hint');
+          t.expect(await p.evaluate(()=>!!UI.hint),'Hint reachable');
+          data.tap={points,preview,landed};
+        }
         const edges=await p.evaluate(()=>{
           const board=Array.from({length:81},(_,i)=>i%2?1:0);
           window.__game.setState({board});

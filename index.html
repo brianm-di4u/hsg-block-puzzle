@@ -512,6 +512,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   #hud.stack.on{display:grid;grid-template-columns:repeat(4,44px);grid-template-rows:40px 44px;
     justify-content:space-evenly;gap:2px 6px;height:calc(92px + var(--play-top));padding-top:calc(2px + var(--play-top));padding-bottom:4px}
   #hud.stack .mid{grid-column:1/-1;grid-row:1;height:100%;gap:16px}
+  #hud.stack .stat{gap:2px}
   #hud.stack .lbl{font-size:11px}
   #hud.stack .stat .num{font-size:17px}
   #hud.stack .stat.score .num{font-size:19px}
@@ -3429,7 +3430,8 @@ function resize(force = false) {
   const leftInset = Math.max(INS.l,edgeGuard(),VW < 360 ? 6 : 10);
   const rightInset = Math.max(INS.r,edgeGuard(),VW < 360 ? 6 : 10);
   const hud = $('hud'), inner = VW - leftInset - rightInset;
-  hud.style.paddingLeft = leftInset + 'px'; hud.style.paddingRight = rightInset + 'px';
+  hud.style.paddingLeft = 'max(var(--edge-guard,0px),'+leftInset+'px)';
+  hud.style.paddingRight = 'max(var(--edge-guard,0px),'+rightInset+'px)';
   hud.classList.toggle('stack',inner < (SAVE.settings.bigText ? 350 : 306));
   rootStyle.setProperty('--play-top', INS.t + 'px');
   rootStyle.setProperty('--lesson-mid', (leftInset + inner / 2) + 'px');
