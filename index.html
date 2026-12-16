@@ -483,6 +483,38 @@ html.android #hud{padding-left:max(var(--edge-guard),env(safe-area-inset-left));
 html.android #tip{width:min(420px,calc(100% - 2 * var(--edge-guard) - env(safe-area-inset-left) - env(safe-area-inset-right)))}
 html.android.lay-land #tip,html.android.lay-land #toast:not(.above),html.android.lay-land #achtoast{left:max(var(--edge-guard),env(safe-area-inset-left))}
 html.android.lay-land.tray-left #tip,html.android.lay-land.tray-left #toast:not(.above),html.android.lay-land.tray-left #achtoast{left:auto;right:max(var(--edge-guard),env(safe-area-inset-right))}
+/* The inset probe drives DOM and canvas together, including embedded player frames. */
+html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + var(--play-top))}
+@media(max-height:480px){
+  :root.lay-land #hud{padding-top:calc(5px + var(--play-top));padding-bottom:3px}
+}
+:root:not(.lay-land) #tip{left:var(--lesson-mid);width:var(--lesson-width);bottom:var(--lesson-bottom)}
+:root:not(.lay-land) #toast:not(.above),:root:not(.lay-land) #achtoast{left:var(--info-mid,50%)}
+#hud button:active:not(:disabled),#tip button:active:not(:disabled){transform:none}
+@media(max-width:640px){
+  #hud button{flex:none;width:44px;height:44px;padding:3px;gap:2px}
+  #hud #b-undo svg{width:18px}
+  #hud .lbl{line-height:1.3}
+  #hud .stat .num{line-height:1.2}
+  #hud .stat .num,#hud .lbl{white-space:nowrap}
+  #hud .stat{justify-content:center}
+  #hud .stat .num,#hud .score-row{margin:0}
+  #hud.long .stat.score .num{font-size:17px}
+  #hud.long .stat.best .num,#hud.long .stat.goal .num{font-size:14px}
+  /* A tall total uses the two lines already available, without moving the board. */
+  #hud.extended:not(.stack) .mid{flex-direction:column;gap:3px}
+  #hud.extended:not(.stack) .stat{flex-direction:row;align-items:center;gap:4px}
+  #hud.extended:not(.stack) .stat .num{font:800 13px/1.2 var(--font-sans);letter-spacing:0}
+  #hud.extended:not(.stack) .lbl{font-size:10px;letter-spacing:0}
+  #hud.stack.on{display:grid;grid-template-columns:repeat(4,44px);grid-template-rows:40px 44px;
+    justify-content:space-evenly;gap:2px 6px;height:calc(92px + var(--play-top));padding-top:calc(2px + var(--play-top));padding-bottom:4px}
+  #hud.stack .mid{grid-column:1/-1;grid-row:1;height:100%;gap:16px}
+  #hud.stack .lbl{font-size:11px}
+  #hud.stack .stat .num{font-size:17px}
+  #hud.stack .stat.score .num{font-size:19px}
+  #hud.stack.extended .stat .num{font-size:16px}
+  #hud.stack #b-sound{margin:0}
+}
 /* Elevated 4,400-year groundwater aquifer bar & interactive 5-col (<500px) / 6-col (>=500px) >=44px Daily calendar (CD-WF5-05, W6-S2-03) */
 .aquifer{margin:0 0 12px;padding:10px 12px;border-radius:var(--radius-lg);background:var(--color-surface);border:1.5px solid #C9A23F;display:grid;gap:6px}
 .aq-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -3248,10 +3280,10 @@ const IS_ANDROID = /Android/i.test(navigator.userAgent || '');
 const BG = { android: IS_ANDROID, armed: false, skip: 0, arms: 0, caught: 0 };
 const edgeGuard = () => (BG.android ? 32 : 0);
 let overlayClosedAt = -1e9; // when a dialog or menu card last closed (the Back guard ignores a Back that follows within 700 ms)
-let INS = { l: 0, r: 0, b: 0 };
+let INS = { l: 0, r: 0, b: 0, t: 0 };
 function readInsets() {
   const cs = getComputedStyle(document.getElementById('inset')), px = v => Math.max(0, parseFloat(v) || 0);
-  INS = { l: px(cs.paddingLeft), r: px(cs.paddingRight), b: px(cs.paddingBottom) };
+  INS = { l: px(cs.paddingLeft), r: px(cs.paddingRight), b: px(cs.paddingBottom), t: px(cs.paddingTop) };
 }
 // Tray pieces on a wide screen, as a share of a board cell (was 0.62). A piece grows from this to a full cell when it is picked up, so the nearer to 1 the smaller the jump.
 const TRAY_LAND_SCALE = 0.75;
@@ -3264,19 +3296,21 @@ function computeLayout() {
   if (land) {
     // Viewport-clamped landscape solver (S1-07, W6-S5-06): keeps all 3 tray slots & thermometer inside [INS.l+6, VW-INS.r-6] from 568x320 to 2560x1080.
     const short = H < 480, compact = H - hud < 206;
-    const capH = compact ? 24 : short ? 30 : (big ? 38 : 34);
-    const top = hud + (compact ? 2 : short ? 6 : 10), availH = H - top - capH - (compact ? 2 : short ? 8 : 12);
+    const sideCaption = compact && W >= 680;
+    const capH = sideCaption ? 0 : compact ? 28 : short ? 30 : (big ? 38 : 34);
+    const top = hud + (compact ? 5 : short ? 6 : 10), availH = H - top - capH - (compact ? 5 : short ? 8 : 12);
     L.short = short;
     const gap = W <= 640 ? Math.max(10, Math.round(W * 0.022)) : 28;
     const sideMargin = Math.max(8, edgeGuard()), infoEdge = Math.max(6, edgeGuard());
     const maxSideBoard = W <= 640 ? Math.max(180, W - 2 * (104 + gap + sideMargin)) : W * 0.56;
-    const size = Math.max(compact ? 132 : 168, Math.floor(Math.min(availH, W * 0.56, maxSideBoard, 720)));
+    const size = Math.floor(Math.min(availH, W * 0.56, maxSideBoard, 720));
     const maxTrayW = Math.floor((W - size) / 2 - gap - sideMargin);
     const trayW = Math.max(72, Math.min(250, maxTrayW));
     const bx = Math.round((W - size) / 2), by = Math.round(top + (availH - size) / 2);
     L.board = { x: bx, y: by, size };
-    const slotGap = compact ? Math.max(0, Math.min(6, (size - 132) / 2)) : 10;
-    const th = (size - 2 * slotGap) / 3;
+    const slotSpan = sideCaption ? size - 28 : size;
+    const slotGap = Math.max(0, Math.min(compact ? 6 : 10, (slotSpan - 132) / 2));
+    const th = (slotSpan - 2 * slotGap) / 3;
     // The tray can sit on the left and the thermometer (or Trail queue) on the right, for left-handed play (S2-11).
     const left = SAVE.settings.traySide === 'left';
     L.slots = [0, 1, 2].map(k => ({
@@ -3293,30 +3327,40 @@ function computeLayout() {
       const ix = left ? Math.min(W - iw - infoEdge, bx + size + infoGap) : Math.max(infoEdge, bx - infoGap - iw);
       L.info = { x: ix, y: by, w: iw, h: size };
     }
-    L.cap = { x: bx, y: by + size + 8, w: size, h: capH - 8 };
+    L.cap = sideCaption ? { x: L.slots[0].x, y: by + size - 23, w: trayW, h: 23, side:true }
+      : { x: bx, y: by + size + 8, w: size, h: capH - 8 };
   } else {
     // Tip visibility and reserved space have different lifetimes during a move.
     const phone = VW <= 430;
     const stripH = big ? 66 : 58;
-    const tipRoom = UI.lastTipRoom && S.mode !== 'trail' ? (big ? 104 : 88) : 20;
-    const tight = phone && H - hud - stripH - tipRoom < 320;
-    const gap = tight ? 5 : 10, minTray = tight ? Math.max(54,Math.min(88, H - hud - stripH - tipRoom - 186)) : 110;
-    const availPort = H - hud - stripH - gap * 2 - 16 - tipRoom;
+    // Reserve the current lesson and the longest following cue while a finger owns the tray.
+    const lesson = $('tip'), lessonBottom = Math.max(12, INS.b) - INS.b;
+    const tipRoom = UI.lastTipRoom && S.mode !== 'trail'
+      ? Math.max(big ? (H < 500 ? 88 : 104) : 88, lesson.offsetHeight + lessonBottom + 2) : 20;
+    const spare = H - hud - stripH - tipRoom;
+    const tight = phone && spare < 314;
+    const gap = tight ? 5 : 10, minTray = tight ? Math.max(54,Math.min(90, spare - 196)) : 110;
+    const availPort = spare - gap * 2 - (tight ? 6 : 16);
     const maxBoardH = availPort - minTray;
     const maxBoardShare = Math.floor(availPort * 0.72);
-    const minBoard = Math.max(132, Math.min(216, maxBoardH));
-    const side = edgeGuard() ? 24 : 6; // the board frame and the tray slots start this far in (Android: out of the Back strip)
-    const size = Math.max(minBoard, Math.floor(Math.min(W - 2 * side, maxBoardH, maxBoardShare, 640)));
+    const minBoard = Math.min(216, maxBoardH);
+    const safeWidth = VW - Math.max(INS.l,edgeGuard() ? 24 : 6) - Math.max(INS.r,edgeGuard() ? 24 : 6);
+    const size = Math.floor(Math.min(safeWidth, Math.max(minBoard, Math.min(maxBoardH, maxBoardShare)), 640));
     const trayH = Math.max(minTray, Math.min(Math.round(size * 0.58), availPort - size));
     const total = stripH + gap + size + gap + trayH;
-    const y0 = hud + Math.max(2, Math.min(28, (H - hud - total - tipRoom) * 0.3));
-    const bx = Math.round((W - size) / 2);
+    const y0 = hud + Math.max(4, Math.min(28, (H - hud - total - tipRoom) * 0.3));
+    const mid = Math.max(INS.l,edgeGuard() ? 24 : 6) - INS.l + safeWidth / 2;
+    const bx = Math.round(mid - size / 2);
     L.info = { x: bx, y: Math.round(y0), w: size, h: stripH };
     L.board = { x: bx, y: Math.round(y0 + stripH + gap), size };
-    const ty = L.board.y + size + gap;
-    const span = phone ? W - 2 * side : size, sw = (span - 16) / 3;
-    L.slots = [0, 1, 2].map(k => ({ x: (W - span) / 2 + k * (sw + 8), y: ty, w: sw, h: trayH }));
-    if (phone) { L.info.x = (W - span) / 2; L.info.w = span; }
+    // A touch aimed at the last row sits ¾ of a cell below the grid. Leave its
+    // centre above the shelf so returning to the source can always mean cancel.
+    const bezel = Math.max(10, Math.round(size * .04));
+    const touchGap = Math.ceil((size - 2 * bezel) / 12 - bezel + 2);
+    const ty = L.board.y + size + Math.max(gap,touchGap);
+    const span = phone ? Math.min(safeWidth, Math.max(256,size)) : size, sw = (span - 16) / 3;
+    L.slots = [0, 1, 2].map(k => ({ x: mid - span / 2 + k * (sw + 8), y: ty, w: sw, h: Math.min(trayH,H - tipRoom - ty) }));
+    if (phone) { L.info.x = mid - safeWidth / 2; L.info.w = safeWidth; }
     L.cap = null;
   }
   const b = L.board;
@@ -3328,7 +3372,8 @@ function computeLayout() {
   L.trayPad = L.short ? 12 : 22;   // room kept round a tray piece inside its slot (22 everywhere before S1-07)
   L.trayScale = land ? (L.short ? Math.min(b.cell * 0.9, (L.slots[0].h - 16) / 3.2) : Math.min(b.cell * TRAY_LAND_SCALE, (L.slots[0].h - 30) / 3.2)) : Math.min(b.cell * 0.9, (L.slots[0].h - 24) / 4);
   if (!land && VW <= 430) {
-    L.trayPad = 14;
+    L.trayPad = edgeGuard() ? 16 : 14;
+    L.trayScale = b.cell * 0.9;
   }
   return L;
 }
@@ -3359,6 +3404,16 @@ function resize(force = false) {
   DPR = nextDpr; VW = nextW; VH = nextH;
   readInsets();
   document.documentElement.classList.toggle('lay-land', VW - INS.l - INS.r > (VH - INS.b) * 1.05);
+  const rootStyle = document.documentElement.style;
+  const leftInset = Math.max(INS.l,edgeGuard(),VW < 360 ? 6 : 10);
+  const rightInset = Math.max(INS.r,edgeGuard(),VW < 360 ? 6 : 10);
+  const hud = $('hud'), inner = VW - leftInset - rightInset;
+  hud.style.paddingLeft = leftInset + 'px'; hud.style.paddingRight = rightInset + 'px';
+  hud.classList.toggle('stack',inner < (SAVE.settings.bigText ? 350 : 306));
+  rootStyle.setProperty('--play-top', INS.t + 'px');
+  rootStyle.setProperty('--lesson-mid', (leftInset + inner / 2) + 'px');
+  rootStyle.setProperty('--lesson-width', Math.min(420,inner) + 'px');
+  rootStyle.setProperty('--lesson-bottom', Math.max(12,INS.b) + 'px');
   const nextLay = computeLayout();
   const laySig = [VW, VH, DPR, INS.l, INS.r, INS.b, nextLay.hud, nextLay.land ? 1 : 0, nextLay.board.x, nextLay.board.y, nextLay.board.size,
     nextLay.slots[0].x, nextLay.slots[0].y, nextLay.slots[0].w, nextLay.slots[0].h, nextLay.info.x, nextLay.info.y, nextLay.info.w, nextLay.info.h,
@@ -3375,8 +3430,8 @@ function resize(force = false) {
   const cw = Math.round(VW * DPR), ch = Math.round(VH * DPR);
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; PERF.canvasReallocs++; }
   LAY = nextLay;
-  const rootStyle = document.documentElement.style;
   if (!LAY.land && LAY.info) {
+    rootStyle.setProperty('--info-mid', (LAY.info.x + LAY.info.w / 2) + 'px');
     rootStyle.setProperty('--info-y', LAY.info.y + 'px');
     rootStyle.setProperty('--info-h', LAY.info.h + 'px');
     rootStyle.setProperty('--info-w', LAY.info.w + 'px');
@@ -4015,7 +4070,7 @@ function infoLine() {
 }
 function drawFittedCaption(candidates, C, big) {
   // Viewport-clamped >=12px landscape caption capsule (CD-WF5-03, PREC-01): widens up to VW-24, never shrinks <12px, zero text overhang.
-  const maxCapW = Math.max(120, VW - INS.l - INS.r - 24);
+  const maxCapW = C.side ? C.w : VW - Math.max(12,INS.l,edgeGuard()) - Math.max(12,INS.r,edgeGuard());
   const startFs = big ? 17 : 15;
   let chosen = candidates[candidates.length - 1], cfs = 12, capW = 0;
   outer: for (let ci = 0; ci < candidates.length; ci++) {
@@ -4027,7 +4082,7 @@ function drawFittedCaption(candidates, C, big) {
   }
   if (!capW) capW = measureW(cfs + 'px ' + FONT_SANS, chosen);
   const cw = Math.min(maxCapW, Math.max(Math.min(C.w, capW + 36), capW + 28));
-  const cx = Math.max(INS.l + 12, Math.min(VW - INS.r - 12 - cw, C.x + (C.w - cw) / 2));
+  const cx = Math.max(INS.l,12,edgeGuard(),Math.min(VW - Math.max(INS.r,12,edgeGuard()) - cw, C.x + (C.w - cw) / 2));
   capsule(cx, C.y, cw, C.h, 0.78);
   text(chosen, cx + cw / 2, C.y + C.h / 2, cfs, '#FFFFFF', 'center', 'sans', '', false);
 }
@@ -4329,14 +4384,19 @@ function slotPieceGeom(k, reserveBottom = 0) {
   const sl = LAY.slots[k], t = S.tray[k];
   if (!t) return null;
   const p = PIECES[t.id];
-  const availH = Math.max(24, sl.h - reserveBottom);
+  const availH = sl.h - reserveBottom;
   const phone = !LAY.land && VW <= 430;
   let cols = p.wd, rows = p.h;
-  if (phone) {
-    for (const t of S.tray) if (t) {
-      cols = Math.max(cols, PIECES[t.id].wd);
-      rows = Math.max(rows, PIECES[t.id].h);
+  if (phone || LAY.short) {
+    // A spent slot still contributes its original dimensions until the next deal.
+    const deal = S.undoStack.find(s=>s.round === S.round)?.tray || S.tray;
+    for (const q of deal) if (q) {
+      cols = Math.max(cols, PIECES[q.id].wd);
+      rows = Math.max(rows, PIECES[q.id].h);
     }
+    const warning = sl.h < 65 ? 20 : SAVE.settings.bigText ? 27 : 24;
+    const s = Math.min(LAY.trayScale,(sl.w - LAY.trayPad) / cols,(sl.h - warning - 8) / rows);
+    return { s, x: sl.x + (sl.w - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
   }
   const s = Math.min(LAY.trayScale, (sl.w - (phone ? LAY.trayPad : 22)) / cols,
     (sl.h - LAY.trayPad) / rows, (availH - (reserveBottom ? Math.min(LAY.trayPad, 12) : LAY.trayPad)) / p.h);
@@ -4445,7 +4505,7 @@ function drawTray(now) {
     const big = !!SAVE.settings.bigText;
     if (UI.kbd) text(String(k + 1), wx + 13, wy + 14, big ? 15 : 13, isHint ? '#E8FFF9' : isSel ? '#F7CF62' : 'rgba(233,226,207,.78)', 'center', 'sans', '700', false);
     if (!t || (UI.drag && UI.drag.slot === k && UI.drag.moved)) continue;
-    const pillH = big ? 23 : 20;
+    const pillH = sl.h < 65 ? 16 : big ? 23 : 20;
     const p = PIECES[t.id], gm = slotPieceGeom(k, danger ? pillH + 4 : 0);
     const pcx = gm.x + p.wd * gm.s / 2, pcy = gm.y + p.h * gm.s / 2; // piece visual center pivot (wf-4 §1E)
     const rt = TRAY_RET[k];
@@ -4514,7 +4574,7 @@ function drawTray(now) {
     drawPiece(t.id, gm.x, gm.y, gm.s, (fits ? 1 : 0.3) * dealAlpha);
     ctx.restore();
     if (!fits || doomed) {
-      let pillFs = big ? 14 : 12;
+      let pillFs = big && pillH >= 20 ? 14 : 12;
       const maxPw = Math.max(44, sl.w - 8);
       const canCoachUndo = fits && doomed && undoAvail();
       const opts = !fits ? ['! no room']
@@ -7196,6 +7256,7 @@ function updateHud() {
   modeEl.title = trail ? 'Click to re-read this puzzle’s clue' : '';
   const gl = hudGoal(); $('h-goal').hidden = !gl; $('hud').classList.toggle('hasgoal', !!gl);
   $('hud').classList.toggle('long', Math.max(trail ? 0 : targetScoreTxt.length, $('h-best').textContent.length) > 5);
+  $('hud').classList.toggle('extended', !trail && Math.max(targetScoreTxt.length, $('h-best').textContent.length) > 6);
   $('hud').classList.toggle('mixed', !!(gl && gl[2]));
   if (gl) { $('h-goal-lbl').textContent = gl[0]; $('h-goal-num').textContent = gl[2] || gl[1]; }
   $('b-clue').hidden = !trail;
@@ -8161,7 +8222,7 @@ function pointerTarget(slot, p) {
 }
 function dragGhost(d) {
   const t = d && S.tray[d.slot];
-  if (!t) return null;
+  if (!t || slotAt(d) === d.slot) return null;
   const p = PIECES[t.id], b = LAY.board;
   const [x, y] = dragTopLeft(d, p);
   return resolveSnapTarget(d.slot, (y - b.gy) / b.cell, (x - b.gx) / b.cell);
