@@ -100,8 +100,8 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 @keyframes panelIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes titleIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes railIn{from{opacity:0}to{opacity:1}}
-@keyframes railLeftIn{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
-@keyframes railRightIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+@keyframes railLeftIn{from{opacity:0;transform:translateX(4px)}to{opacity:1;transform:none}}
+@keyframes railRightIn{from{opacity:0;transform:translateX(-4px)}to{opacity:1;transform:none}}
 @keyframes aboveIn{from{opacity:0;transform:translateX(-50%) translateY(-8px)}to{opacity:1;transform:translateX(-50%)}}
 @keyframes tipUpIn{from{opacity:0;transform:translateX(-50%) translateY(8px)}to{opacity:1;transform:translateX(-50%)}}
 @keyframes rowIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
@@ -448,9 +448,8 @@ table.keys td{padding:4px 6px;border-bottom:1px solid var(--color-border);vertic
 #toast.on:not(.above),#achtoast.on{animation:railIn var(--dur-toast) var(--ease-settle) both}
 #toast b,#achtoast b{font-family:var(--font-display);color:#F7CF62;display:block;font-size:1.06em}
 #achtoast span{display:block;font-size:.88em;color:#DCE6E3}
-:root.lay-land #toast:not(.above),:root.lay-land #achtoast{left:max(12px,env(safe-area-inset-left));right:auto;top:calc(var(--hud-h) + env(safe-area-inset-top) + 8px);bottom:auto;transform:none;min-height:0;width:var(--rail-w,clamp(120px,calc((100vw - 100vh)/2 - 52px),300px));max-width:var(--rail-w,300px);text-align:left;padding:8px 12px}
+:root.lay-land #toast:not(.above),:root.lay-land #achtoast{top:var(--rail-top);max-height:var(--notice-room);overflow:auto;bottom:auto;transform:none;min-height:0;text-align:left;padding:8px 12px}
 :root.lay-land #toast.on:not(.above),:root.lay-land #achtoast.on{animation:railLeftIn var(--dur-toast) var(--ease-settle) both}
-:root.lay-land.tray-left #toast:not(.above),:root.lay-land.tray-left #achtoast{left:auto;right:max(12px,env(safe-area-inset-right))}
 :root.lay-land.tray-left #toast.on:not(.above),:root.lay-land.tray-left #achtoast.on{animation:railRightIn var(--dur-toast) var(--ease-settle) both}
 #tip{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(420px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));box-sizing:border-box;background:rgba(8,24,28,.88);color:#F4F2EC;border:1.5px solid rgba(240,207,117,.55);border-radius:12px;padding:8px 8px 8px 14px;z-index:9;display:none;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.42);font-size:.92em;line-height:1.3}
 #tip.on{display:flex;animation:tipUpIn var(--dur-toast) var(--ease-settle) both}
@@ -461,17 +460,12 @@ table.keys td{padding:4px 6px;border-bottom:1px solid var(--color-border);vertic
   :root:not(.lay-land) #tip-text{max-height:4.6em;overflow:auto}
   :root:not(.lay-land) #tip button{padding:4px 7px}
 }
-@media (max-height:300px) {
-  :root.lay-land #tip{padding:4px 8px;gap:3px}
-  :root.lay-land #tip-text{max-height:4.6em;overflow:auto}
-}
 #b-ovundo{touch-action:manipulation}
 /* Leave a pixel for fractional rounding during the moving lesson entrance. */
 #tip button{min-height:45px;flex:0 0 auto;padding:6px 12px;font-size:.85em;background:rgba(240,207,117,.16);color:#F4F2EC;border:1.5px solid rgba(240,207,117,.65);border-radius:999px}
 #tip button:hover{border-color:#F7CF62;background:rgba(240,207,117,.26)}
-:root.lay-land #tip{left:max(12px,env(safe-area-inset-left));right:auto;bottom:max(16px,env(safe-area-inset-bottom));transform:none;width:var(--rail-w,clamp(120px,calc((100vw - 100vh)/2 - 52px),280px));max-width:var(--rail-w,280px);flex-wrap:wrap;padding:10px 12px}
+:root.lay-land #tip{bottom:var(--rail-bottom);transform:none;flex-wrap:wrap;padding:10px 12px}
 :root.lay-land #tip.on{animation:railLeftIn var(--dur-toast) var(--ease-settle) both}
-:root.lay-land.tray-left #tip{left:auto;right:max(12px,env(safe-area-inset-right))}
 :root.lay-land.tray-left #tip.on{animation:railRightIn var(--dur-toast) var(--ease-settle) both}
 :root.lay-land #tip span{flex:1 1 100%}
 :root.lay-land #tip button{flex:1 1 100%}
@@ -480,9 +474,18 @@ table.keys td{padding:4px 6px;border-bottom:1px solid var(--color-border);vertic
    keep --edge-guard clear of both side edges (the board and tray move in through computeLayout). iOS and desktop keep their layout. */
 html.android{--edge-guard:32px}
 html.android #hud{padding-left:max(var(--edge-guard),env(safe-area-inset-left));padding-right:max(var(--edge-guard),env(safe-area-inset-right))}
-html.android #tip{width:min(420px,calc(100% - 2 * var(--edge-guard) - env(safe-area-inset-left) - env(safe-area-inset-right)))}
-html.android.lay-land #tip,html.android.lay-land #toast:not(.above),html.android.lay-land #achtoast{left:max(var(--edge-guard),env(safe-area-inset-left))}
-html.android.lay-land.tray-left #tip,html.android.lay-land.tray-left #toast:not(.above),html.android.lay-land.tray-left #achtoast{left:auto;right:max(var(--edge-guard),env(safe-area-inset-right))}
+/* Start inside the guard even on frame one. The rail has its own column
+   through the whole play area, including alongside the caption. */
+:root.lay-land :is(#tip,#toast:not(.above),#achtoast){
+  left:var(--rail-x);right:auto;width:var(--rail-w);max-width:var(--rail-w);overflow-wrap:anywhere}
+:root.lay-land :is(#toast:not(.above),#achtoast).scrollable{pointer-events:auto;overscroll-behavior:contain}
+@media(max-height:480px){
+  :root.lay-land body :is(#tip,#toast:not(.above),#achtoast){padding:5px 7px;gap:4px;font-size:13px;line-height:1.14}
+  :root.lay-land.big body :is(#tip,#toast:not(.above),#achtoast){font-size:14px}
+  :root.lay-land #tip button{padding:3px 6px;font-size:13px}
+  :root.lay-land.wide-rail #tip{flex-wrap:nowrap}
+  :root.lay-land.wide-rail #tip button{flex:0 0 auto}
+}
 /* The inset probe drives DOM and canvas together, including embedded player frames. */
 html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + var(--play-top))}
 @media(max-height:480px){
@@ -3287,6 +3290,24 @@ function readInsets() {
 }
 // Tray pieces on a wide screen, as a share of a board cell (was 0.62). A piece grows from this to a full cell when it is picked up, so the nearer to 1 the smaller the jump.
 const TRAY_LAND_SCALE = 0.75;
+// Reserve the widest tier, not just today's value. Heating the water (or
+// losing grace) must never push a well out from underneath a second touch.
+function infoBounds(height,big,trail) {
+  if (trail) return { w: height < 320 ? 94 : 108, h:height };
+  const compact = height < 320, tierFont = big && !compact ? 15 : 13;
+  const labels = [...HEAT_WORDS.map(pair=>pair[1]),'Boil-Hold'];
+  const width = Math.max(80,...labels.map(label=>measureW('700 '+tierFont+'px '+FONT_SANS,label)+26));
+  return { w:Math.ceil(width), h:height, tierFont, headW:big && !compact ? 78 : 72,
+    headH:compact ? 54 : (big ? 76 : 66),tierH:big && !compact ? 28 : 24 };
+}
+function fitNotices() {
+  if (!LAY?.land) return;
+  const room = LAY.H - LAY.hud - 10 - $('tip').offsetHeight;
+  document.documentElement.style.setProperty('--notice-room',Math.max(0,room)+'px');
+  for (const el of [$('toast'),$('achtoast')]) {
+    if (el.classList.contains('on')) el.classList.toggle('scrollable',el.scrollHeight > el.clientHeight + 1);
+  }
+}
 function computeLayout() {
   const W = VW - INS.l - INS.r, H = VH - INS.b;
   const hud = document.getElementById('hud').offsetHeight || 64;
@@ -3300,35 +3321,35 @@ function computeLayout() {
     const capH = sideCaption ? 0 : compact ? 28 : short ? 30 : (big ? 38 : 34);
     const top = hud + (compact ? 5 : short ? 6 : 10), availH = H - top - capH - (compact ? 5 : short ? 8 : 12);
     L.short = short;
-    const gap = W <= 640 ? Math.max(10, Math.round(W * 0.022)) : 28;
-    const sideMargin = Math.max(8, edgeGuard()), infoEdge = Math.max(6, edgeGuard());
-    const maxSideBoard = W <= 640 ? Math.max(180, W - 2 * (104 + gap + sideMargin)) : W * 0.56;
-    const size = Math.floor(Math.min(availH, W * 0.56, maxSideBoard, 720));
-    const maxTrayW = Math.floor((W - size) / 2 - gap - sideMargin);
-    const trayW = Math.max(72, Math.min(250, maxTrayW));
-    const bx = Math.round((W - size) / 2), by = Math.round(top + (availH - size) / 2);
+    const left = SAVE.settings.traySide === 'left';
+    const lo = Math.max(12,edgeGuard(),INS.l)-INS.l, hi = W - Math.max(12,edgeGuard(),INS.r)+INS.r;
+    const gap = W <= 740 ? 8 : 28, infoGap = short ? 7 : 12;
+    const trail = S?.mode === 'trail', ideal = Math.floor(Math.min(availH, W * .56, 720));
+    const minRail = sideCaption ? 238 : 146;
+    const maxSize = hi-lo-gap-84-infoGap-infoBounds(ideal,big,trail).w-10-minRail;
+    const size = Math.min(ideal,Math.max(146,Math.floor(maxSize)));
+    const I = infoBounds(size,big,trail);
+    const reserve = Math.min(hi-lo-size-gap-84,minRail+10+I.w+infoGap);
+    // Only displace the board from centre when the outside rail would collide.
+    const centred = Math.round((W-size)/2);
+    const bx = left ? Math.min(centred,hi-reserve-size) : Math.max(centred,lo+reserve);
+    const by = Math.round(top+(availH-size)/2);
+    const trayW = Math.min(250,(left ? bx-lo : hi-bx-size)-gap);
     L.board = { x: bx, y: by, size };
     const slotSpan = sideCaption ? size - 28 : size;
     const slotGap = Math.max(0, Math.min(compact ? 6 : 10, (slotSpan - 132) / 2));
     const th = (slotSpan - 2 * slotGap) / 3;
     // The tray can sit on the left and the thermometer (or Trail queue) on the right, for left-handed play (S2-11).
-    const left = SAVE.settings.traySide === 'left';
     L.slots = [0, 1, 2].map(k => ({
-      x: left ? Math.max(sideMargin, bx - gap - trayW) : Math.min(W - sideMargin - trayW, bx + size + gap),
+      x: left ? bx - gap - trayW : bx + size + gap,
       y: by + k * (th + slotGap), w: trayW, h: th,
     }));
-    const infoGap = W <= 640 ? 10 : 18;
-    if (S && S.mode === 'trail') {
-      const iw = Math.max(76, Math.min(108, bx - (W <= 640 ? 16 : 22)));
-      const ix = left ? Math.min(W - iw - infoEdge, bx + size + (W <= 640 ? 10 : 14)) : Math.max(infoEdge, bx - iw - (W <= 640 ? 10 : 14));
-      L.info = { x: ix, y: by, w: iw, h: size };
-    } else {
-      const iw = 60;
-      const ix = left ? Math.min(W - iw - infoEdge, bx + size + infoGap) : Math.max(infoEdge, bx - infoGap - iw);
-      L.info = { x: ix, y: by, w: iw, h: size };
-    }
+    L.info = { ...I, x:left ? bx+size+infoGap : bx-infoGap-I.w, y:by };
+    const railW = Math.min(300,(left ? hi-L.info.x-I.w : L.info.x-lo)-10);
+    L.rail = { x:INS.l+(left ? hi-railW : lo), w:railW };
     L.cap = sideCaption ? { x: L.slots[0].x, y: by + size - 23, w: trayW, h: 23, side:true }
-      : { x: bx, y: by + size + 8, w: size, h: capH - 8 };
+      : { x: bx, y: by + size + 8, w: size, h: capH - 8,
+        minX:INS.l+(left ? lo : L.info.x), maxX:INS.l+(left ? L.info.x+I.w : hi) };
   } else {
     // Tip visibility and reserved space have different lifetimes during a move.
     const phone = VW <= 430;
@@ -3440,16 +3461,12 @@ function resize(force = false) {
     rootStyle.removeProperty('--info-y');
     rootStyle.removeProperty('--info-h');
     rootStyle.removeProperty('--info-w');
-    const left = SAVE.settings.traySide === 'left';
-    const railEdge = Math.max(12, edgeGuard()); // the toast/tip rail starts 12 px in (CSS), or at --edge-guard on Android
-    const wingRoom = left
-      ? Math.floor((VW - INS.r) - Math.max(LAY.board.x + LAY.board.size, LAY.info.x + LAY.info.w) - 10 - railEdge)
-      : Math.floor(Math.min(LAY.board.x, LAY.info.x) - INS.l - 10 - railEdge);
-    const boardRoom = left
-      ? Math.floor((VW - INS.r) - (LAY.board.x + LAY.board.size) - 6 - railEdge)
-      : Math.floor(LAY.board.x - INS.l - 6 - railEdge);
-    const railW = wingRoom >= 120 ? Math.min(300, wingRoom) : Math.max(110, Math.min(150, boardRoom));
-    rootStyle.setProperty('--rail-w', railW + 'px');
+    rootStyle.setProperty('--rail-x',LAY.rail.x+'px');
+    rootStyle.setProperty('--rail-w',LAY.rail.w+'px');
+    rootStyle.setProperty('--rail-top',(LAY.hud+3)+'px');
+    rootStyle.setProperty('--rail-bottom',(INS.b+3)+'px');
+    document.documentElement.classList.toggle('wide-rail',LAY.rail.w >= 220);
+    fitNotices();
   }
   clearGradCache();
   const spriteSig = LAY.board.cell.toFixed(2) + '|' + LAY.trayScale.toFixed(2) + '|' + DPR;
@@ -4070,7 +4087,8 @@ function infoLine() {
 }
 function drawFittedCaption(candidates, C, big) {
   // Viewport-clamped >=12px landscape caption capsule (CD-WF5-03, PREC-01): widens up to VW-24, never shrinks <12px, zero text overhang.
-  const maxCapW = C.side ? C.w : VW - Math.max(12,INS.l,edgeGuard()) - Math.max(12,INS.r,edgeGuard());
+  const minX = C.side ? C.x : C.minX, maxX = C.side ? C.x+C.w : C.maxX;
+  const maxCapW = maxX-minX;
   const startFs = big ? 17 : 15;
   let chosen = candidates[candidates.length - 1], cfs = 12, capW = 0;
   outer: for (let ci = 0; ci < candidates.length; ci++) {
@@ -4082,7 +4100,7 @@ function drawFittedCaption(candidates, C, big) {
   }
   if (!capW) capW = measureW(cfs + 'px ' + FONT_SANS, chosen);
   const cw = Math.min(maxCapW, Math.max(Math.min(C.w, capW + 36), capW + 28));
-  const cx = Math.max(INS.l,12,edgeGuard(),Math.min(VW - Math.max(INS.r,12,edgeGuard()) - cw, C.x + (C.w - cw) / 2));
+  const cx = Math.max(minX,Math.min(maxX-cw,C.x + (C.w - cw) / 2));
   capsule(cx, C.y, cw, C.h, 0.78);
   text(chosen, cx + cw / 2, C.y + C.h / 2, cfs, '#FFFFFF', 'center', 'sans', '', false);
 }
@@ -4243,10 +4261,9 @@ function drawInfo(now) {
   if (LAY.land) {
     // Thermometer header & tier capsules strictly clamped inside [I.y, I.y + I.h] (0px bleed into #hud at 568x320, W6-S5-06).
     const cx = I.x + I.w / 2, compact = I.h < 320;
-    const headH = compact ? 54 : (big ? 76 : 66);
+    const {headH,headW,tierH} = I;
     const headY = I.y;
-    const headW = I.w + (big && !compact ? 18 : 12);
-    const headX = Math.max(INS.l + 4, Math.min(VW - INS.r - 4 - headW, cx - headW / 2));
+    const headX = cx - headW / 2;
     capsule(headX, headY, headW, headH, 0.88);
     if (compact) {
       text('HEAT', cx, headY + 9, 12, '#E9E2CF', 'center', 'sans', '700');
@@ -4257,12 +4274,11 @@ function drawInfo(now) {
       text(boiling ? '143°' : tempF(S.heat) + '°', cx, headY + (big ? 37 : 33), big ? 22 : 19, '#FFFFFF', 'center', 'display', '700');
       text(mtxt, cx, headY + (big ? 61 : 53), big ? 16 : 14, '#F7CF62', 'center', 'sans', '700');
     }
-    const tierH = big && !compact ? 28 : 24;
     const capY = I.y + I.h - tierH;
     const tw = compact ? 14 : 18, bulb = compact ? 14 : 20;
     const ty = headY + headH + (compact ? 10 : 16);
     const maxTubeBottom = capY - (compact ? 6 : 10) - (bulb * 1.5 + 5);
-    const th = Math.max(24, maxTubeBottom - ty);
+    const th = Math.max(12, maxTubeBottom - ty);
     // brass thermometer: casing, glass, liquid, bulb, ticks (gradients cached per layout)
     let cg = GRAD_CACHE.thermCase;
     if (!cg) { cg = ctx.createLinearGradient(cx - tw, 0, cx + tw, 0); cg.addColorStop(0, '#7A5A18'); cg.addColorStop(0.35, '#F0CF75'); cg.addColorStop(1, '#8C6A22'); GRAD_CACHE.thermCase = cg; }
@@ -4284,11 +4300,9 @@ function drawInfo(now) {
     for (let k = 0; k <= 4; k++) { const yy = ty + 4 + Math.max(4, th - 8) * (1 - k / 4); ctx.beginPath(); ctx.moveTo(cx + tw / 2 + 7, yy); ctx.lineTo(cx + tw / 2 + 13, yy); ctx.stroke(); }
     const w = boiling && S.boilHold > 0 ? 'Boil-Hold' : heatWord(S.heat);
     if (w) {
-      const wFs = big && !compact ? 15 : 13;
+      const wFs = I.tierFont;
       const wTxt = measureW('700 ' + wFs + 'px ' + FONT_SANS, w);
-      const cw = Math.max(I.w + 20, wTxt + 26);
-      const capX = Math.max(INS.l + 4, Math.min(VW - INS.r - 4 - cw, cx - cw / 2));
-      const capCx = capX + cw / 2;
+      const cw = I.w, capX = I.x, capCx = cx;
       capsule(capX, capY, cw, tierH, 0.88);
       ctx.fillStyle = hot; ctx.beginPath(); ctx.arc(capCx - wTxt / 2 - 5, capY + tierH / 2, 3.5, 0, Math.PI * 2); ctx.fill();
       text(w, capCx + 4, capY + tierH / 2, wFs, '#FFF7E0', 'center', 'sans', '700', false);
@@ -5880,6 +5894,7 @@ function toast(title, body, ms = 4500, opts = null) {
   el.classList.remove('on');
   void el.offsetWidth;
   el.classList.add('on');
+  if (!above) fitNotices();
   bumpUiSettle(240);
   if (above) {
     if (chan1Active === 'toast') chan1Active = 'none';
@@ -6460,6 +6475,7 @@ function showGoalToast(ms = GOAL_TOAST_MS) {
   el.classList.remove('on');
   void el.offsetWidth;
   el.classList.add('on');
+  fitNotices();
   bumpUiSettle(240);
   clearTimeout(goalTimer);
   goalEndsAt = performance.now() + ms;
@@ -6562,6 +6578,7 @@ function tipRender() {
   el.inert = !tipActive;
   if (tipActive) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true');
   if (on) $('tip-text').textContent = tipText(t.cur);
+  fitNotices();
   if (needRoom !== UI.lastTipRoom && !UI.tipPending) {
     UI.lastTipRoom = needRoom;
     if (LAY && !LAY.land) resize();
