@@ -686,6 +686,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   <div class="panel" style="width:min(760px,100%)">
     <div class="panel-head"><h2 id="trail-title">Spring Trail</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
+      <button type="button" class="primary big" id="b-trail-resume" style="margin-bottom:12px" hidden></button>
       <p class="muted" style="margin-top:0" id="trail-intro"></p>
       <div class="rowstrip" id="row-strip" role="group" aria-label="Bathhouse Row, north to south"></div>
       <div class="levels" id="levels"></div>
@@ -1927,6 +1928,9 @@ function clearRun(mode, key) {
   try {
     const store = readRunStore();
     if (!store) return false;
+    // An immediate solve while browsing another stop never owned this slot.
+    // Nothing to clear, and no conflict banner over the resumed puzzle's HUD.
+    if (mode === 'trail' && RUN_ACK.trail === null && store.trail && store.trail.key !== key) return false;
     if (!ownsRun(mode, store[mode], key)) return changedRun(mode);
     if (!store[mode]) return true;
     store[mode] = null;
@@ -7450,6 +7454,48 @@ function trailLockHint(i, total, r1Done, rowSolved) {
   if (total < TRAIL_RING2_STARS) return 'Needs ' + TRAIL_RING2_STARS + ' stars (' + total + ')';
   return 'Solve an open Ring 2 puzzle';
 }
+// A Trail destination is a level, not permission to take the single save slot.
+// Browsing and one-turn solves need no replacement. Longer visits can choose
+// to replace a different stop when leaving via Pause.
+function openTrail(level, fresh = false, expected = null) {
+  const i = LEVELS.findIndex(l => l.id === level);
+  if (expected && !offerCurrent(expected)) return changedTrailOffer();
+  if (!unlocked(i)) return showScene('trail');
+  const opts = { mode:'trail', level };
+  if (!fresh) return newGame({ ...opts, resume:true });
+
+  const offer = !savesLocked() && savedOffer('trail');
+  const matching = offer && offer.key === level;
+  const active = !S.over && (S.placed || S.undosUsed);
+  if (!matching && !active) return newGame(opts);
+  const caller = document.activeElement;
+  const name = LEVELS[i].name;
+  const rival = matching && (S.over || offer.token !== RUN_ACK.trail);
+  const body = rival ? 'Starting over will erase the saved position for ' + name + '.'
+    : 'Your moves and Undo history for this puzzle will be lost.';
+  askConfirm('Restart ' + name + '?', body, 'Restart', S.over ? 'Keep saved puzzle' : 'Keep playing', () => {
+    if (matching && !offerCurrent(offer)) return changedTrailOffer(caller);
+    newGame({ ...opts, replace:matching ? offer : null });
+  }, 'Resume ' + name, rival ? () => openTrail(level, false, offer) : null);
+}
+function changedTrailOffer(caller = document.activeElement) {
+  resumeNotices();
+  if (isVisibleControl(caller)) caller.focus({ preventScroll:true });
+  if (savesLocked()) return;
+  const offer = savedOffer('trail');
+  const i = LEVELS.findIndex(l => l.id === offer.key);
+  if (unlocked(i) && savedRun('trail', offer.key)) {
+    const name = LEVELS[i].name;
+    askConfirm('Saved puzzle changed', name + ' changed in another tab. Resume it and leave this board behind?',
+      'Resume ' + name, 'Stay here', () => {
+        if (!offerCurrent(offer)) return changedTrailOffer(caller);
+        openTrail(offer.key);
+      });
+  } else {
+    staleOffer();
+    if (isVisibleControl(caller)) caller.focus({ preventScroll:true });
+  }
+}
 // Swipeable single-row >=44px inline-SVG Bathhouse Row architectural skyline in N->S street order (CD-WF5-05, S4-06, W6-S2-02).
 function fillRowStrip() {
   const strip = $('row-strip'); strip.innerHTML = '';
@@ -7472,7 +7518,7 @@ function fillRowStrip() {
       if (UI.justLitLevel === id) b.classList.add('just-lit');
     }
     b.disabled = !open;
-    b.addEventListener('click', () => { sfx('click'); newGame({ mode: 'trail', level: id, resume: true }); });
+    b.addEventListener('click', () => { sfx('click'); openTrail(id); });
     strip.appendChild(b);
   });
   strip.appendChild(end('S'));
@@ -7480,6 +7526,11 @@ function fillRowStrip() {
 }
 function fillTrail() {
   const box = $('levels'); box.innerHTML = '';
+  const lead = $('b-trail-resume'), offer = savedOffer('trail');
+  const target = LEVELS.find((l,i) => l.id === offer.key && unlocked(i) && savedRun('trail', l.id));
+  lead.hidden = !target;
+  lead.textContent = target ? 'Resume ' + target.name : '';
+  lead.onclick = target ? () => { sfx('click'); openTrail(target.id, false, offer); } : null;
   const total = trailStarTotal(), r1Done = ring1Complete(), r1Count = LEVELS.slice(0, 12).filter(l => SAVE.trail.done.includes(l.id)).length, rowSolved = rowPromenadeSolved();
   $('trail-intro').textContent = '12 Bathhouse Row landmarks (#1–#3 open the full Bathhouse Row Promenade #4–#9; any 4 Row solves open #10–#12) plus 12 Spring Science mastery boards. Finish with no undos for 3★, up to 2 for 2★, more for 1★. Completing Ring 1 with ' + TRAIL_RING2_STARS + ' stars opens Ring 2 in a rolling 3-puzzle window. You have ' + r1Count + '/12 Ring 1 solved and ' + total + ' stars.';
   fillRowStrip();
@@ -7513,7 +7564,7 @@ function fillTrail() {
     if (stars) meta.appendChild(starsEl(stars));
     top.append(miniBoardSvg(L, !open), meta);
     b.appendChild(top);
-    b.addEventListener('click', () => { sfx('click'); newGame({ mode: 'trail', level: L.id, resume: true }); });
+    b.addEventListener('click', () => { sfx('click'); openTrail(L.id); });
     box.appendChild(b);
   });
 }
@@ -7964,8 +8015,12 @@ function wireDom() {
   $('b-tips-help').addEventListener('click', replayTips);
   $('b-menu2').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });
   $('b-trail2').addEventListener('click', () => { sfx('click'); showScene('trail'); });
-  $('b-replay3').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); newGame({ mode: 'trail', level: S.level }); });
-  $('b-next').addEventListener('click', () => { sfx('click', { dir: 1 }); const i = LEVELS.findIndex(l => l.id === S.level); if (i >= 0 && i < LEVELS.length - 1 && unlocked(i + 1)) newGame({ mode: 'trail', level: LEVELS[i + 1].id }); else showScene('trail'); });
+  $('b-replay3').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openTrail(S.level, true); });
+  $('b-next').addEventListener('click', () => {
+    sfx('click', { dir: 1 });
+    const i = LEVELS.findIndex(l => l.id === S.level);
+    openTrail(i < 0 ? null : LEVELS[i + 1]?.id);
+  });
   $('b-undo').addEventListener('click', () => { audioInit(); doUndo(); cv.focus({ preventScroll: true }); });
   $('b-hint').addEventListener('click', () => { audioInit(); useHint(); cv.focus({ preventScroll: true }); });
   $('b-sound').addEventListener('click', () => { audioInit(); setSetting('sound', !SAVE.settings.sound); sfx('click', { dir: SAVE.settings.sound ? 1 : -1 }); if (S.scene === 'game') cv.focus({ preventScroll: true }); });
@@ -8066,7 +8121,7 @@ function saveAndLeave(destination) {
   askConfirm('Leave without saving?', label ? 'You already have a saved game for ' + label + '. Keep it or replace it with this board.' :
     'This board could not be saved. If you leave, your latest moves here will be lost.',
     'Leave without saving', 'Stay here', leave, 'Replace saved game', other ? () => {
-      if (!offerCurrent(offer)) return staleOffer();
+      if (!offerCurrent(offer)) return offer.mode === 'trail' ? changedTrailOffer() : staleOffer();
       if (saveRun(offer)) leave();
       else saveNotice('blocked');
     } : null);
@@ -8084,11 +8139,12 @@ function startMode(mode) {
     'Resume ' + name, () => offerCurrent(offer) ? resumeSaved(mode) : staleOffer());
 }
 function askRestart() {
+  if (S.mode === 'trail') return openTrail(S.level, true);
   if (S.over || !(S.placed > 0)) return restart();
-  const what = S.mode === 'trail' ? 'puzzle' : S.mode === 'daily' ? 'Daily Soak' : 'game';
+  const what = S.mode === 'daily' ? 'Daily Soak' : 'game';
   const offer = savedOffer(S.mode);
   const owns = S.mode === 'classic' ? SAVE_STORE.ownsResume() && SAVE_STORE.matches(offer.classic) : ownsRun(S.mode, readRunStore()?.[S.mode], runKey(S.mode, S.level, S.daily));
-  askConfirm('Restart this ' + what + '?', S.mode === 'trail' ? 'Your moves so far will be undone.' : 'You are at ' + S.score.toLocaleString('en-US') + ' points. They will be lost.', 'Restart', 'Keep playing', () => restart(owns ? offer : null));
+  askConfirm('Restart this ' + what + '?', 'You are at ' + S.score.toLocaleString('en-US') + ' points. They will be lost.', 'Restart', 'Keep playing', () => restart(owns ? offer : null));
 }
 function pauseGame() { if (S.scene === 'game' && !S.over) { AU.pendingResumeSfx = false; cancelDrag({ animate: false }); UI.sel = -1; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; if (UI.pausedAt == null) UI.pausedAt = performance.now(); PERF.n = 0; PERF.sum = 0; $('pause-goal').textContent = goalSentence(); sfx('pause'); showScene('pause'); } }
 function resumeGame() {
@@ -8111,6 +8167,7 @@ function resumeGame() {
   }
 }
 function restart(replace = null) {
+  if (S.mode === 'trail') return openTrail(S.level, true);
   if (!replace && !S.over && RUN_MODES.includes(S.mode) && ownsRun(S.mode, readRunStore()?.[S.mode], runKey(S.mode, S.level, S.daily))) {
     replace = savedOffer(S.mode);
   }
