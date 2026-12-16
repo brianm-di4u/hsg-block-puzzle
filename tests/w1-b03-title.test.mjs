@@ -35,8 +35,15 @@ async function measure(t, name, keep = true) {
           for (let k=1;k<=Math.ceil(2*scale)+1;k++) {
             const j=i+k*ray.step;
             if (pixel(j)===0xfff3d6) break;
-            if (pixel(j)!==0x08181c) continue;
-            if (!ray.count++) ray.pair = [x,y,j%w,Math.floor(j/w),ratio(rgb(pixel(i)),rgb(pixel(j)))];
+            // Stroke and lower relief share the glyph boundary. Chromium
+            // composites the stroke with the shadow (e.g. 9,23,26 at x98 y39).
+            // Require a core ink sample, never the far brighter edge blend.
+            const back = rgb(pixel(j));
+            const ink = back.every((v,c)=>Math.abs(v-[8,24,28][c])<=6);
+            if (!ink && !(ray.step===w && [0x8e3622,0x5c2416].includes(pixel(j)))) continue;
+            const contrast = ratio(rgb(pixel(i)),back);
+            ray.count++;
+            if (!ray.pair || contrast<ray.pair[4]) ray.pair=[x,y,j%w,Math.floor(j/w),contrast,back];
             break;
           }
         }
@@ -147,14 +154,18 @@ export const tests = [{
             // Hold the outgoing artwork during title decode. The normal title
             // never rotates paintings. Only the incoming hero is held here.
             for (const id of await page.evaluate(()=>ERAS.map(e=>e.id))) {
-              await page.evaluate(id=>{
+              await page.evaluate(async id=>{
+                // Decode before staging the held pair. Asking the title's
+                // two-entry LRU to preload a third painting evicts it.
+                const name='era-'+id, im=new Image();
+                im.src='assets/'+name+'.webp';
+                await im.decode();
                 ART.on=true;
                 ART.img['title-hero']={ok:false,done:true};
-                loadArt('era-'+id);
-              },id);
-              await page.waitForFunction(id=>artReady('era-'+id),id);
-              await page.evaluate(id=>{
-                ART.lastEraPainted='era-'+id; ensureBg('title');
+                ART.img[name]=Object.assign(im,{ok:true,done:true});
+                touchBackdrop(name);
+                evictBackdrops('title-hero',name);
+                ART.lastEraPainted=name; ensureBg('title');
                 if (holdBackdrop()!==ART.lastEraPainted) throw Error('wrong held painting');
               },id);
               await check(id,true);
