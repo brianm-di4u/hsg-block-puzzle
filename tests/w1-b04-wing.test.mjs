@@ -46,8 +46,11 @@ export const tests=[{
             try{text=window.__game.act('canvasText').texts;}finally{capsule=old;rr=round;}
             const fixed=[box(LAY.board),...LAY.slots.map(box),box(LAY.info),...ink];
             if(mode!=='trail'){
-              const relevant=ink.filter(b=>Math.abs(b[1]-LAY.info.y)<1||Math.abs(b[3]-LAY.info.y-LAY.info.h)<1);
-              if(!pulse||relevant.length<2||relevant.some(a=>pulse[0]>a[0]||pulse[1]>a[1]||pulse[2]<a[2]||pulse[3]<a[3]))issues.add('pulse');
+              // A side caption ends level with the tier. Identify it by its own
+              // vertical extent, then require both other capsules inside the pulse.
+              const caption=ink.filter(a=>a[1]===LAY.cap.y&&a[3]===LAY.cap.y+LAY.cap.h);
+              const relevant=ink.filter(a=>!caption.includes(a));
+              if(caption.length!==1||!pulse||relevant.length!==2||relevant.some(a=>pulse[0]>a[0]||pulse[1]>a[1]||pulse[2]<a[2]||pulse[3]<a[3]))issues.add('pulse');
               if(pulse)fixed.push(pulse);
               if(!text.some(x=>x.text==='Boil-Hold')||!text.some(x=>x.text==='143°'))issues.add('gauge');
             }
