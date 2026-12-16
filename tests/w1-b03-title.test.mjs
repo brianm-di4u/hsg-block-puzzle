@@ -25,15 +25,18 @@ async function measure(t, name, keep = true) {
     const el = sel => document.querySelector(sel);
     const rect = sel => el(sel).getBoundingClientRect();
     const logo = rect('.logo'), sub = rect('.logo small');
-    const rays = [-w,1,w,-1].map(step=>({step,count:0}));
+    // Each quarter includes its clockwise diagonal. At 320px, curved
+    // boundaries often have no solid pair along a cardinal axis alone.
+    const rays = [-w,1,w,-1].map((step,i)=>({step,diagonal:[1-w,w+1,w-1,-w-1][i],count:0,axial:0}));
     for (let y=Math.floor(logo.y*scale);y<sub.y*scale;y++) {
       for (let x=Math.floor(logo.x*scale);x<logo.right*scale;x++) {
         const i = y*w+x;
         if (pixel(i)!==0xfff3d6) continue;
-        for (const ray of rays) {
-          if (pixel(i+ray.step)===pixel(i)) continue;
+        for (const ray of rays) for (const step of [ray.step,ray.diagonal]) {
+          if (pixel(i+step)===pixel(i)) continue;
           for (let k=1;k<=Math.ceil(2*scale)+1;k++) {
-            const j=i+k*ray.step;
+            if (step!==ray.step && k*Math.SQRT2>Math.ceil(2*scale)+1) break;
+            const j=i+k*step;
             if (pixel(j)===0xfff3d6) break;
             // Stroke and lower relief share the glyph boundary. Chromium
             // composites the stroke with the shadow (e.g. 9,23,26 at x98 y39).
@@ -43,6 +46,7 @@ async function measure(t, name, keep = true) {
             if (!ink && !(ray.step===w && [0x8e3622,0x5c2416].includes(pixel(j)))) continue;
             const contrast = ratio(rgb(pixel(i)),back);
             ray.count++;
+            if (step===ray.step) ray.axial++;
             if (!ray.pair || contrast<ray.pair[4]) ray.pair=[x,y,j%w,Math.floor(j/w),contrast,back];
             break;
           }
@@ -101,7 +105,7 @@ export const tests = [{
     });
     await page.waitForFunction(()=>artReady('title-hero'));
     await page.evaluate(()=>{ window.hero = ART.img['title-hero']; });
-    const good = r => r.rays.every(ray=>ray.count>10 && ray.pair[4]>=4.5);
+    const good = r => r.rays.every(ray=>ray.axial>0 && ray.count>10 && ray.pair[4]>=4.5);
     for (const [width,height] of [[1280,800],[844,390],[320,568],[360,640],[375,667],[390,844],[412,915],[430,932]]) {
       await page.setViewportSize({width,height});
       for (const theme of ['light','dark']) {
