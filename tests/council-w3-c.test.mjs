@@ -160,7 +160,7 @@ export const tests = [
       await t.game('setState', { board: empty(), score: 149, ...setTray(['o1', 'o1', 'o1']) });
       await t.game('act', 'place', 0, 0, 0);
       await t.page.waitForFunction(() => document.getElementById('toast').classList.contains('on'), null, { timeout: 3000 });
-      t.expect((await text(t, '#toast')).includes('Postcard added to Fact cards.'), 'the arrival toast mentions it: ' + await text(t, '#toast'));
+      t.expect(/postcard/i.test(await text(t,'#toast')) && (await t.page.getAttribute('#toast','aria-label')).includes('Postcard added to Fact cards.'), 'the arrival toast mentions it: ' + await text(t, '#toast'));
       t.equal((await readSave(t)).eraMax, 1, 'saved');
       await t.game('scene', 'cards');
       c = await cards();
@@ -210,7 +210,7 @@ export const tests = [
       await t.game('act', 'hideToast');
       await dry();
       t.expect((await toastOn()).startsWith('The water cooled'), 'first cooling is explained: ' + await toastOn());
-      t.expect((await text(t, '#toast')).includes('cooler water scores less'), 'in plain words');
+      t.expect((await t.page.getAttribute('#toast','aria-label')).includes('cooler water scores less') && /heat it up/.test(await text(t,'#toast')), 'in plain words');
       t.equal((await readSave(t)).hints.cool, true, 'and remembered');
       await dry();
       t.equal(await toastOn(), '', 'the second time says nothing');
@@ -251,7 +251,7 @@ export const tests = [
       await t.game('act', 'place', 0, 4, 4);
       await t.game('act', 'hideToast');
       await t.game('act', 'undo');
-      t.expect((await text(t, '#toast')).includes('Undo refills with each new tray.'), 'first use explains: ' + await text(t, '#toast'));
+      t.expect((await t.page.getAttribute('#toast','aria-label')).includes('Undo refills with each new tray.') && /refills/i.test(await text(t,'#toast')), 'first use explains: ' + await text(t, '#toast'));
       t.expect((await t.page.getAttribute('#b-undo', 'title')).includes('0 left this round'), 'and the spent button says none is left: ' + await t.page.getAttribute('#b-undo', 'title'));
       await t.game('act', 'hideToast');
       await t.game('setState', { board: empty(), undoLeft: 1, ...setTray(['o1', 'o1', 'o1']) });
@@ -271,10 +271,11 @@ export const tests = [
         await t.game('act', 'hideToast');
         await t.game('setState', { board: empty(), score: 149, ...setTray(['o1', 'o1', 'o1']) });
         await t.game('act', 'place', 0, 0, 0);
-        return text(t, '#toast');
+        t.expect((await text(t,'#toast')).includes('Frontier Springs'),'era named in the strip');
+        return t.page.getAttribute('#toast','aria-label');
       };
       const first = await crossing();
-      t.expect(first.startsWith('Frontier Springs · 1804–1874Your score moved the town forward; higher scores also bring trickier pieces. 1804: William Dunbar'), 'first crossing: ' + first);
+      t.expect(first.startsWith('Frontier Springs · 1804–1874. Your score moved the town forward; higher scores also bring trickier pieces. 1804: William Dunbar'), 'first crossing: ' + first);
       t.expect(!/scenery only|plays the same/i.test(first), 'no dishonest scenery-only claim');
       const second = await crossing();
       t.expect(!second.includes('trickier pieces') && second.includes('William Dunbar'), 'the next crossing is just the caption: ' + second);
@@ -324,7 +325,8 @@ export const tests = [
       t.equal(await toastOn(), '', 'so there is no toast beside it');
       await t.game('act', 'setting', 'tipsSeen', true);
       await t.game('newGame', { mode: 'springs' });
-      t.equal(await toastOn(), 'SpringsOpen all 47 vents: complete a vent’s row, column or pool.', 'otherwise the goal comes as a toast');
+      t.expect((await toastOn()).includes('Open all 47 vents'),'visible 47-vent objective');
+      t.equal(await t.page.getAttribute('#toast','aria-label'), 'Springs. Open all 47 vents: complete a vent’s row, column or pool. Dismiss', 'otherwise the goal comes as a toast');
       await t.shot('S2-03-springs-start');
     },
   },
@@ -336,7 +338,8 @@ export const tests = [
       const toastOn = () => t.page.evaluate(() => { const e = document.getElementById('toast'); return e.classList.contains('on') ? e.textContent : ''; });
       await t.game('act', 'setting', 'tipsSeen', true);
       await t.game('newGame', { mode: 'daily', date: '2026-11-12' });
-      t.equal(await toastOn(), 'Daily SoakToday’s board on this device, Nov 12. A new one comes at midnight here. One best score per day.', 'the opening toast');   // P-N05: said as the game does it
+      t.expect((await toastOn()).includes('Nov 12'),'visible date');
+      t.equal(await t.page.getAttribute('#toast','aria-label'), 'Daily Soak. Today’s board on this device, Nov 12. A new one comes at midnight here. One best score per day. Dismiss', 'the opening toast');
       await t.game('scene', 'over');
       await t.waitFrames(2);
       t.equal((await text(t, '#ov-sub')).split(' · ').slice(0, 2).join(' · '), 'Daily Soak · Nov 12', 'the results card, not 2026-11-12');

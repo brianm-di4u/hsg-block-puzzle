@@ -212,10 +212,14 @@ export const tests = [
         for (const e of ERAS) {
           window.__game.act('toast', e.name + ' · ' + e.years, 'Your score moved the town forward; eras are scenery only. ' + e.cap + ' Postcard added to Fact cards.');
           const r = document.getElementById('toast').getBoundingClientRect();
-          out.push({ id: e.id, top: r.top, left: r.left, right: r.right, bottom: r.bottom, vw: innerWidth, vh: innerHeight });
+          const el=document.getElementById('toast');
+          out.push({ id: e.id, top: r.top, left: r.left, right: r.right, bottom: r.bottom, vw: innerWidth, vh: innerHeight,
+            fits:el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1&&el.ariaLabel.includes(e.cap)
+              &&(LAY.land||r.bottom<=LAY.info.y+LAY.info.h+1) });
         }
         return out;
       });
+      t.expect(toastBox.every(b=>b.fits),'each exact caption remains available and the visible notice fits');
       for (const b of toastBox) t.expect(b.top >= 0 && b.left >= 0 && b.right <= b.vw && b.bottom <= b.vh, b.id + ': the era toast is on the screen (top ' + Math.round(b.top) + ')');
       if (t.viewport === 'mobile') t.expect(toastBox.every(b => b.right - b.left >= 330), 'on a phone the toast uses the width, not half of it: ' + toastBox.map(b => Math.round(b.right - b.left)).join(', '));
       await t.game('act', 'toast', 'Roaring Spa Town · 1921–1946', 'Your score moved the town forward; eras are scenery only. ' + await t.page.evaluate(() => ERAS[3].cap) + ' Postcard added to Fact cards.');

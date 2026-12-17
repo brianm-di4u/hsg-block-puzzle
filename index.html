@@ -446,9 +446,18 @@ table.keys td{padding:4px 6px;border-bottom:1px solid var(--color-border);vertic
 /* Active-play notifications: two non-overlapping dark bathhouse-glass channels + protected z-index:40 .above critical rail (CD-WF2-03, CD-WF5-02, PREC-04) */
 #toast,#achtoast{position:fixed;left:50%;top:var(--info-y,calc(var(--hud-h) + env(safe-area-inset-top) + 4px));bottom:auto;transform:translateX(-50%);width:var(--info-w,min(460px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))));max-width:var(--info-w,min(460px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))));min-height:var(--info-h,58px);box-sizing:border-box;background:rgba(8,24,28,.98);color:#F4F2EC;border:1.5px solid rgba(240,207,117,.6);border-radius:12px;padding:9px 14px;z-index:9;display:none;box-shadow:0 8px 24px rgba(0,0,0,.48);text-align:center;font-size:.88em;line-height:1.3;pointer-events:none}
 #toast.on,#achtoast.on{display:block}
+#toast.on:not(.above),#achtoast.on{display:flex;flex-direction:column;justify-content:center;
+  background:#08181C;border-radius:14px;pointer-events:auto;cursor:pointer;touch-action:manipulation;
+  padding:4px 9px;font-size:14px;line-height:1.2}
+:root.big #toast.on:not(.above),:root.big #achtoast.on{font-size:16px}
+#toast:focus-visible,#achtoast:focus-visible{outline:3px solid #7ADCC9;outline-offset:-4px}
+:root body :is(#toast.on:not(.above),#achtoast.on){padding-right:24px}
+:is(#toast.on:not(.above),#achtoast.on)::after{content:'×';position:absolute;right:8px;top:5px;color:#F7CF62;font:600 16px/1 var(--font-sans)}
+:root:not(.lay-land) :is(#toast.on:not(.above),#achtoast.on){height:var(--info-h);white-space:nowrap}
+:root.lay-land :is(#toast.on:not(.above),#achtoast.on){min-height:44px;justify-content:safe center}
 #toast.on:not(.above),#achtoast.on{animation:railIn var(--dur-toast) var(--ease-settle) both}
 #toast b,#achtoast b{font-family:var(--font-display);color:#F7CF62;display:block;font-size:1.06em}
-#achtoast span{display:block;font-size:.88em;color:#DCE6E3}
+#achtoast span{display:block;color:#F4F2EC}
 :root.lay-land #toast:not(.above),:root.lay-land #achtoast{top:var(--rail-top);max-height:var(--notice-room);overflow:auto;bottom:auto;transform:none;min-height:0;text-align:left;padding:8px 12px}
 :root.lay-land #toast.on:not(.above),:root.lay-land #achtoast.on{animation:railLeftIn var(--dur-toast) var(--ease-settle) both}
 :root.lay-land.tray-left #toast.on:not(.above),:root.lay-land.tray-left #achtoast.on{animation:railRightIn var(--dur-toast) var(--ease-settle) both}
@@ -622,7 +631,8 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   <button id="clue-close" aria-label="Close clue" autofocus>×</button>
 </dialog>
 <div id="live" class="sr" aria-live="polite"></div>
-<div id="achtoast" role="status" aria-live="polite"></div>
+<div id="award-live" class="sr" role="status" aria-live="polite"></div>
+<div id="achtoast"></div>
 <div id="tip" role="group" aria-label="Tip"><span id="tip-text"></span><button id="tip-skip" type="button">Skip tips</button></div>
 
 <section class="screen overlay" id="sc-pause" role="dialog" aria-modal="true" aria-labelledby="pause-title">
@@ -3367,12 +3377,51 @@ function infoBounds(height,big,trail) {
   return { w:Math.ceil(width), h:height, tierFont, headW:big && !compact ? 78 : 72,
     headH:compact ? 54 : (big ? 76 : 66),tierH:big && !compact ? 28 : 24 };
 }
+// Fit complete lines, never a slice of a caption. The button's accessible name
+// carries the full message. Places and clues retain their reading views.
+function noticeCopy(el,title,body) {
+  const era = ERAS.find(e=>title.startsWith(e.name+' · '));
+  const goal = el.id === 'achtoast';
+  const shortTitle = era?.name || (goal ? title.slice(6) : title.split(' · ')[0]);
+  let detail = body;
+  if (goal) detail = title === 'Goal: First Soak' ? 'First group cleared' : 'Goal reached';
+  else if (era) detail = body.includes('Postcard added') ? 'New postcard in Fact cards' : 'Read in Fact cards';
+  else if (title === 'Daily Soak') detail = dayLabel(S.daily)+' · One best per day';
+  else if (title === 'Springs') detail = 'Open all 47 vents';
+  else if (title === 'Drag to place') detail = 'Tap to place in Settings';
+  else if (title === 'The water cooled') detail = 'Clear to heat it up';
+  else if (title === 'Try Undo') detail = 'These pieces won’t all fit';
+  else if (title === 'Undo used') detail = body.includes('star') ? body.replace('This puzzle is ','') : 'Refills next tray';
+  else if (title.includes(' · Act ')) detail = 'Two vents each round';
+  else if (S.mode === 'trail') detail = 'Open Clue to read';
+  el.notice = { title, body, shortTitle, detail };
+  el.setAttribute('aria-label',title+(body?'. '+body:'')+' Dismiss');
+  el.title = title+(body?' — '+body:'');
+  el.setAttribute('role','button'); el.tabIndex = 0;
+  el.replaceChildren(document.createElement('b'),document.createElement('span'));
+}
 function fitNotices() {
-  if (!LAY?.land) return;
-  const room = LAY.H - LAY.hud - 10 - $('tip').offsetHeight;
-  document.documentElement.style.setProperty('--notice-room',Math.max(0,room)+'px');
+  if (!LAY) return;
+  if (LAY.land) {
+    const room = LAY.H - LAY.hud - 10 - $('tip').offsetHeight;
+    document.documentElement.style.setProperty('--notice-room',Math.max(0,room)+'px');
+  }
   for (const el of [$('toast'),$('achtoast')]) {
-    if (el.classList.contains('on')) el.classList.toggle('scrollable',el.scrollHeight > el.clientHeight + 1);
+    if (!el.notice || !el.classList.contains('on') || el.classList.contains('above')) continue;
+    const n=el.notice, [head,line]=el.children;
+    const width=el.clientWidth, key=[width,LAY.land,SAVE.settings.bigText].join('/');
+    if (n.key!==key) {
+      n.key=key;
+      head.textContent=n.title;line.textContent=n.body;
+      if (LAY.land ? width<260 : head.scrollWidth>head.clientWidth) head.textContent=n.shortTitle;
+      if (LAY.land ? width<260 : line.scrollWidth>line.clientWidth) line.textContent=n.detail;
+      if (!LAY.land && head.scrollWidth>head.clientWidth) {
+        if (n.title==='Go back again to leave the game.') {
+          head.textContent='Go back again';line.textContent='to leave the game.';
+        } else head.textContent=S.mode==='trail'?'Spring Trail':'New goal';
+      }
+    }
+    el.classList.toggle('scrollable',el.scrollHeight>el.clientHeight+1);
   }
 }
 function computeLayout() {
@@ -3534,8 +3583,8 @@ function resize(force = false) {
     rootStyle.setProperty('--rail-top',(LAY.hud+3)+'px');
     rootStyle.setProperty('--rail-bottom',(INS.b+3)+'px');
     document.documentElement.classList.toggle('wide-rail',LAY.rail.w >= 220);
-    fitNotices();
   }
+  fitNotices();
   clearGradCache();
   const spriteSig = LAY.board.cell.toFixed(2) + '|' + LAY.trayScale.toFixed(2) + '|' + DPR;
   if (spriteSig !== lastSpriteSig) { lastSpriteSig = spriteSig; spriteCache.clear(); }
@@ -4366,7 +4415,7 @@ function drawInfo(now) {
     }
     ctx.strokeStyle = 'rgba(255,240,200,.8)'; ctx.lineWidth = 1.5;
     for (let k = 0; k <= 4; k++) { const yy = ty + 4 + Math.max(4, th - 8) * (1 - k / 4); ctx.beginPath(); ctx.moveTo(cx + tw / 2 + 7, yy); ctx.lineTo(cx + tw / 2 + 13, yy); ctx.stroke(); }
-    const w = boiling && S.boilHold > 0 ? 'Boil-Hold' : heatWord(S.heat);
+    const w = boiling && S.boilHold > 0 ? 'Boil-Hold' : heatWord(S.heat) || (teachesHeat()?'Cool':'');
     if (w) {
       const wFs = I.tierFont;
       const wTxt = measureW('700 ' + wFs + 'px ' + FONT_SANS, w);
@@ -4423,14 +4472,17 @@ function drawInfo(now) {
     if (!lg) { lg = ctx.createLinearGradient(bx, 0, bx + bw, 0); lg.addColorStop(0, '#4FC3D9'); lg.addColorStop(0.5, '#F2A541'); lg.addColorStop(1, '#FF4A2B'); GRAD_CACHE.stripFill = lg; }
     ctx.fillStyle = lg; rr(ctx, bx, by, Math.max(7, bw * frac), 7, 3.5); ctx.fill();
     const rx = I.x + I.w - 14;
-    const rightTitle = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : era.name;
+    const identity = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : era.name;
+    const tier = teachesHeat() && !boiling ? (heatWord(S.heat)||'Cool') : '';
+    const rightTitle = tier ? tier+' · '+identity : identity;
     const maxRightW = Math.max(48, rx - leftEnd);
     let rfs = big ? 16 : 14;
     for (; rfs > 12; rfs--) { if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rightTitle) <= maxRightW) break; }
     let rShown = rightTitle;
     if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rShown) > maxRightW) {
-      while (rShown.length > 4 && measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rShown + '…') > maxRightW) rShown = rShown.slice(0, -1);
-      rShown = rShown.trimEnd() + '…';
+      const number = S.mode==='springs' ? 'Act '+springsAct(S.springs||0) : 'Era '+(S.era+1);
+      rShown = tier ? tier+' · '+number : number;
+      if (measureW('700 '+rfs+'px '+FONT_DISPLAY,rShown)>maxRightW) rShown=tier||number;
     }
     text(rShown, rx, I.y + (big ? 15 : 13), rfs, '#FFFFFF', 'right', 'display', '700');
     const line = infoLine(), row2Y = I.y + (big ? 38 : 33);
@@ -4804,7 +4856,7 @@ function drawTipZonePulseBoard(now) {
   ctx.restore();
 }
 function drawTipZonePulseChrome(now) {
-  if (!UI.tip || UI.tip.cur !== 'heat' || S.mode === 'trail' || S.scene !== 'game' || S.over) return;
+  if (!teachesHeat() || S.scene !== 'game') return;
   const I = LAY.info, red = reducedMotion();
   const pulse = red ? 0.62 : 0.38 + 0.42 * (0.5 + 0.5 * Math.sin(fxNow(now) / 340));
   ctx.save();
@@ -5030,6 +5082,10 @@ function popup(textStr, x, y, col = '#FFFFFF', size = 22, opts = {}) {
   y = Math.max(b.y + size + riseRoom, Math.min(b.y + b.size - size, y));
   return addFx(Object.assign({ type: 'popup', text: textStr, x, y, col, size, dur: reducedMotion() ? 800 : 1150 }, opts));
 }
+function pointParts(res) {
+  return [[PIECES[res.id].n,'placement'],[res.clearPts,'groups'],[res.ventPts,'vents'],
+    [res.stonePts,'tufa'],[res.bonus,'empty board'],[res.tufaSweep,'sweep']].filter(([value])=>value);
+}
 // Feedback for a clearing placement: score popup at the clear, a centred combo banner that escalates with
 // groups cleared at once and with the water's heat word (Warm, Hot, Steaming, Scalding, Boiling).
 // Place words, all already in the game (Daily Soak, the steam, the Thermal Water Cascade, the Spring Surge). The count of groups is in the line under it.
@@ -5045,17 +5101,22 @@ function clearFeedback(res, cx, cy, prevHeat) {
   const springsWin = S.mode === 'springs' && S.won;
   const word = heatWord(S.heat), rose = word && word !== heatWord(prevHeat);
   const head = COMBO_WORDS[Math.min(5, res.G)], banner = !springsWin && !!(head || rose || res.bonus);
-  const pts = '+' + (res.clearPts + res.ventPts + (res.stonePts || 0)), psize = Math.max(12, Math.round(cell * 0.62 + res.G * 3));
+  const pts = '+' + res.points, psize = Math.max(12, Math.round(cell * 0.62 + res.G * 3));
   let px = 0, py = 0; for (const { i } of res.cleared) { px += i % 9 + 0.5; py += Math.floor(i / 9) + 0.5; }
   px = b.gx + px / res.cleared.length * cell; py = b.gy + py / res.cleared.length * cell;
   if (banner || springsWin) { const by = b.y + b.size * 0.42, bs = bannerSize(Math.min(5, res.G)); if (Math.abs(py - by) < bs * 1.6) py = by + bs * 1.9; }
-  popup(pts, px, py, '#FFFFFF', psize, { delay: reducedMotion() ? 0 : 120, rise: !(banner || springsWin) });
-  if (!banner && !springsWin) popup(res.G + (res.G > 1 ? ' groups' : ' group') + ' · heat ×' + res.mult.toFixed(2).replace(/0$/, ''), px, py + psize * 0.95, '#E9F4F1', Math.max(12, Math.round(cell * 0.3)), { delay: reducedMotion() ? 0 : 120, rise: true });   // why this many points (S3-12)
+  for (let i=FX.length-1;i>=0;i--) if (FX[i].gain || FX[i].gainCaption || FX[i].type==='banner') FX.splice(i,1);
+  const gain = pointParts(res);
+  const label = popup(pts, px, py, '#FFFFFF', psize, { gain, banner:banner||springsWin, rise:false, dur:reducedMotion()?900:1300 });
+  if (!banner && !springsWin) {
+    const why = res.G + (res.G > 1 ? ' groups' : ' group') + ' · heat ×' + res.mult.toFixed(2).replace(/0$/, '');
+    label.caption = popup(why,px,py,'#E9F4F1',Math.max(12,Math.round(cell*.3)),{gainCaption:true,dur:label.dur});
+  }
   if (banner) {
     const main = res.bonus ? 'Clear Spring!' : head || word + '!';
     const mStr = res.mult.toFixed(2).replace(/0$/, '');
     const sub = res.bonus
-      ? '+' + res.bonus + ' · ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
+      ? 'Empty +' + res.bonus + ' · ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
       : (head ? res.G + ' groups · ' : '') + (head && word ? word + ' · ×' : '×') + mStr;
     addFx({ type: 'banner', text: main, sub, level: Math.min(5, res.G + (S.heat >= 12 ? 1 : 0)), dur: reducedMotion() ? 900 : 1300 });
   }
@@ -5340,12 +5401,42 @@ function drawFx(now) {
     }
   }
 }
+// The committed amount never scales in from zero. Anchor its explanation to
+// the opposite side of the board when a new footprint appears.
+function drawGain(f,b,q,aim) {
+  const big=SAVE.settings.bigText, detail=Math.max(big?14:12,Math.round(b.cell*(big ? .34 : .28)));
+  const size=Math.max(big?20:17,Math.round(b.cell*(big ? .81 : .7)));
+  const line=detail+3, cx=b.x+b.size/2;
+  const parts=f.gain.map(([n,key])=>n+' '+({placement:n===1?'tile':'tiles',groups:'clear','empty board':'empty'}[key]||key));
+  const rows=[];
+  for (let i=0;i<parts.length;i++) {
+    if (f.gain[i][1]==='empty board' && f.banner && !aim) continue;
+    const last=rows.at(-1), next=last+' · '+parts[i];
+    if (last && measureW('700 '+detail+'px '+FONT_SANS,next)<b.size-22) rows[rows.length-1]=next;
+    else rows.push(parts[i]);
+  }
+  if (f.caption && !aim) rows.push(f.caption.text);
+  const h=size+rows.length*line+8;
+  const gh=UI.ghost, bottom=!gh||gh.r+PIECES[S.tray[gh.slot]?.id]?.h/2<=4.5;
+  const y=aim ? (bottom?b.y+b.size-h-5:b.y+5) :
+    f.banner ? Math.min(b.y+b.size-h-4,b.y+b.size*.56) : Math.max(b.y+4,Math.min(b.y+b.size-h-4,f.y-h/2));
+  const width=Math.min(b.size-4,16+Math.max(measureW('800 '+size+'px '+FONT_DISPLAY,f.text),
+    ...rows.map(s=>measureW('700 '+detail+'px '+FONT_SANS,s))));
+  ctx.save();ctx.globalAlpha=clamp01((1-q)*5);
+  ctx.fillStyle='rgba(8,24,28,.93)';rr(ctx,cx-width/2,y,width,h,10);ctx.fill();
+  text(f.text,cx,y+size/2+4,size,'#FFFFFF','center','display','800',false);
+  rows.forEach((s,i)=>text(s,cx,y+size+4+line*(i+.5),detail,'#F4F2EC','center','sans','700',false));
+  ctx.restore();
+}
 function drawOverlayFx(now) { // popups and banners above everything on the board
   const t = fxNow(now), b = LAY.board, cell = b.cell, red = reducedMotion();
+  const aim = !!(UI.ghost || UI.drag || UI.sel>=0);
   for (const f of FX) {
     const q = (t - f.t0) / f.dur; if (q < 0 || q > 1) continue;
     const Q = clamp01(q);
     if (f.type === 'popup') {
+      if (f.gain) { drawGain(f,b,Q,aim); continue; }
+      if (f.gainCaption || (aim && !S.over)) continue;
       const y = f.y - (red || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
       const sc = red ? 1 : (Q < 0.18 ? easeBack(Q / 0.18) : 1);
       ctx.save(); ctx.globalAlpha = Q < 0.7 ? 1 : 1 - (Q - 0.7) / 0.3;
@@ -5355,7 +5446,8 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
       ctx.strokeText(f.text, 0, 0); ctx.fillStyle = f.col; ctx.fillText(f.text, 0, 0);
       ctx.restore();
     } else if (f.type === 'banner') {
-      const cx = b.x + b.size / 2, cy = b.y + b.size * 0.42, size = bannerSize(f.level);
+      if (aim && !S.over) continue;
+      const cx = b.x + b.size / 2, cy = b.y + b.size * 0.36, size = bannerSize(f.level);
       const sc = red ? 1 : (Q < 0.22 ? easeBack(Q / 0.22) : 1 + 0.03 * (Q - 0.22));
       const a = Q < 0.75 ? 1 : 1 - (Q - 0.75) / 0.25;
       ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.rotate(-0.04);
@@ -5375,8 +5467,11 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
       ctx.lineWidth = size * 0.17; ctx.strokeStyle = 'rgba(10,32,36,.94)'; ctx.strokeText(f.text, 0, 0);
       ctx.fillStyle = gr; ctx.fillText(f.text, 0, 0);
       if (f.sub) {
-        ctx.font = '700 ' + Math.round(size * 0.38) + 'px ' + FONT_SANS; ctx.lineWidth = size * 0.1;
-        ctx.strokeText(f.sub, 0, size * 0.78); ctx.fillStyle = '#FFFFFF'; ctx.fillText(f.sub, 0, size * 0.78);
+        const subSize=Math.max(SAVE.settings.bigText?14:12,Math.round(size*(SAVE.settings.bigText ? .46 : .38)));
+        ctx.font = '700 ' + subSize + 'px ' + FONT_SANS; ctx.lineWidth = Math.max(4,size * 0.1);
+        const subY=size*.58+subSize*.64;
+        ctx.strokeText(f.sub, 0, subY,b.size-10); ctx.fillStyle = '#FFFFFF'; ctx.fillText(f.sub, 0, subY,b.size-10);
+        if (TEXT_LOG) TEXT_LOG.push({text:f.sub,x:cx,y:cy+subY,size:subSize,align:'center',width:Math.min(ctx.measureText(f.sub).width,b.size-10)});
       }
       ctx.restore();
     }
@@ -5867,7 +5962,23 @@ void main(){
 
 // ===================================================================== GAME FLOW
 const $ = id => document.getElementById(id);
-let liveTimer = 0, liveWriteTimer = 0, liveQueue = [];
+let liveTimer = 0, liveQueue = [];
+const committedTurns = [];
+function retireSpeech() {
+  clearTimeout(liveTimer); liveTimer=0;
+  committedTurns.length=0;liveQueue=[];
+  $('live').textContent='';
+}
+function deliverSpeech() {
+  liveTimer=0;
+  const turn=committedTurns.shift();
+  const spoken=turn || liveQueue.join(' ').trim();
+  if (!turn) liveQueue=[];
+  if (spoken) $('live').replaceChildren(document.createTextNode(spoken));
+  // A newer preview can coalesce with another preview, but never withdraw
+  // a placement waiting to be read or cancel its write during a second timer.
+  if (turn) liveTimer=setTimeout(deliverSpeech,320);
+}
 function announce(msg, opts = null) {
   const el = $('live');
   if (!el || !msg) return;
@@ -5877,10 +5988,10 @@ function announce(msg, opts = null) {
     text = text.replace(/\bScore\s+[\d,]+\.\s*/g, '').replace(/\bHeat\s+\d+\s+degrees\.\s*/g, '').trim();
     if (!text) return;
   }
-  const replace = !!(opts && opts.replace);
-  clearTimeout(liveTimer); liveTimer = 0;
-  clearTimeout(liveWriteTimer); liveWriteTimer = 0;
-  if (replace) {
+  if (opts?.commit) {
+    committedTurns.push(text);
+    liveQueue=[];
+  } else if (opts?.replace) {
     liveQueue = [text];
   } else {
     if (!liveQueue.some(m => m === text || m.includes(text))) {
@@ -5888,31 +5999,37 @@ function announce(msg, opts = null) {
       liveQueue.push(text);
     }
   }
-  liveTimer = setTimeout(() => {
-    liveTimer = 0;
-    const out = liveQueue.join(' ').trim();
-    liveQueue = [];
-    if (!out) return;
-    el.textContent = '';
-    liveWriteTimer = setTimeout(() => {
-      liveWriteTimer = 0;
-      el.textContent = out;
-    }, 20);
-  }, 35);
+  if (!liveTimer) liveTimer=setTimeout(deliverSpeech,35);
 }
 let toastTimer = 0, toastEndsAt = 0, pausedToast = null, pausedAboveRem = 0;
 // Channel 1 notification serializer (CD-WF5-02, PREC-04): #toast (non-.above) and #achtoast share Channel 1 and never overlap;
 // #achtoast (lifetime goal celebration) has Channel 1 priority and defers any active non-.above #toast to replay immediately after.
 // #toast.above (z-index: 40) is an independent protected critical rail, and #tip owns Channel 2.
 // Paused modals & hidden tabs suspend active notice timers instead of expiring them invisibly (W6-S5-05).
-let chan1Active = 'none', chan1ToastCur = null, chan1ToastQueue = null;
+let chan1Active = 'none', chan1ToastCur = null;
+const chan1ToastQueue = [];
+function teachesHeat() {
+  return UI.tip?.cur === 'heat' && S.mode !== 'trail' && !S.over;
+}
+function deferToast() {
+  if (chan1Active !== 'toast' || !chan1ToastCur) return;
+  chan1ToastQueue.unshift({...chan1ToastCur,ms:Math.max(400,toastEndsAt-performance.now())});
+  clearTimeout(toastTimer); toastTimer = 0; toastEndsAt = 0;
+  chan1Active = 'none'; chan1ToastCur = null;
+  $('toast').classList.remove('on');
+}
 function chan1Next() {
-  if (chan1Active !== 'none' || S.scene !== 'game' || UI.confirm) return;
+  if (chan1Active !== 'none' || S.scene !== 'game' || UI.confirm || document.hidden ||
+      teachesHeat() || $('toast').classList.contains('above') || $('clue-sheet').open) return;
   if (goalQueue.length && !goalBusy) { showGoalToast(); return; }
-  if (chan1ToastQueue) {
-    const q = chan1ToastQueue; chan1ToastQueue = null;
+  if (chan1ToastQueue.length) {
+    const q = chan1ToastQueue.shift();
     toast(q.title, q.body, q.ms);
   }
+}
+function clearNoticeControl(el) {
+  el.removeAttribute('aria-label');el.removeAttribute('title');el.removeAttribute('tabindex');
+  el.setAttribute('role','status');el.notice=null;
 }
 // During a manual reread the same caption rail sits in a transparent native dialog.
 // Only its close button is active. The board stays visible, including the aimed piece.
@@ -5928,7 +6045,8 @@ function readClue() {
   hideToast();
   suspendNotices();
   // The dialog description alone reads the text. Cancel pending tray narration from Tab.
-  clearTimeout(liveTimer); clearTimeout(liveWriteTimer); liveQueue = [];
+  liveQueue=[];
+  clearNoticeControl(el);
   el.setAttribute('aria-live', 'off');
   el.textContent = lv.hint;
   sheet.prepend(el);
@@ -5950,15 +6068,17 @@ function toast(title, body, ms = 4500, opts = null) {
   if ($('clue-sheet').open) closeClue();
   const el = $('toast');
   const above = !!(opts && opts.above);
-  if (!above && el.classList.contains('on') && el.classList.contains('above')) return;
-  if (!above && chan1Active === 'goal') {
-    chan1ToastQueue = { title, body, ms };
+  if (!above && (teachesHeat() || chan1Active === 'goal' || el.classList.contains('above'))) {
+    chan1ToastQueue.push({ title, body, ms });
     return;
   }
-  el.innerHTML = '';
+  if (above) deferToast();
   el.classList.toggle('above', above);
-  const b = document.createElement('b'); b.textContent = title; el.appendChild(b);
-  el.appendChild(document.createTextNode(body));
+  if (above) {
+    clearNoticeControl(el);
+    const b = document.createElement('b'); b.textContent = title;
+    el.replaceChildren(b,document.createTextNode(body));
+  } else noticeCopy(el,title,body);
   el.classList.remove('on');
   void el.offsetWidth;
   el.classList.add('on');
@@ -5966,7 +6086,7 @@ function toast(title, body, ms = 4500, opts = null) {
   bumpUiSettle(240);
   if (above) {
     if (chan1Active === 'toast') chan1Active = 'none';
-    chan1ToastCur = null; chan1ToastQueue = null; pausedToast = null; pausedAboveRem = 0;
+    chan1ToastCur = null; pausedAboveRem = 0;
   } else {
     chan1Active = 'toast';
     chan1ToastCur = { title, body, ms };
@@ -5986,7 +6106,7 @@ function hideToast(force = false) {
   const el = $('toast');
   if (!force && el.classList.contains('above')) return;
   clearTimeout(toastTimer); toastTimer = 0; toastEndsAt = 0;
-  chan1ToastCur = null; chan1ToastQueue = null; pausedToast = null;
+  chan1ToastCur = null; pausedToast = null;
   if (force) pausedAboveRem = 0;
   el.classList.remove('on', 'above');
   if (chan1Active === 'toast') {
@@ -6071,6 +6191,8 @@ function resumeNotices() {
 }
 function clearSuspendedNotices() {
   pausedToast = null; pausedGoal = null;
+  chan1ToastQueue.length = 0;
+  announcedGoals.clear(); $('award-live').textContent='';
   if (UI.tip) { UI.tip.pausedRem = 0; UI.tip.endsAt = 0; }
 }
 
@@ -6140,6 +6262,7 @@ function newGame(opts = {}) {
     g.refilledRound = Math.max(1, g.round || 1);
   }
   S = Object.assign(g, { scene: 'game' });
+  retireSpeech();
   UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
   syncGauges(true);
   if (mode === 'classic') {
@@ -6311,6 +6434,9 @@ function doPlace(slot, r, c) {
     [0, 1, 2].forEach(k => addFx({ type: 'deal', slot: k, delay: red ? 0 : k * 45, dur: red ? 1 : 170 }));
     if (!S.over) sfx('deal', { pan: 0 }); // synced 1:1 to 0/45/90 ms staggered deals (CD-WF4-01 / W6-S5-03)
   }
+  // Reserve the meter before either the era transition or award can claim it.
+  const priorLesson = UI.tip?.cur;
+  tipAfterPlace(res);
   if (S.mode === 'classic') {
     S.era = Math.max(S.era, eraFor(S.score));
     if (S.era !== prevEra) {
@@ -6340,15 +6466,19 @@ function doPlace(slot, r, c) {
   const newlyDoomed = !UI.doomed && trayDoomed();
   if (!S.over && (deadNow > deadBefore || newlyDoomed)) sfx('warn', { at: res.G ? 0.62 : 0.16 });
   if (S.mode !== 'trail' && !res.G && S.heat < snap.heat && hintOnce('cool')) toast('The water cooled', 'A piece that clears nothing cools the water, and cooler water scores less. Clear a group to heat it up.', 5000);
-  goalsOnPlace(res); tipAfterPlace(res);
+  goalsOnPlace(res);
   let msg = 'Placed. ';
-  if (res.G) msg += S.mode === 'trail' ? 'Cleared ' + res.G + (res.G > 1 ? ' groups. ' : ' group. ') : 'Cleared ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' for ' + (res.clearPts + res.ventPts + (res.stonePts || 0) + res.bonus + (res.tufaSweep || 0)) + '. ';
+  if (res.G) msg += 'Cleared ' + res.G + (res.G > 1 ? ' groups. ' : ' group. ');
   if (S.mode === 'trail') msg += goalText() + '. ';
-  else msg += 'Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees. ';
+  else {
+    if (res.G) msg += '+'+res.points+' points. '+pointParts(res).map(part=>part.join(' ')).join(', ')+'. ';
+    msg += 'Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees. ×'+res.mult.toFixed(2).replace(/0$/,'')+'. ';
+  }
   if (res.ventsSpawned && res.ventsSpawned.length) msg += res.ventsSpawned.length > 1 ? res.ventsSpawned.length + ' new vents surfaced. ' : 'New vent surfaced. ';
   if (S.over) msg += S.won ? 'Goal reached!' : 'No room left. Game over.';
   else msg += trayDesc();
-  announce(msg);
+  if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over) msg+=' '+tipText(UI.tip.cur);
+  announce(msg,{commit:true});
   syncGauges(false, { prevHeat: snap.heat, G: res.G });
   if (S.over) endGame(res);
   else saveResume();
@@ -6445,6 +6575,7 @@ function undoCount() {
 }
 function doUndo() {
   if (!canUndo()) { sfx('invalid', { src: 'undo' }); return { ok: false }; }
+  retireSpeech();
   cancelDrag({ animate: false });
   cancelEndCues();
   cancelTurnTimers();
@@ -6470,7 +6601,10 @@ function doUndo() {
     persist();
   }
   if (wasOver) showScene('game');
+  chan1ToastQueue.length = 0;
+  hideToast();
   clearGoalToasts();
+  if (teachesHeat()) dismissTip();
   S.undosUsed = used + 1;
   if (S.mode !== 'trail') { S.undoLeft = left - 1; S.undoSpent = true; if (hintOnce('undo')) toast('Undo used', 'Undo refills with each new tray.', 3500); }
   else {
@@ -6510,6 +6644,7 @@ const GOALS = [
   ['four-thousand-years', 'Four Thousand Years', 'Clear 440 groups in all: 4,400 years of water.'],
 ];
 const GOAL_TOAST_MS = 3400;
+const announcedGoals = new Set();
 let goalQueue = [], goalBusy = false, goalTimer = 0, goalEndsAt = 0, goalCur = null, pausedGoal = null;
 function clearGoalToasts() {
   clearTimeout(goalTimer); goalTimer = 0; goalEndsAt = 0; goalCur = null; pausedGoal = null;
@@ -6523,26 +6658,23 @@ function clearGoalToasts() {
 function showGoalToast(ms = GOAL_TOAST_MS) {
   const el = $('achtoast');
   if (!S || S.scene !== 'game') { clearGoalToasts(); return; }
+  if (teachesHeat()) return;
+  clearTimeout(goalTimer);
   const g = goalQueue.shift();
   if (!g) {
     goalBusy = false; goalTimer = 0; goalEndsAt = 0; goalCur = null; el.classList.remove('on');
     if (chan1Active === 'goal') { chan1Active = 'none'; chan1Next(); }
     return;
   }
-  if (chan1Active === 'toast') {
-    const tel = $('toast');
-    if (tel && !tel.classList.contains('above')) {
-      if (chan1ToastCur && !chan1ToastQueue) chan1ToastQueue = chan1ToastCur;
-      chan1ToastCur = null;
-      clearTimeout(toastTimer); toastTimer = 0; toastEndsAt = 0;
-      tel.classList.remove('on');
-    }
-  }
+  deferToast();
   goalBusy = true;
   goalCur = g;
   chan1Active = 'goal';
-  el.innerHTML = ''; const b = document.createElement('b'); b.textContent = 'Goal: ' + g[1]; const sp = document.createElement('span'); sp.textContent = g[2];
-  el.append(b, sp);
+  if (el.notice?.title !== 'Goal: '+g[1]) noticeCopy(el,'Goal: '+g[1],g[2]);
+  if (!announcedGoals.has(g[0])) {
+    announcedGoals.add(g[0]);
+    $('award-live').textContent='Goal: '+g[1]+'. '+g[2];
+  }
   el.classList.remove('on');
   void el.offsetWidth;
   el.classList.add('on');
@@ -6561,7 +6693,7 @@ function earn(id, at = 0, staged = false) {
   (UI.earned = UI.earned || []).push(g[1]);
   if (S && S.scene === 'game') {
     goalQueue.push(g);
-    if (!goalBusy) showGoalToast();
+    if (!goalBusy && !teachesHeat()) showGoalToast();
   }
   sfx('ach', at > 0 ? { at } : {});
   return true;
@@ -6629,7 +6761,7 @@ function tipText(k) {
     if (UI.input === 'touch') return SAVE.settings.tapPlace ? 'Tap a piece, tap the board, tap again to place.' : 'Touch a piece and drag it onto the board.';
     return 'Drag a piece from the tray onto the board.';
   }
-  if (k === 'heat') return 'Each clear heats the water. Hotter water scores more.';
+  if (k === 'heat') return 'A clear heats the water. Scores rise.';
   return 'Pieces never turn. The game ends when none fit.';
 }
 function teachingBusy() {
@@ -6654,9 +6786,24 @@ function tipRender() {
     UI.lastTipRoom = needRoom;
     if (LAY && !LAY.land) resize();
   }
+  if (!teachesHeat() && !pausedGoal && !pausedToast) chan1Next();
+}
+function dismissTip() {
+  const t=UI.tip;
+  if (!t) return;
+  clearTimeout(t.timer); t.timer=0; t.endsAt=0; t.pausedRem=0;
+  t.cur=null; tipRender();
 }
 function tipShow(k) {
   const t = UI.tip; if (!t) return;
+  if (k==='heat') {
+    deferToast();
+    if (goalBusy) {
+      goalQueue.unshift(goalCur);
+      clearTimeout(goalTimer); goalTimer=0; goalEndsAt=0;
+      goalBusy=false;goalCur=null;chan1Active='none';$('achtoast').classList.remove('on');
+    }
+  }
   clearTimeout(t.timer); t.cur = k; t.shown.add(k); t.pausedRem = 0; t.timer = 0; t.endsAt = 0;
   if (S.scene !== 'game' || S.over || UI.confirm || document.hidden) {
     t.pausedRem = TIP_MS[k];
@@ -6697,7 +6844,7 @@ function tipAfterPlace(res) {
   t.placed++;
   if (t.placed >= TIP_END_PLACEMENTS) return tipEnd();
   if (res.G && !t.shown.has('heat')) tipShow('heat');
-  else if (t.placed >= 2 && !t.shown.has('rule')) tipShow('rule');
+  else if (!teachesHeat() && t.placed >= 2 && !t.shown.has('rule')) tipShow('rule');
   else if (t.cur === 'goal' || t.cur === 'verb') { t.cur = null; tipRender(); }
 }
 function replayTips() {
@@ -7173,6 +7320,7 @@ function syncInertness() {
   hudEl.inert = !inPlay;
   if (inPlay) hudEl.removeAttribute('aria-hidden'); else hudEl.setAttribute('aria-hidden', 'true');
   const tipEl = $('tip');
+  for (const el of [$('toast'),$('achtoast')]) el.inert=modalLayer && !!el.notice;
   if (tipEl) {
     const tipActive = inPlay && tipEl.classList.contains('on');
     tipEl.inert = !tipActive;
@@ -7198,6 +7346,7 @@ function syncInertness() {
 }
 function showScene(name, restoreEl = null) {
   closeClue();
+  if (name==='title') retireSpeech();
   UI.tabAim = null;
   if (name === 'game' && !S.tray) name = 'title';
   if (UI.lightbox) closeLightbox(false);
@@ -7353,6 +7502,8 @@ function updateHud() {
   $('b-clue').disabled = !!S.over;
   cv.setAttribute('aria-label', 'Thermal Blocks board. Keys: 1 2 3 pick a piece, arrows move, Enter places, R reads the board, U undoes, H ' +
     (trail ? 'reads the written clue' : 'shows a hint') + ', P or Escape pauses, M mutes.');
+  if (trail) cv.removeAttribute('aria-description');
+  else cv.setAttribute('aria-description',S.mode==='springs' ? SPRINGS_ACTS[springsAct(S.springs||0)].name : ERAS[S.era].name);
   $('b-pause').disabled = !!S.over;
   $('b-hint').hidden = S.mode === 'trail';
   $('b-hint').disabled = !hintAvail();
@@ -8089,7 +8240,21 @@ function wireDom() {
   $('clue-close').addEventListener('click', closeClue);
   $('clue-sheet').addEventListener('cancel', e => { e.preventDefault(); closeClue(); });
   $('tip-skip').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); tipEnd(); cv.focus({ preventScroll: true }); });
-  $('tip').addEventListener('click', e => { if (e.target === $('tip-skip') || !UI.tip) return; audioInit(); sfx('click', { dir: -1 }); UI.tip.cur = null; tipRender(); });
+  $('tip').addEventListener('click', e => { if (e.target === $('tip-skip') || !UI.tip) return; audioInit(); sfx('click', { dir: -1 }); dismissTip(); });
+  for (const el of [$('toast'),$('achtoast')]) {
+    wirePostDragTap(el);
+    const dismiss = e => {
+      if (!el.notice || !el.classList.contains('on') || UI.confirm || S.scene!=='game') return;
+      e.stopPropagation();e.preventDefault();
+      if (el.id==='achtoast') showGoalToast();
+      else hideToast();
+      cv.focus({preventScroll:true});
+    };
+    el.addEventListener('click',dismiss);
+    el.addEventListener('keydown',e=>{
+      if (!e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && (e.key==='Enter'||e.key===' ')) dismiss(e);
+    });
+  }
   $('b-tips').addEventListener('click', replayTips);
   $('b-tips-help').addEventListener('click', replayTips);
   $('b-menu2').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });

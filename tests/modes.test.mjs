@@ -96,8 +96,11 @@ export const tests = [
       await t.game('act', 'place', 0, 0, 8);
       let s = await t.state();
       t.equal(s.eraId, 'frontier', 'score 150+ reaches the frontier era');
-      const toast = await t.page.textContent('#toast');
-      t.expect(/boiling springs/.test(toast), 'frontier caption shown');
+      t.expect(!await t.page.isVisible('#toast'),'caption waits for the lesson');
+      await t.page.click('#tip-text');
+      await t.page.click('#achtoast');await t.page.click('#achtoast');
+      const toast = await t.page.getAttribute('#toast','aria-label');
+      t.expect(/boiling springs/.test(toast) && (await t.page.innerText('#toast.on')).includes('Frontier Springs'), 'frontier caption shown');
       for (let i = 0; i < 7; i++) {
         const board = EMPTY();
         [10, 11, 12, 20, 30, 31, 40, 41, 42, 50, 60, 61, 62, 63, 70, 74].forEach((x, k) => { board[x] = 1 + (k % 6); });

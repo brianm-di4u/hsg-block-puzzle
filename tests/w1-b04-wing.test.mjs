@@ -50,7 +50,8 @@ export const tests=[{
               // vertical extent, then require both other capsules inside the pulse.
               const caption=ink.filter(a=>a[1]===LAY.cap.y&&a[3]===LAY.cap.y+LAY.cap.h);
               const relevant=ink.filter(a=>!caption.includes(a));
-              if(caption.length!==1||!pulse||relevant.length!==2||relevant.some(a=>pulse[0]>a[0]||pulse[1]>a[1]||pulse[2]<a[2]||pulse[3]<a[3]))issues.add('pulse');
+              const bounds=UI.tip?.cur==='heat'?pulse:box(LAY.info);
+              if(caption.length!==1||!bounds||relevant.length!==2||relevant.some(a=>bounds[0]>a[0]||bounds[1]>a[1]||bounds[2]<a[2]||bounds[3]<a[3]))issues.add('pulse');
               if(pulse)fixed.push(pulse);
               if(!text.some(x=>x.text==='Boil-Hold')||!text.some(x=>x.text==='143°'))issues.add('gauge');
             }
@@ -74,12 +75,17 @@ export const tests=[{
             }
             return {ink,pulse,text,tip:rect('tip'),notice:rect('toast')||rect('achtoast')};
           };
+          const lesson=await collect();
+          if(mode!=='trail'){
+            if(lesson.notice||!lesson.pulse)issues.add('heat covered');
+            tipShow('verb');
+          }
           const first=await collect();
           if(!first.notice)issues.add('missing opening');
           delete SAVE.ach['first-soak'];earn('first-soak');
           const award=await collect();
           if(!award.notice)issues.add('missing award');
-          return {mode,layout,first,award,frames,issues:[...issues]};
+          return {mode,layout,lesson,first,award,frames,issues:[...issues]};
         },mode);
         if(mode==='springs')t.equal(rotated,row.layout,'direct entry equals first rotation '+w);
         if([568,863,1280].includes(w)&&big&&h!==720&&mode!=='classic')
