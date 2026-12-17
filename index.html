@@ -2016,7 +2016,7 @@ function savedRunEntry(mode, key = mode === 'springs' ? 'springs' : null) {
     const st = entry.state;
     const ok = validResume(st, [mode]) && !st.over &&
       (mode === 'trail' ? LEVELS.some(l => l.id === st.level) && st.level === key
-        : mode === 'daily' ? st.daily === key
+        : mode === 'daily' ? st.daily === key && typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) && addDays(key,0) === key
         : st.mode === 'springs');
     if (!ok) return null;
     return entry;
@@ -6069,6 +6069,7 @@ function newGame(opts = {}) {
   const rKey = runKey(mode, opts.level, opts.date || todayStr());
   if (opts.replace && !offerCurrent(opts.replace)) { staleOffer(); return S; }
   const keptEntry = opts.resume && RUN_MODES.includes(mode) ? savedRunEntry(mode, rKey) : null;
+  if (opts.continueDaily && (!keptEntry || runToken(keptEntry) !== opts.continueDaily.token)) return dailyChanged();
   const kept = keptEntry ? keptEntry.state : null;
   let g;
   if (kept) {
@@ -6874,7 +6875,8 @@ function fillOver() {
     } else if (meta && meta.daily) {
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'stat-link'; btn.textContent = v;
-      btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('daily'); });
+      bindDaily(btn);
+      btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('daily',btn); });
       dd.appendChild(btn);
     } else {
       dd.textContent = v;
@@ -7252,6 +7254,7 @@ function showScene(name, restoreEl = null) {
   if (name === 'records') fillRecords();
   if (name === 'settings') fillSettings();
   if (name === 'over') fillOver();
+  scheduleDayChange();
   syncInertness();
   syncTickerTimer();
   resize();
@@ -7423,13 +7426,17 @@ function fillTitle() {
   if (returning) $('b-classic').setAttribute('aria-label', isClassicSaved ? 'Start new Classic game' : 'Play Classic');
   else $('b-classic').removeAttribute('aria-label');
   $('classic-sub').textContent = 'Endless · ' + diffName + ' · 7 eras.';
-  const todayKey = todayStr(), todayShort = dayLabel(todayKey).replace(' ', '\u00a0');
-  const d = SAVE.best.daily[todayKey], dailySaved = !!savedRun('daily', todayKey);
+  const dailyBtn = document.querySelector('#sc-title [data-mode="daily"]');
+  const offer = bindDaily(dailyBtn);
+  const todayKey = offer.today, todayShort = dayLabel(todayKey).replace(' ', '\u00a0');
+  const d = SAVE.best.daily[todayKey], dailySaved = offer.resume && offer.key === todayKey;
   const run = dailyStreak(), streak = run ? run + '-day streak · ' : '';
   $('daily-sub').textContent = dailySaved ? 'Run in progress · tap to continue' : d ? streak + 'Today’s best: ' + d.toLocaleString('en-US') : run ? streak + 'play today to keep it' : 'Today’s board on this device · ' + todayShort;   // the date stays on one line
-  UI.dailyOffer = dailySaved ? todayKey : null;
-  $('daily-mtag').textContent = dailySaved ? 'In progress' : d ? (run ? run + 'd · ' + d.toLocaleString('en-US') : 'Best ' + d.toLocaleString('en-US')) : run ? run + 'd streak · ' + todayShort : '8 tufa · ' + todayShort;
-  const dailyBtn = document.querySelector('#sc-title [data-mode="daily"]');
+  $('daily-mtag').textContent = dailySaved ? 'Resume · ' + todayShort : d ? (run ? run + 'd · ' + d.toLocaleString('en-US') : 'Best ' + d.toLocaleString('en-US')) : run ? run + 'd streak · ' + todayShort : '8 tufa · ' + todayShort;
+  if (offer.resume && !dailySaved) {
+    $('daily-sub').textContent = 'Saved ' + dayLabel(offer.key) + ' or today · ' + todayShort;
+    $('daily-mtag').textContent = dayLabel(offer.key) + ' or today';
+  }
   if (dailyBtn) dailyBtn.classList.toggle('unplayed', !d && !dailySaved);
   const spSaved = savedSpringsRun();
   $('springs-sub').textContent = diffKey === 'standard' ? 'Open 47 hot-spring vents.' : 'Open 47 hot-spring vents · ' + diffName + '.';
@@ -7781,6 +7788,7 @@ function selectCalDay(dayIso, today) {
   if (det) det.textContent = calDetailText(dayIso, today);
 }
 function fillDaily() {
+  const focused = document.activeElement?.dataset.day;
   const today = todayStr(), days = dailyDays(), run = dailyStreak(), cal = $('rec-cal'); cal.innerHTML = '';
   let n = 0, lastPlayed = '';
   const allDays = [];
@@ -7808,10 +7816,13 @@ function fillDaily() {
   if (dailyCta) {
     const playedToday = days.has(today);
     dailyCta.hidden = playedToday;
-    dailyCta.textContent = savedRun('daily', today) ? 'Continue today’s Daily Soak' : 'Play today’s Daily Soak';
+    const offer = bindDaily(dailyCta);
+    dailyCta.textContent = !offer.resume ? 'Play today’s Daily Soak' : offer.key === today ? 'Continue today’s Daily Soak'
+      : 'Daily Soak · ' + dayLabel(offer.key) + ' or today';
   }
   const initDay = allDays.includes(UI.calSelected) ? UI.calSelected : (days.has(today) ? today : (lastPlayed || today));
   selectCalDay(initDay, today);
+  if (focused) (cal.querySelector('[data-day="' + focused + '"]') || cal.lastElementChild).focus({preventScroll:true});
 }
 function goalProgressText(id) {
   if (id === 'bathhouse-regular') return Math.min(10, SAVE.goals.boiled) + ' / 10 Boiling games';
@@ -8008,7 +8019,7 @@ function wirePostDragTap(button) {
 function wireDom() {
   wirePostDragTap($('b-pause'));
   wirePostDragTap($('b-ovundo'));
-  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode(b.dataset.mode); }));
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode(b.dataset.mode,b); }));
   $('cf-yes').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeConfirm(true); });
   $('cf-other').addEventListener('click', () => {
     const other = UI.confirm?.other;
@@ -8046,7 +8057,7 @@ function wireDom() {
   $('b-ov-trail').addEventListener('click', () => { audioInit(); sfx('click'); showScene('trail'); });
   $('b-menu1').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });
   $('b-ovundo').addEventListener('click', () => { doUndo(); });
-  $('b-rec-daily').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('daily'); });
+  $('b-rec-daily').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('daily',$('b-rec-daily')); });
   let tickerHover = false, tickerFocus = false;
   const syncTickerPause = () => { UI.tickerPaused = tickerHover || tickerFocus; syncTickerTimer(); };
   $('ticker').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1, soft: 0.5 }); advanceTicker(true); });
@@ -8107,7 +8118,7 @@ function wireDom() {
 function goalSentence() {
   if (S.mode === 'trail') { const L = LEVELS.find(l => l.id === S.level); return 'Goal: ' + (L ? goalLabel(L.goal) : 'solve the puzzle') + '.' + (L && L.hint ? ' Hint: ' + L.hint : ''); }
   if (S.mode === 'springs') return 'Goal: clear the row, column or pool of each vent to open it. Open all 47.';
-  if (S.mode === 'daily') return 'Goal: fill rows, columns and 3×3 pools on today’s shared board until no piece fits.';
+  if (S.mode === 'daily') return 'Daily Soak · ' + dayLabel(S.daily) + '. Fill rows, columns and 3×3 pools until no piece fits.';
   return 'Goal: fill a row, column or 3×3 pool to clear it, and keep going until no piece fits.';
 }
 // A small yes/no card for the two actions that throw a run away. The safe answer has the focus; Escape means no.
@@ -8179,8 +8190,64 @@ function saveAndLeave(destination) {
       else saveNotice('blocked');
     } : null);
 }
-function startMode(mode) {
-  if (mode === 'daily') return newGame({ mode, date:(S.scene === 'title' && UI.dailyOffer) || todayStr(), resume:true });
+// A button keeps the offer actually pressed, even when the local day changes
+// between pointerdown (or Space) and click. Never infer permission from a date.
+const dailyOffers = new WeakMap();
+function bindDaily(button) {
+  if (!dailyOffers.has(button)) {
+    const capture = () => { const item = dailyOffers.get(button); item.held = item.display; };
+    const cancel = () => { dailyOffers.get(button).held = null; };
+    button.addEventListener('pointerdown', e => { if (e.isPrimary && e.button === 0) capture(); });
+    button.addEventListener('keydown', e => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) capture(); });
+    button.addEventListener('pointercancel',cancel);
+    button.addEventListener('blur',cancel);
+    dailyOffers.set(button,{});
+  }
+  const offer = savedOffer('daily');
+  offer.today = todayStr();
+  offer.resume = !!offer.token && runToken(savedRunEntry('daily',offer.key)) === offer.token;
+  dailyOffers.get(button).display = offer;
+  return offer;
+}
+let dayTimer = 0;
+function scheduleDayChange() {
+  clearTimeout(dayTimer);
+  if (document.hidden || !['title','records'].includes(S.scene)) return;
+  const now = new Date(), tomorrow = new Date(now);
+  tomorrow.setHours(24,0,0,0);
+  dayTimer = setTimeout(refreshDay, Math.max(1,tomorrow-now));
+}
+function refreshDay() {
+  if (S.scene === 'title') fillTitle();
+  if (S.scene === 'records') fillRecords();
+  scheduleDayChange();
+}
+function dailyChanged() {
+  refreshDay();
+  askConfirm('Daily Soak changed', 'The saved board or date changed. Your saved game is safe. Check the current Daily Soak before choosing again.',
+    'Review Daily Soak', 'Keep saved game', () => { resumeNotices(); showScene('records'); });
+  return S;
+}
+function openDaily(button) {
+  const item = dailyOffers.get(button);
+  const offer = item?.held || item?.display || bindDaily(button);
+  dailyOffers.get(button).held = null;
+  const today = todayStr();
+  if (savesLocked()) return offer.resume ? dailyChanged() : newGame({mode:'daily',date:today});
+  if (!offerCurrent(offer)) return dailyChanged();
+  const resume = () => newGame({mode:'daily',date:offer.key,resume:true,continueDaily:offer});
+  if (offer.resume && offer.key === offer.today) return resume();
+  if (offer.today !== today) return dailyChanged();
+  if (!offer.token) return newGame({mode:'daily',date:today});
+  const saved = offer.resume ? dayLabel(offer.key) + ' is saved.' : 'The saved board cannot be read.';
+  askConfirm('Choose a Daily Soak', saved + ' Starting ' + dayLabel(today) + ' will replace it.',
+    'Start ' + dayLabel(today), 'Keep saved game', () => {
+      if (today !== todayStr() || !offerCurrent(offer)) return dailyChanged();
+      newGame({mode:'daily',date:today,replace:offer});
+    }, offer.resume ? 'Continue ' + dayLabel(offer.key) : '', offer.resume ? resume : null);
+}
+function startMode(mode, button) {
+  if (mode === 'daily') return openDaily(button || (S.scene === 'records' ? $('b-rec-daily') : document.querySelector('[data-mode="daily"]')));
   if (mode !== 'classic' && mode !== 'springs') return newGame({ mode, resume:true });
   if (savesLocked()) return newGame({ mode });
   SAVE_STORE.readResume();
@@ -8889,15 +8956,18 @@ document.addEventListener('visibilitychange', () => {
     suspendAudioCleanly(false);
     return;
   }
+  refreshDay();
   resumeNotices();
   restoreAudioOnVisible();
 });
 window.addEventListener('pagehide', () => {
+  clearTimeout(dayTimer);
   if (tickerInterval) { clearInterval(tickerInterval); tickerInterval = 0; }
   if (S.scene === 'game') saveResume();
   suspendAudioCleanly(true);
 });
 window.addEventListener('pageshow', () => {
+  refreshDay();
   syncTickerTimer();
   resumeNotices();
   restoreAudioOnVisible();
