@@ -1859,6 +1859,54 @@ function readRunStore() {
     return out;
   } catch (e) { return emptyRunStore(); }
 }
+function meaningfulRun(st) { return !!(st.placed || st.hintsUsed || st.undosUsed); }
+// Keep only turn data. Identity, difficulty, date and aid costs belong to the
+// current run, never to a predecessor that might refund them on reversal.
+const TURN_COUNTS = ['score','placed','round','groups','heat','bestHeat','bestG','rng','era','springs',
+  'dry','cooled','clearRun','boilHold','ptsPlace','ptsClear','ptsBonus'];
+function scoredPosition(st) {
+  const turn = { board:st.board.join(''), tray:st.tray.map(t => t?.id ?? null), tufaSwept:st.tufaSwept };
+  for (const k of TURN_COUNTS) turn[k] = st[k] ?? 0;
+  return turn;
+}
+function scoredHistory(stack) {
+  return stack.slice(-3).map(st => {
+    const m = st._move;
+    return m ? { ...scoredPosition(st), move:[m.slot,m.r,m.c] } : null;
+  });
+}
+function restoreScoredHistory(base, stack) {
+  if (!Array.isArray(stack)) return [];
+  const { scene, undoStack, provBest, updatedAt, ...run } = base;
+  const out = [];
+  let expected = scoredPosition(base);
+  // Only a consecutive suffix is usable. Replay the actual placement including
+  // deal and vent RNG so even a well-shaped but unrelated position cannot slip in.
+  for (const turn of stack.slice(-3).reverse()) {
+    if (!turn || Object.hasOwn(turn,'undoStack') || typeof turn.board !== 'string' || !/^[0-8]{81}$/.test(turn.board) ||
+        !Array.isArray(turn.tray) || turn.tray.length !== 3 ||
+        !turn.tray.every(id => id === null || (typeof id === 'string' && Object.hasOwn(PIECES,id))) ||
+        !Array.isArray(turn.move) || turn.move.length !== 3 ||
+        !turn.move.every((v,i) => Number.isInteger(v) && v >= 0 && v < (i ? 9 : 3)) ||
+        !TURN_COUNTS.every(k => Number.isSafeInteger(turn[k]) && turn[k] >= 0) ||
+        turn.rng > 0xffffffff || turn.heat > 12 || turn.bestHeat > 12 || turn.era >= ERAS.length ||
+        typeof turn.tufaSwept !== 'boolean') break;
+    const [slot,r,c] = turn.move, id = turn.tray[slot];
+    if (!id) break;
+    const snap = { ...run, board:Array.from(turn.board,Number), tray:turn.tray.map(id => id && {id}),
+      tufaSwept:turn.tufaSwept, _move:{slot,id,r,c} };
+    for (const k of TURN_COUNTS) snap[k] = turn[k];
+    const next = { ...snap, board:snap.board.slice(), tray:snap.tray.slice() };
+    const result = applyMove(next,slot,r,c);
+    if (!result.ok || next.over) break;
+    next.bestG = Math.max(next.bestG,result.G);
+    if (next.mode === 'classic') next.era = Math.max(next.era,eraFor(next.score));
+    if (JSON.stringify(scoredPosition(next)) !== JSON.stringify(expected)) break;
+    out.unshift(snap);
+    expected = scoredPosition(snap);
+  }
+  return out;
+}
 function compactTrailSnap(st) {
   return {
     b: st.board.slice(),
@@ -1949,7 +1997,7 @@ function saveRun(replace = null) {
     if (replace ? replace.mode !== mode || replace.token !== runToken(store[mode]) :
         !ownsRun(mode, store[mode], runKey(mode, S.level, S.daily))) return changedRun(mode);
     const state = snapshot();
-    state.undoStack = mode === 'trail' ? S.undoStack.slice(-60).map(compactTrailSnap) : [];
+    state.undoStack = mode === 'trail' ? S.undoStack.slice(-60).map(compactTrailSnap) : scoredHistory(S.undoStack);
     const rev = nextRevision();
     store[mode] = { key: runKey(mode, S.level, S.daily), rev, updatedAt: Date.now(), state };
     localStorage.setItem(RUN_KEY, JSON.stringify(store));
@@ -6041,7 +6089,7 @@ function newGame(opts = {}) {
     g.bestCommitted = false;
     g.provBest = null;
     g.ledger = normalizeLedger(kept.ledger);
-    if (mode === 'trail') g.undoStack = expandTrailStack(g, rawStack);
+    g.undoStack = mode === 'trail' ? expandTrailStack(g, rawStack) : restoreScoredHistory(g, rawStack);
     RUN_ACK[mode] = runToken(keptEntry);
     RUN_WARNED[mode] = false;
   } else {
@@ -6297,11 +6345,11 @@ function saveResume() {
   if (S.over) return;
   if (S.mode === 'classic') {
     SAVE.resume = snapshot();
-    SAVE.resume.undoStack = [];
+    SAVE.resume.undoStack = scoredHistory(S.undoStack);
     SAVE.resume.updatedAt = Date.now();
     return persist('update');
   } else if (RUN_MODES.includes(S.mode)) {
-    if (S.placed > 0 || (S.mode === 'trail' && S.undosUsed > 0)) return saveRun();
+    if (meaningfulRun(S)) return saveRun();
   }
   return true;
 }
@@ -6362,7 +6410,7 @@ function useHint() {
   if (!h) { sfx('invalid', { src: 'hint' }); return { ok: false }; }
   h.t0 = performance.now();
   UI.hint = h; UI.inviteSlot = -1; S.hintRound = Math.max(currentHintRound(), S.round); S.hintsUsed = (S.hintsUsed | 0) + 1; UI.hintRound = S.hintRound; UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.lastInput = h.t0;
-  if (S.placed > 0) saveResume();
+  saveResume();
   sfx('hint'); announce('Hint: piece ' + (h.slot + 1) + ', ' + PIECES[h.id].name + ', goes at ' + ghostDesc({ slot: h.slot, r: h.r, c: h.c, valid: true }));
   updateHud(); dirty = true;
   return { ok: true, ...h };
@@ -6375,6 +6423,7 @@ function undoAvail() {
 function canUndo() { return undoAvail() && (S.scene === 'game' || S.scene === 'over'); }
 function undoCount() {
   if (S.mode === 'trail') return trailStars(S.undosUsed || 0) + '★';
+  if (S.undoStack.length < Math.min(S.placed,S.undoLeft)) return S.undoStack.length;
   if (!S.undoStack.length) return S.over ? 0 : S.undoLeft;
   return undoAvail() ? S.undoLeft : 0;
 }
@@ -7193,7 +7242,7 @@ function showScene(name, restoreEl = null) {
   }
   if (name === 'pause') {
     $('pause-goal').textContent = goalSentence();
-    $('b-quit').textContent = (!S.over && S.placed > 0) ? 'Save & Menu' : 'Quit to menu';
+    $('b-quit').textContent = (!S.over && meaningfulRun(S)) ? 'Save & Menu' : 'Quit to menu';
     const pt = $('b-pause-trail');
     if (pt) pt.style.display = S.mode === 'trail' ? '' : 'none';
   }
@@ -7295,6 +7344,10 @@ function updateHud() {
   $('b-undo').classList.toggle('coach', S.scene === 'game' && !S.over && trayDoomed() && undoAvail());
   $('b-undo').setAttribute('aria-label', S.mode === 'trail' ? 'Undo (this puzzle is worth ' + trailStars(S.undosUsed || 0) + ' stars; each undo may cost one)' : 'Undo (' + undoCount() + ' left this round)');
   $('b-undo').title = S.mode === 'trail' ? '' : 'Undo (' + undoCount() + ' left this round; it refills with each new tray)';
+  if (!trail && S.placed && !S.undoStack.length && S.undoLeft) {
+    $('b-undo').title = 'Undo unavailable. No saved move history. Place a piece to start new history.';
+    $('b-undo').setAttribute('aria-label', $('b-undo').title);
+  }
   const on = SAVE.settings.sound;
   $('b-sound').setAttribute('aria-pressed', String(on)); $('b-sound').setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
   $('snd-wave').style.display = on ? '' : 'none';
@@ -7380,7 +7433,7 @@ function fillTitle() {
   if (dailyBtn) dailyBtn.classList.toggle('unplayed', !d && !dailySaved);
   const spSaved = savedSpringsRun();
   $('springs-sub').textContent = diffKey === 'standard' ? 'Open 47 hot-spring vents.' : 'Open 47 hot-spring vents · ' + diffName + '.';
-  $('springs-mtag').textContent = spSaved && spSaved.state.placed > 0 ? 'Saved · ' + (spSaved.state.springs | 0) + '/47' : diffKey === 'standard' ? '47 vents' : '47 vents · ' + diffName;
+  $('springs-mtag').textContent = spSaved && meaningfulRun(spSaved.state) ? 'Saved · ' + (spSaved.state.springs | 0) + '/47' : diffKey === 'standard' ? '47 vents' : '47 vents · ' + diffName;
   $('trail-sub').textContent = (trailTitle() ? trailTitle() + ' · ' : '') + SAVE.trail.done.length + ' of ' + LEVELS.length + ' solved · ' + trailStarTotal() + ' stars.';
   $('trail-mtag').textContent = SAVE.trail.done.length > 0 ? SAVE.trail.done.length + '/24 · ' + trailStarTotal() + '★' : '24 puzzles';
   // Zero-height unlock tallies & unread antique-brass pips on Title utility links (W6-S2-03, CD-WF1-08)
@@ -8083,15 +8136,15 @@ function closeConfirm(yes) {
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
 }
-// What a saved Classic or Springs run is worth for that mode, or null: only a run with a piece placed is something to lose.
+// A spent aid counts even if the player has returned to the opening tray.
 function savedRunWorth(mode) {
   if (mode === 'classic') {
     const r = savedClassicRun();
-    return r && r.placed > 0 ? { mode: 'classic', score: r.score } : null;
+    return r && meaningfulRun(r) ? { mode: 'classic', score: r.score } : null;
   }
   if (mode === 'springs') {
     const sp = savedSpringsRun();
-    return sp && sp.state.placed > 0 ? { mode: 'springs', score: sp.state.score } : null;
+    return sp && meaningfulRun(sp.state) ? { mode: 'springs', score: sp.state.score } : null;
   }
   return null;
 }
@@ -8114,7 +8167,7 @@ function staleOffer() {
 }
 function saveAndLeave(destination) {
   const leave = () => showScene(destination);
-  if (!(S.placed || S.undosUsed) || saveResume()) return leave();
+  if (!meaningfulRun(S) || saveResume()) return leave();
   const offer = savedOffer(S.mode);
   const other = offer.token && offer.key !== runKey(S.mode, S.level, S.daily) && !savesLocked();
   const label = other && (S.mode === 'trail' ? LEVELS.find(l => l.id === offer.key)?.name : offer.key);
@@ -8140,7 +8193,7 @@ function startMode(mode) {
 }
 function askRestart() {
   if (S.mode === 'trail') return openTrail(S.level, true);
-  if (S.over || !(S.placed > 0)) return restart();
+  if (S.over || !meaningfulRun(S)) return restart();
   const what = S.mode === 'daily' ? 'Daily Soak' : 'game';
   const offer = savedOffer(S.mode);
   const owns = S.mode === 'classic' ? SAVE_STORE.ownsResume() && SAVE_STORE.matches(offer.classic) : ownsRun(S.mode, readRunStore()?.[S.mode], runKey(S.mode, S.level, S.daily));
@@ -8208,6 +8261,7 @@ function resumeSaved(preferredMode = null) {
   S.bestCommitted = false;
   S.provBest = null;
   S.ledger = normalizeLedger(r.ledger);
+  S.undoStack = restoreScoredHistory(S, r.undoStack);
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
