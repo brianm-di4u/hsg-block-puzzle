@@ -2539,7 +2539,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -4038,7 +4038,7 @@ function computeLayout() {
   L.trayPad = L.short ? 12 : 22;   // room kept round a tray piece inside its slot (22 everywhere before S1-07)
   L.trayScale = land ? (L.short ? Math.min(b.cell * 0.9, (L.slots[0].h - 16) / 3.2) : Math.min(b.cell * TRAY_LAND_SCALE, (L.slots[0].h - 30) / 3.2)) : Math.min(b.cell * 0.9, (L.slots[0].h - 24) / 4);
   if (!land && VW <= 430) {
-    L.trayPad = edgeGuard() ? 16 : 14;
+    L.trayPad = edgeGuard() ? 16 : 12;
     L.trayScale = b.cell * 0.9;
   }
   return L;
@@ -5084,6 +5084,14 @@ function drawMaterialMark(kind, cx, cy, r) {
   }
   ctx.restore();
 }
+function forecastGroupPitch(ids, maxW, maxH, maxCell = 13) {
+  let s = maxCell;
+  for (const id of ids) {
+    const p = PIECES[id];
+    if (p) s = Math.min(s, maxW / p.wd, maxH / p.h);
+  }
+  return Math.max(3, s);
+}
 function drawTrailInfo(lv) {
   const I = LAY.info, stars = trailStars(S.undosUsed || 0), undos = S.undosUsed || 0, big = !!SAVE.settings.bigText;
   const trays = [];
@@ -5121,10 +5129,12 @@ function drawTrailInfo(lv) {
         ctx.save(); rr(ctx, px + 1, curY + 1, pw - 2, grpH - 2, 8); ctx.clip();
         if (grpH >= 96 || tr.length === 1) {
           const sh = (grpH - 12) / tr.length;
-          tr.forEach((id, pi) => drawMiniPiece(id, cx, curY + 6 + sh * (pi + 0.5), pw - 14, sh - 8, 22));
+          const gp = forecastGroupPitch(tr, pw - 14, sh - 8, 22);
+          tr.forEach((id, pi) => drawMiniPiece(id, cx, curY + 6 + sh * (pi + 0.5), pw - 14, sh - 8, gp));
         } else {
           const sw = (pw - 8) / tr.length;
-          tr.forEach((id, pi) => drawMiniPiece(id, px + 4 + sw * (pi + 0.5), curY + grpH / 2, sw - 4, grpH - 12, 16));
+          const gp = forecastGroupPitch(tr, sw - 4, grpH - 12, 16);
+          tr.forEach((id, pi) => drawMiniPiece(id, px + 4 + sw * (pi + 0.5), curY + grpH / 2, sw - 4, grpH - 12, gp));
         }
         ctx.restore();
         curY += grpH + gap;
@@ -5158,8 +5168,9 @@ function drawTrailInfo(lv) {
           ctx.beginPath(); ctx.moveTo(curX + divW / 2, sy + 2); ctx.lineTo(curX + divW / 2, sy + sh - 2); ctx.stroke();
           curX += divW;
         }
+        const gp = forecastGroupPitch(tr, cellW - 4, sh - 2, 13);
         for (const id of tr) {
-          drawMiniPiece(id, curX + cellW / 2, topCy, cellW - 4, sh - 2);
+          drawMiniPiece(id, curX + cellW / 2, topCy, cellW - 4, sh - 2, gp);
           curX += cellW;
         }
       });
@@ -5481,13 +5492,62 @@ function drawInfo(now) {
   }
 }
 
+function dealTrayIds() {
+  const cur = [
+    S.tray && S.tray[0] ? S.tray[0].id : null,
+    S.tray && S.tray[1] ? S.tray[1].id : null,
+    S.tray && S.tray[2] ? S.tray[2].id : null,
+  ];
+  const c = UI.dealCache;
+  if (c && c.round === S.round && c.trayRef === S.tray && cur.every((id, i) => !id || c.ids[i] === id)) {
+    for (let i = 0; i < 3; i++) if (cur[i] && !c.ids[i]) c.ids[i] = cur[i];
+    return c.ids;
+  }
+  const stackTray = S.undoStack && S.undoStack.find(s => s.round === S.round)?.tray;
+  let ids = cur.slice();
+  if (stackTray && cur.every((id, i) => !id || (stackTray[i] && stackTray[i].id === id))) {
+    ids = [0, 1, 2].map(i => (stackTray[i] ? stackTray[i].id : cur[i]));
+  }
+  UI.dealCache = { round: S.round, trayRef: S.tray, ids };
+  return ids;
+}
+function slotWarnInfo(k) {
+  const sl = LAY && LAY.slots && LAY.slots[k], t = S.tray && S.tray[k];
+  if (!sl || !t) return null;
+  const fs = trayFitState();
+  if (fs.fits[k]) return null;
+  const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
+  const pillH = sl.h < 65 ? 18 : big ? 23 : 20;
+  let pillFs = big && pillH >= 20 ? 14 : 12;
+  const label = '! no room';
+  const side = !!(LAY.land && LAY.short && sl.h < 68 && sl.w >= 136);
+  const maxPw = side ? Math.min(92, Math.max(66, sl.w - 48)) : Math.max(44, sl.w - 8);
+  let lw = measureW('700 ' + pillFs + 'px ' + FONT_SANS, label);
+  if (lw + 14 > maxPw && pillFs > 12) { pillFs = 12; lw = measureW('700 12px ' + FONT_SANS, label); }
+  const pw = Math.min(maxPw, Math.max(lw + 14, side ? 76 : 80));
+  if (side) {
+    const leftTray = !!(SAVE && SAVE.settings && SAVE.settings.traySide === 'left');
+    const pad = 6, gap = 6;
+    const px = leftTray ? sl.x + pad : sl.x + sl.w - pad - pw;
+    const py = sl.y + (sl.h - pillH) / 2;
+    const pieceX = leftTray ? px + pw + gap : sl.x + pad;
+    const pieceW = Math.max(24, leftTray ? (sl.x + sl.w - pad - pieceX) : (px - gap - pieceX));
+    return { side: true, px, py, pw, pillH, pillFs, label, pieceX, pieceW };
+  }
+  const px = sl.x + (sl.w - pw) / 2;
+  const py = sl.y + sl.h - pillH - 4;
+  return { side: false, px, py, pw, pillH, pillFs, label, pieceX: sl.x, pieceW: sl.w };
+}
 function slotReserve(k) {
   const sl = LAY && LAY.slots && LAY.slots[k], t = S.tray && S.tray[k];
   if (!sl || !t) return 0;
   const fs = trayFitState();
   const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
   const pillH = sl.h < 65 ? 18 : big ? 23 : 20;
-  if (!fs.fits[k]) return pillH + 4;
+  if (!fs.fits[k]) {
+    const w = slotWarnInfo(k);
+    return w && w.side ? 0 : pillH + 4;
+  }
   if (!fs.doomed) return 0;
   if (!LAY.land) return pillH + 4;
   let lastOcc = -1;
@@ -5501,19 +5561,35 @@ function slotPieceGeom(k, reserveBottom = slotReserve(k)) {
   const availH = sl.h - reserveBottom;
   const phone = !LAY.land && VW <= 430;
   let cols = p.wd, rows = p.h;
+  // Every occupied slot in a deal shares one cell unit across all viewports; spent slots keep contributing until the next deal (even with undo=0).
+  const deal = dealTrayIds();
+  for (const id of deal) if (id && PIECES[id]) {
+    cols = Math.max(cols, PIECES[id].wd);
+    rows = Math.max(rows, PIECES[id].h);
+  }
   if (phone || LAY.short) {
-    // A spent slot still contributes its original dimensions until the next deal.
-    const deal = S.undoStack.find(s=>s.round === S.round)?.tray || S.tray;
-    for (const q of deal) if (q) {
-      cols = Math.max(cols, PIECES[q.id].wd);
-      rows = Math.max(rows, PIECES[q.id].h);
+    const sideLaneCap = !!(LAY.land && LAY.short && sl.h < 68 && sl.w >= 136);
+    if (sideLaneCap) {
+      const warn = slotWarnInfo(k);
+      const pillWEst = Math.min(92, Math.max(measureW('700 12px ' + FONT_SANS, '! no room') + 14, 76));
+      const usableW = Math.max(24, sl.w - pillWEst - 18);
+      const maxRes = Math.max(reserveBottom, slotReserve(0), slotReserve(1), slotReserve(2));
+      const usableH = Math.max(20, sl.h - maxRes - 10);
+      const s = Math.min(LAY.trayScale, usableW / cols, usableH / rows);
+      const boxX = warn && warn.side ? warn.pieceX : sl.x;
+      const boxW = warn && warn.side ? warn.pieceW : sl.w;
+      return { s, x: boxX + (boxW - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
     }
-    const warning = sl.h < 65 ? 20 : SAVE.settings.bigText ? 27 : 24;
-    const s = Math.min(LAY.trayScale,(sl.w - LAY.trayPad) / cols,(sl.h - warning - 8) / rows);
+    const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
+    const warning = (sl.h < 65 ? 18 : big ? 23 : 20) + 4;
+    const padX = LAY.land && LAY.short ? Math.max(LAY.trayPad, 16) : LAY.trayPad;
+    const padY = sl.h < 65 ? 6 : 10;
+    const s = Math.min(LAY.trayScale, (sl.w - padX) / cols, Math.max(20, sl.h - warning - padY) / rows);
     return { s, x: sl.x + (sl.w - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
   }
-  const s = Math.min(LAY.trayScale, (sl.w - (phone ? LAY.trayPad : 22)) / cols,
-    (sl.h - LAY.trayPad) / rows, (availH - (reserveBottom ? Math.min(LAY.trayPad, 12) : LAY.trayPad)) / p.h);
+  const maxRes = Math.max(reserveBottom, slotReserve(0), slotReserve(1), slotReserve(2));
+  const s = Math.min(LAY.trayScale, (sl.w - 22) / cols,
+    (sl.h - LAY.trayPad) / rows, (sl.h - maxRes - (maxRes ? Math.min(LAY.trayPad, 12) : LAY.trayPad)) / rows);
   return { s, x: sl.x + (sl.w - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
 }
 let fitSigBoard = '', fitSigTray = '', fitSigOver = false, fitSigMeta = '', fitCache = [true, true, true], doomCache = false, canWinCache = false;
@@ -5741,16 +5817,12 @@ function drawTray(now) {
     drawPiece(t.id, gm.x, gm.y, gm.s, (fits ? 1 : 0.3) * dealAlpha);
     ctx.restore();
     if (!fits) {
-      let pillFs = big && pillH >= 20 ? 14 : 12;
-      const maxPw = Math.max(44, sl.w - 8);
-      const label = '! no room';
-      let lw = measureW('700 ' + pillFs + 'px ' + FONT_SANS, label);
-      if (lw + 14 > maxPw && pillFs > 12) { pillFs = 12; lw = measureW('700 12px ' + FONT_SANS, label); }
-      const pw = Math.min(maxPw, Math.max(lw + 14, 80));
-      const px = cx - pw / 2, py = sl.y + sl.h - pillH - 4;
-      ctx.fillStyle = 'rgba(42,14,16,.88)'; rr(ctx, px, py, pw, pillH, pillH / 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,107,91,.85)'; ctx.lineWidth = 1.2; rr(ctx, px + 0.6, py + 0.6, pw - 1.2, pillH - 1.2, pillH / 2 - 0.6); ctx.stroke();
-      text(label, cx, py + pillH / 2, pillFs, '#FFD9D4', 'center', 'sans', '700', false);
+      const w = slotWarnInfo(k);
+      if (w) {
+        ctx.fillStyle = 'rgba(42,14,16,.88)'; rr(ctx, w.px, w.py, w.pw, w.pillH, w.pillH / 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,107,91,.85)'; ctx.lineWidth = 1.2; rr(ctx, w.px + 0.6, w.py + 0.6, w.pw - 1.2, w.pillH - 1.2, w.pillH / 2 - 0.6); ctx.stroke();
+        text(w.label, w.px + w.pw / 2, w.py + w.pillH / 2, w.pillFs, '#FFD9D4', 'center', 'sans', '700', false);
+      }
     }
   }
   // Collective tray risk (W2-P-N01 / CD-WF2-11): ONE shared solid grouping bracket + ONE complete warning keeping "all"
@@ -7517,7 +7589,7 @@ function failSafe() {
     if (UI.confirm) { UI.confirm = null; $('sc-confirm').classList.remove('on'); syncInertness(); }
     if (UI.tip) { clearTimeout(UI.tip.timer); UI.tip = null; tipRender(); }
     clearModePulse();
-    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; FX.length = 0;
+    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
     UI.doomed = trayFitState().doomed;
     audioPressure();
@@ -8056,7 +8128,7 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
   clearHintExpireTimer();
-  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -8475,6 +8547,11 @@ function doUndo() {
   const wasOver = S.scene === 'over' || $('sc-over').classList.contains('on');
   const scene = S.scene === 'over' ? 'game' : S.scene;
   S = Object.assign(snap, { scene, undoStack: stack, priorBest, bestCommitted: false, provBest: null, hintRound, refilledRound, ledger, hintsUsed });
+  if (UI.dealCache && UI.dealCache.round === S.round && [0, 1, 2].every(i => !S.tray[i] || UI.dealCache.ids[i] === S.tray[i].id)) {
+    UI.dealCache.trayRef = S.tray;
+  } else {
+    UI.dealCache = null;
+  }
   UI.overAt = 0; UI.hintRound = currentHintRound();
   if (provBest) {
     rollbackBestInMemory(provBest);
@@ -11394,7 +11471,7 @@ function resumeSaved(preferredMode = null) {
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
-  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.dealCache = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0;
   UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
   syncGauges(true);
   FX.length = 0; WATER.clear(); bgKey = '';
@@ -12226,7 +12303,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     UI.doomed = trayFitState().doomed;
     audioPressure();
     syncGauges(true);
