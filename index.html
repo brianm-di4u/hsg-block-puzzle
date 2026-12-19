@@ -4812,6 +4812,7 @@ function drawInfo(now) {
         : ' · Gold reached';
       const pureFull = dailyPureEligible() ? ' · Pure Soak (no Hint/Undo)' : '';
       const pureShort = dailyPureEligible() ? ' · Pure Soak' : '';
+      const pureCompact = dailyPureEligible() ? ' · Pure (no aid)' : '';
       const fullPure = era.name + ' (Era of the Day) · ' + goalText() + tufaFull + parFull + pureFull;
       const full = era.name + ' (Era of the Day) · ' + goalText() + tufaFull + parFull;
       const midPure = era.name + ' · ' + goalText() + tufaShort + parShort + pureShort;
@@ -4820,7 +4821,7 @@ function drawInfo(now) {
       const tight = dayLabel(S.daily) + tufaShort + parShort;
       const tiny = dayLabel(S.daily) + ' · ' + tufaLeft + 't' + parTiny;
       cands = LAY.short
-        ? [compact + pureShort, compact, tight, tiny]
+        ? [compact + pureCompact, compact + pureShort, compact, tight, tiny]
         : [fullPure, full, midPure, mid, compact, tight, tiny];
     } else {
       const nx = ERAS[S.era + 1];
@@ -4859,7 +4860,18 @@ function drawInfo(now) {
     let rfs = big ? 16 : 14;
     let rShown;
     if (S.mode === 'daily' && dailyPureEligible() && !tier) {
-      const rCands = ['Pure Soak · ' + identity, 'Pure · ' + identity, 'Pure · Era ' + (S.era + 1), identity, 'Era ' + (S.era + 1)];
+      const rCands = [
+        'Pure Soak (no Hint/Undo) · ' + identity,
+        'Pure Soak (no aid) · ' + identity,
+        'Pure Soak · no Hint/Undo',
+        'Pure Soak (no aid)',
+        'Pure · no aid',
+        'Pure Soak · ' + identity,
+        'Pure · ' + identity,
+        'Pure · Era ' + (S.era + 1),
+        identity,
+        'Era ' + (S.era + 1),
+      ];
       rShown = rCands[rCands.length - 1];
       let foundR = false;
       for (let ri = 0; ri < rCands.length && !foundR; ri++) {
@@ -6964,7 +6976,10 @@ function newGame(opts = {}) {
   if (droppedBadRun) badResumeToast(false, [mode]);
   const modeCueSpoken = (!kept && !UI.tip && mode === 'daily') ? 'Clear 8 tufa stones in rows, columns or pools. '
     : (!kept && !UI.tip && mode === 'springs') ? 'Open all 47 vents: complete a vent’s row, column or pool. ' : '';
-  announce('New ' + modeLabel() + ' game. ' + modeCueSpoken + trayDesc() + (UI.tip && UI.tip.cur ? ' Tip: ' + tipText(UI.tip.cur) : ''));
+  const dailyPureSpoken = mode === 'daily'
+    ? (dailyPureEligible() ? 'Pure Soak eligible: finish without Hint or Undo. ' : kept ? 'Pure Soak forfeited. ' : '')
+    : '';
+  announce((kept ? 'Resumed ' : 'New ') + modeLabel() + ' game. ' + modeCueSpoken + dailyPureSpoken + trayDesc() + (UI.tip && UI.tip.cur ? ' Tip: ' + tipText(UI.tip.cur) : ''));
   return S;
 }
 // "· Relaxed" or "· Master" after the mode name; Standard says nothing, as before.
@@ -7258,12 +7273,12 @@ function hintAvail() { return S.scene === 'game' && !S.over && S.mode !== 'trail
 function useHint() {
   if (S.mode === 'trail' || S.scene !== 'game' || S.over) return { ok: false };
   cancelDrag({ animate: false });
-  if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce(currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.'); return { ok: false }; }
+  if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce((currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.') + (dailyPureEligible() ? ' Pure Soak still eligible.' : '')); return { ok: false }; }
   const h = findHint(S);
   if (trayDoomed() && undoAvail() && !(h && h.wins)) {
     sfx('warn');
     toast('Try Undo', 'These pieces won’t all fit — undo your last move to rethink.', 4200);
-    announce('Not all of these pieces will fit. Use Undo to rethink your last move.');
+    announce('Not all of these pieces will fit. Use Undo to rethink your last move.' + (dailyPureEligible() ? ' Pure Soak is still eligible; using Undo forfeits it.' : ''));
     updateHud(); dirty = true;
     return { ok: false, adviseUndo: true };
   }
@@ -7291,7 +7306,11 @@ function undoCount() {
   return undoAvail() ? S.undoLeft : 0;
 }
 function doUndo() {
-  if (!canUndo()) { sfx('invalid', { src: 'undo' }); return { ok: false }; }
+  if (!canUndo()) {
+    sfx('invalid', { src: 'undo' });
+    if (S.scene === 'game' && S.mode === 'daily') announce('Nothing to undo.' + (dailyPureEligible() ? ' Pure Soak still eligible.' : ''));
+    return { ok: false };
+  }
   retireSpeech();
   cancelDrag({ animate: false });
   cancelEndCues();
@@ -7779,7 +7798,7 @@ function fillOver() {
       : next ? par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Next: ' + next.name + ' (' + next.at.toLocaleString('en-US') + ')'
       : par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Complete';
     rows.push(['Daily par', parVal]);
-    if ((S.undosUsed || 0) === 0 && (S.hintsUsed || 0) === 0 && S.placed > 0) rows.push(['Badge', 'Pure Soak (no undo or hint)']);
+    if (dailyPureEligible() && S.placed > 0) rows.push(['Badge', 'Pure Soak (no undo or hint)']);
     rows.push(['Daily streak', dailyStreak(S.daily) + (dailyStreak(S.daily) === 1 ? ' day' : ' days')]);
   }
   if (UI.earned && UI.earned.length) rows.push(['Goals earned', UI.earned.join(', ')]);
