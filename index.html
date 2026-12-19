@@ -326,10 +326,11 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #b-ovundo svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .big-score{font-family:var(--font-display);font-size:3.6em;font-weight:900;text-align:center;margin:2px 0;line-height:1.05;font-variant-numeric:lining-nums tabular-nums}
 .newbest{text-align:center;color:var(--color-muted);font-weight:700;min-height:1.4em}
-.newbest.hit{display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:4px auto 6px;padding:6px 26px;color:#3A1A06;font-family:var(--font-display);font-weight:900;font-size:1.25em;letter-spacing:.02em;
-  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.7) 50%,transparent 70%) -200% 0/50% 100% no-repeat,linear-gradient(#FFE79A,#E0A63A);
-  border:2px solid #8C5A12;border-radius:6px;box-shadow:0 3px 0 #8C5A12,0 0 24px rgba(255,200,90,.65);animation:shine 1.6s .3s ease-out 2}
-@keyframes shine{to{background-position:300% 0,0 0}}
+.newbest.hit{position:relative;overflow:hidden;display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:4px auto 6px;padding:6px 26px;color:#3A1A06;font-family:var(--font-display);font-weight:900;font-size:1.25em;letter-spacing:.02em;
+  background:linear-gradient(#FFE79A,#E0A63A);
+  border:2px solid #8C5A12;border-radius:6px;box-shadow:0 3px 0 #8C5A12,0 0 24px rgba(255,200,90,.65)}
+.newbest.hit::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 25%,rgba(255,255,255,.72) 50%,transparent 75%);transform:translateX(-120%);opacity:0;animation:shine 1.6s var(--shine-delay,.3s) ease-out 2}
+@keyframes shine{0%{transform:translateX(-120%);opacity:0}18%{opacity:1}82%{opacity:1}100%{transform:translateX(120%);opacity:0}}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;margin:12px 0}
 .grid2 dt{color:var(--color-muted);overflow-wrap:anywhere;align-self:center}
 .grid2 dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere;align-self:center}
@@ -565,19 +566,24 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 #toast.above{z-index:40;top:max(12px,env(safe-area-inset-top));bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:min(460px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));background:rgba(8,24,28,.95);color:#F4F2EC;border:2px solid #F7CF62;text-align:center}
 #toast.on.above{animation:aboveIn var(--dur-toast) var(--ease-settle) both}
 
-/* Reduced motion & explicit :root.motion-full CSS override (CD-WF5-06) */
+/* Reduced motion, settled non-replaying reveals & explicit :root.motion-full CSS override (CD-WF5-05, CD-WF5-06, W3-P-N01) */
+.newbest.hit.settled::after{animation:none;opacity:0}
+#ov-stats.settled>dt,#ov-stats.settled>dd,#win-stars.settled .star.lit{animation:none;opacity:1;transform:none}
+.screen.overlay.on.settled::before,.screen.overlay.on.settled .panel,#sc-title.on.settled .brand,#sc-title.on.settled .panel,:is(:root.lay-land.tray-left,:root) :is(#toast,#achtoast,#tip).on.settled{animation:none}
 @media (prefers-reduced-motion:reduce){
   :root:not(.motion-full){--dur-tap:0ms;--dur-control:0ms;--dur-panel:0ms;--dur-scrim:0ms;--dur-toast:0ms}
-  :root:not(.motion-full) .newbest.hit{animation:none;box-shadow:0 3px 0 #8C5A12,inset 0 0 0 2px #FFF4CC,0 0 0 2px rgba(247,207,98,.75)}
+  :root:not(.motion-full) .newbest.hit{box-shadow:0 3px 0 #8C5A12,inset 0 0 0 2px #FFF4CC,0 0 0 2px rgba(247,207,98,.75)}
+  :root:not(.motion-full) .newbest.hit::after{animation:none;opacity:0}
   :root:not(.motion-full) #h-score.pop,:root:not(.motion-full) #h-best.gleam,:root:not(.motion-full) .winstars .star.lit,:root:not(.motion-full) .win-card-in,:root:not(.motion-full) #ov-stats>*,:root:not(.motion-full) .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
-  :root:not(.motion-full) .screen.overlay.on::before,:root:not(.motion-full) .screen.overlay.on .panel,:root:not(.motion-full) #sc-title.on .brand,:root:not(.motion-full) #sc-title.on .panel,:root:not(.motion-full) #toast.on,:root:not(.motion-full) #achtoast.on,:root:not(.motion-full) #tip.on,:root:not(.motion-full) #bg.bg-xfade{animation:none}
+  :root:not(.motion-full) .screen.overlay.on::before,:root:not(.motion-full) .screen.overlay.on .panel,:root:not(.motion-full) #sc-title.on .brand,:root:not(.motion-full) #sc-title.on .panel,:is(:root.lay-land.tray-left,:root):not(.motion-full) :is(#toast,#achtoast,#tip).on,:root:not(.motion-full) #bg.bg-xfade{animation:none}
   :root:not(.motion-full) button,:root:not(.motion-full) .set select,:root:not(.motion-full) .set input[type=checkbox],:root:not(.motion-full) .set input[type=checkbox]::before,:root:not(.motion-full) .ticker,:root:not(.motion-full) .aq-fill,:root:not(.motion-full) .ring-fill,:root:not(.motion-full) .card .pic-img{transition:none}
   :root:not(.motion-full) button:active:not(:disabled),:root:not(.motion-full) .play:active:not(:disabled),:root:not(.motion-full) .play-cont:active:not(:disabled),:root:not(.motion-full) button.primary:active:not(:disabled),:root:not(.motion-full) #hud button:active:not(:disabled),:root:not(.motion-full) .set select:active{transform:none;border-color:var(--color-highlight)}
 }
 :root.motion-reduced{--dur-tap:0ms;--dur-control:0ms;--dur-panel:0ms;--dur-scrim:0ms;--dur-toast:0ms}
-:root.motion-reduced .newbest.hit{animation:none;box-shadow:0 3px 0 #8C5A12,inset 0 0 0 2px #FFF4CC,0 0 0 2px rgba(247,207,98,.75)}
+:root.motion-reduced .newbest.hit{box-shadow:0 3px 0 #8C5A12,inset 0 0 0 2px #FFF4CC,0 0 0 2px rgba(247,207,98,.75)}
+:root.motion-reduced .newbest.hit::after{animation:none;opacity:0}
 :root.motion-reduced #h-score.pop,:root.motion-reduced #h-best.gleam,:root.motion-reduced .winstars .star.lit,:root.motion-reduced .win-card-in,:root.motion-reduced #ov-stats>*,:root.motion-reduced .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
-:root.motion-reduced .screen.overlay.on::before,:root.motion-reduced .screen.overlay.on .panel,:root.motion-reduced #sc-title.on .brand,:root.motion-reduced #sc-title.on .panel,:root.motion-reduced #toast.on,:root.motion-reduced #achtoast.on,:root.motion-reduced #tip.on,:root.motion-reduced #bg.bg-xfade{animation:none}
+:root.motion-reduced .screen.overlay.on::before,:root.motion-reduced .screen.overlay.on .panel,:root.motion-reduced #sc-title.on .brand,:root.motion-reduced #sc-title.on .panel,:is(:root.lay-land.tray-left,:root).motion-reduced :is(#toast,#achtoast,#tip).on,:root.motion-reduced #bg.bg-xfade{animation:none}
 :root.motion-reduced button,:root.motion-reduced .set select,:root.motion-reduced .set input[type=checkbox],:root.motion-reduced .set input[type=checkbox]::before,:root.motion-reduced .ticker,:root.motion-reduced .aq-fill,:root.motion-reduced .ring-fill,:root.motion-reduced .card .pic-img{transition:none}
 :root.motion-reduced button:active:not(:disabled),:root.motion-reduced .play:active:not(:disabled),:root.motion-reduced .play-cont:active:not(:disabled),:root.motion-reduced button.primary:active:not(:disabled),:root.motion-reduced #hud button:active:not(:disabled),:root.motion-reduced .set select:active{transform:none;border-color:var(--color-highlight)}
 </style>
@@ -1753,7 +1759,25 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (wroteResume) { acknowledged = copy(slot(value)); pending = null; warned = false; }
     return { ok: true, conflict, wroteResume, prevBest };
   }
-  return { get value() { return value; }, get newer() { return newer; }, isNewer, load, readResume, persist, stageResult, refreshAwards,
+  function syncExternalSettings() {
+    if (newer) return [];
+    let raw;
+    try { raw = storage.getItem(); } catch { return []; }
+    if (raw === null || raw === '') return [];
+    let data;
+    try { data = JSON.parse(raw); } catch { return []; }
+    if (isNewer(data)) return [];
+    const latest = normalize(data), def = defaults(), changed = [];
+    for (const key of Object.keys(def.settings)) {
+      if (equal(value.settings[key], base.settings[key]) && !equal(latest.settings[key], value.settings[key])) {
+        put(value.settings, key, copy(latest.settings[key]));
+        put(base.settings, key, copy(latest.settings[key]));
+        changed.push(key);
+      }
+    }
+    return changed;
+  }
+  return { get value() { return value; }, get newer() { return newer; }, isNewer, load, readResume, persist, stageResult, refreshAwards, syncExternalSettings,
     discardPendingResume() {
       // Leaving unsaved also cancels a failed write queued for a future settings flush.
       pending = null;
@@ -2056,9 +2080,11 @@ function dropBadResume() {
 function badResumeToast() { toast('Saved game discarded', 'It could not be read, so it was cleared. Start a new game.', 6000, { above: true }); }
 function persist(intent = 'none', opts = null) {
   if (savesLocked()) return intent === 'update' ? 'memory-only' : false;
-  const before = JSON.stringify(SAVE.settings), result = SAVE_STORE.persist(intent, opts);
+  const before = JSON.parse(JSON.stringify(SAVE.settings)), result = SAVE_STORE.persist(intent, opts);
   SAVE = SAVE_STORE.value;
-  if (before !== JSON.stringify(SAVE.settings)) applySettings();
+  const changedKeys = Object.keys(SAVE.settings).filter(k => JSON.stringify(before[k]) !== JSON.stringify(SAVE.settings[k]));
+  if (changedKeys.length === 1) applySettings(changedKeys[0]);
+  else if (changedKeys.length > 1) applySettings();
   if (result.newer) saveNotice('newer');
   else if (!result.ok) saveNotice('blocked');
   if (result.conflict) toast('Saved game changed in another tab', 'This game is still playable here. Continue from the title to use the saved game, or start a new game.', 6000, { above: true });
@@ -2071,7 +2097,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null }, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, earned: [], newEras: [], lightbox: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null }, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, earned: [], newEras: [], lightbox: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -3530,7 +3556,7 @@ function reprojectTurn(old, board) {
     ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY;
     const half = ctx.measureText(f.text).width / 2 + 10;
     f.x = Math.max(board.x + half, Math.min(board.x + board.size - half, f.x));
-    f.y = Math.max(board.y + f.size + board.cell * .7, Math.min(board.y + board.size - f.size, f.y));
+    f.y = Math.max(board.y + f.size + (f.rise === false ? 0 : board.cell * .7), Math.min(board.y + board.size - f.size, f.y));
   }
 }
 function resize(force = false) {
@@ -4371,6 +4397,8 @@ function drawInfo(now) {
     const pq = clamp01((tNow - UI.heatPulseAt) / 240);
     if (pq >= 1 && UI.fxFrozen == null && UI.pausedAt == null) UI.heatPulseAt = 0;
     else bulbPulse = Math.sin(Math.PI * pq);
+  } else if (UI.heatPulseAt) {
+    UI.heatPulseAt = 0;
   }
   const I = LAY.info, frac = clamp01(UI.dispHeat / 12), mult = heatMult(S.heat), boiling = S.heat >= 12, hot = heatCol(frac);
   const temp = boiling ? 'Boiling' : tempF(S.heat) + '°F', mtxt = '×' + mult.toFixed(2).replace(/0$/, '');
@@ -4589,7 +4617,7 @@ function drawTray(now) {
   for (let k = 0; k < 3; k++) {
     const sl = LAY.slots[k], t = S.tray[k];
     const isSel = UI.sel === k && !UI.drag;
-    const isHint = !!(UI.hint && UI.hint.slot === k && !UI.drag);
+    const isHint = !!(UI.hint && UI.hint.slot === k && !UI.drag && UI.sel < 0 && !UI.ghost);
     const selected = isSel || isHint;
     const fits = fitState.fits[k];
     const danger = !!(t && (!fits || doomed));
@@ -4775,7 +4803,8 @@ function drawClearPreview(id, r, c, now) {
 function drawHint(now) {
   const h = UI.hint; if (!h) return;
   const t = S.tray[h.slot];
-  if (!t || t.id !== h.id || S.over || !canPlace(S.board, h.id, h.r, h.c)) { UI.hint = null; return; }
+  if (!t || t.id !== h.id || S.over || !canPlace(S.board, h.id, h.r, h.c)) { UI.hint = null; clearHintExpireTimer(); return; }
+  if (UI.drag || UI.sel >= 0 || UI.ghost) return;
   const b = LAY.board, p = PIECES[h.id], cell = b.cell;
   const pulse = reducedMotion() ? 0.5 : 0.5 + 0.5 * Math.sin(fxNow(now) / 220);
   drawClearPreview(h.id, h.r, h.c, now);
@@ -4791,12 +4820,15 @@ function drawHint(now) {
 function drawHintSightline(now) {
   // Brief fading ivory-aqua slot-to-target sightline arc connecting hinted tray piece to board target (CD-WF2-05, W6-S2-04)
   const h = UI.hint;
-  if (!h || S.scene !== 'game' || S.over || UI.drag) return;
+  if (!h || h.connectorDone || S.scene !== 'game' || S.over || UI.drag || UI.sel >= 0 || UI.ghost) return;
   const t = S.tray[h.slot];
   if (!t || t.id !== h.id || !LAY || !LAY.slots[h.slot]) return;
   const elapsed = fxNow(now) - (h.t0 || 0);
   const red = reducedMotion(), maxDur = red ? 950 : 1250;
-  if (elapsed < 0 || elapsed > maxDur) return;
+  if (elapsed < 0 || elapsed >= maxDur) {
+    if (elapsed >= maxDur && UI.fxFrozen == null && UI.pausedAt == null) { h.connectorDone = true; clearHintExpireTimer(); }
+    return;
+  }
   const gm = slotPieceGeom(h.slot);
   const sl = LAY.slots[h.slot], b = LAY.board, p = PIECES[h.id], cell = b.cell;
   const sx = gm ? gm.x + (p.wd * gm.s) / 2 : sl.x + sl.w / 2;
@@ -5034,7 +5066,7 @@ function spawnClearFx(res) {
   // G=1 launches immediately (0 ms); G>=2 / Clear Spring! gets a purely visual 42 ms ceramic-gold lock-in anticipation beat (CD-WF4-01)
   const antic = (!red && (res.G >= 2 || res.bonus)) ? 42 : 0;
   const pc = res.at || [4, 4];
-  addFx({ type: 'flash', cells: res.cleared, groups: res.groups, antic, dur: red ? 160 : (620 + antic), delayOf: red ? null : (i => Math.min(0.25, (Math.abs(i % 9 - pc[1]) + Math.abs(Math.floor(i / 9) - pc[0])) * 0.03)) });
+  addFx({ type: 'flash', cells: res.cleared, groups: res.groups, antic, staticOnly: red, dur: red ? 160 : (620 + antic), delayOf: red ? null : (i => Math.min(0.25, (Math.abs(i % 9 - pc[1]) + Math.abs(Math.floor(i / 9) - pc[0])) * 0.03)) });
   if (WATER.on) for (const g of res.groups) { const [gc, gr] = groupCenter(g); WATER.ripple((gc + 0.5) / 9, (gr + 0.5) / 9, red ? 0.4 : (res.G >= 4 || res.bonus ? 1 : res.G >= 2 ? 0.75 : 0.45)); }
   if (red) return;
   for (const g of res.groups) {
@@ -5080,7 +5112,8 @@ function popup(textStr, x, y, col = '#FFFFFF', size = 22, opts = {}) {
   const riseRoom = opts.rise === false ? 0 : b.cell * 0.7;
   x = Math.max(b.x + half, Math.min(b.x + b.size - half, x));
   y = Math.max(b.y + size + riseRoom, Math.min(b.y + b.size - size, y));
-  return addFx(Object.assign({ type: 'popup', text: textStr, x, y, col, size, dur: reducedMotion() ? 800 : 1150 }, opts));
+  const red = reducedMotion();
+  return addFx(Object.assign({ type: 'popup', text: textStr, x, y, col, size, staticOnly: red, dur: red ? 800 : 1150 }, opts));
 }
 function pointParts(res) {
   return [[PIECES[res.id].n,'placement'],[res.clearPts,'groups'],[res.ventPts,'vents'],
@@ -5094,7 +5127,7 @@ function clearFeedback(res, cx, cy, prevHeat) {
   const b = LAY.board, cell = b.cell;
   if (S.mode === 'trail') {
     const head = COMBO_WORDS[Math.min(5, res.G)];
-    if (head) addFx({ type: 'banner', text: head, sub: res.G + ' groups', level: Math.min(5, res.G), dur: reducedMotion() ? 900 : 1200 });
+    if (head) addFx({ type: 'banner', text: head, sub: res.G + ' groups', level: Math.min(5, res.G), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1200 });
     if (res.vents) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)));
     return;
   }
@@ -5118,7 +5151,7 @@ function clearFeedback(res, cx, cy, prevHeat) {
     const sub = res.bonus
       ? 'Empty +' + res.bonus + ' · ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
       : (head ? res.G + ' groups · ' : '') + (head && word ? word + ' · ×' : '×') + mStr;
-    addFx({ type: 'banner', text: main, sub, level: Math.min(5, res.G + (S.heat >= 12 ? 1 : 0)), dur: reducedMotion() ? 900 : 1300 });
+    addFx({ type: 'banner', text: main, sub, level: Math.min(5, res.G + (S.heat >= 12 ? 1 : 0)), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1300 });
   }
   if (res.tufaSweep) popup('8-Tufa Cleared! +' + res.tufaSweep, b.x + b.size / 2, b.y + b.size * 0.25, '#F7CF62', Math.max(14, Math.round(cell * 0.42)), { delay: reducedMotion() ? 0 : 160, dur: reducedMotion() ? 900 : 1400 });
   if (res.vents && !springsWin) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)));
@@ -5163,11 +5196,28 @@ function drawFx(now) {
     if (q < 0 || f.type === 'banner') continue;
     const Q = clamp01(q);
     if (f.type === 'flash') {
-      if (red) {
-        // Reduced-motion static confirmation: crisp gold group perimeter + calm tile fade (zero steam/ripple/shake, CD-WF4-05)
+      if (red || f.staticOnly) {
+        // Reduced-motion static confirmation: crisp gold group perimeter, stationary vent/tufa outlines & calm tile fade (CD-WF3-02, CD-WF4-03, CD-WF4-05)
         for (let ci = 0; ci < f.cells.length; ci++) {
-          const { i, code } = f.cells[ci];
-          drawTile(code, b.gx + (i % 9) * cell, b.gy + Math.floor(i / 9) * cell, cell, 1 - Q);
+          const { i, code } = f.cells[ci], cr = Math.floor(i / 9), cc = i % 9;
+          const gx = b.gx + cc * cell, gy = b.gy + cr * cell;
+          const v = code === 7 ? ((cr * 7 + cc * 13) & 3) : 0;
+          drawTile(code, gx, gy, cell, 1 - Q, v);
+          if (code === 8) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(130,250,232,' + (0.85 * (1 - Q)) + ')';
+            ctx.lineWidth = Math.max(2, cell * 0.065);
+            ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * 0.44, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          } else if (code === 7) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(232,220,194,' + (0.88 * (1 - Q)) + ')';
+            ctx.lineWidth = Math.max(2, cell * 0.06);
+            ctx.setLineDash([4, 3]);
+            rr(ctx, gx + 3, gy + 3, cell - 6, cell - 6, cell * 0.14); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
         }
         if (f.groups && f.groups.length) {
           ctx.save();
@@ -5437,8 +5487,9 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
     if (f.type === 'popup') {
       if (f.gain) { drawGain(f,b,Q,aim); continue; }
       if (f.gainCaption || (aim && !S.over)) continue;
-      const y = f.y - (red || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
-      const sc = red ? 1 : (Q < 0.18 ? easeBack(Q / 0.18) : 1);
+      const still = red || !!f.staticOnly;
+      const y = f.y - (still || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
+      const sc = still ? 1 : (Q < 0.18 ? easeBack(Q / 0.18) : 1);
       ctx.save(); ctx.globalAlpha = Q < 0.7 ? 1 : 1 - (Q - 0.7) / 0.3;
       ctx.translate(f.x, y); ctx.scale(sc, sc);
       ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -5447,11 +5498,12 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
       ctx.restore();
     } else if (f.type === 'banner') {
       if (aim && !S.over) continue;
+      const still = red || !!f.staticOnly;
       const cx = b.x + b.size / 2, cy = b.y + b.size * 0.36, size = bannerSize(f.level);
-      const sc = red ? 1 : (Q < 0.22 ? easeBack(Q / 0.22) : 1 + 0.03 * (Q - 0.22));
+      const sc = still ? 1 : (Q < 0.22 ? easeBack(Q / 0.22) : 1 + 0.03 * (Q - 0.22));
       const a = Q < 0.75 ? 1 : 1 - (Q - 0.75) / 0.25;
       ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.rotate(-0.04);
-      if (!red && f.level >= 3) { // refined restrained warm amber halo behind big combos (<=0.22 alpha, 3.6x2.0, CD-WF4-05)
+      if (!still && f.level >= 3) { // refined restrained warm amber halo behind big combos (<=0.22 alpha, 3.6x2.0, CD-WF4-05)
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * Math.min(0.22, 0.10 + 0.025 * f.level);
         ctx.drawImage(getGlowSprite(), -size * 1.8, -size * 1.0, size * 3.6, size * 2.0); ctx.restore();
       }
@@ -5487,6 +5539,7 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
   }
 }
 function shakeOffset(now) {
+  if (reducedMotion()) return [0, 0];
   const f = FX.find(x => x.type === 'shake'); if (!f) return [0, 0];
   const elapsed = Math.max(0, fxNow(now) - f.t0);
   const q = clamp01(elapsed / f.dur), sec = elapsed / 1000;
@@ -5619,7 +5672,7 @@ function draw(now) {
           for (const [dr, dc] of cells) animSkip.add((f.r + dr) * 9 + f.c + dc);
           activeLands.push({ f, q: clamp01(q) });
         }
-      } else if (f.type === 'vent-pop') {
+      } else if (f.type === 'vent-pop' && !f.staticOnly) {
         const q = (tNow - f.t0) / f.dur;
         if (q >= 0 && q < 1 && S.board[f.i] === 8) {
           if (!animSkip) animSkip = new Set();
@@ -5771,7 +5824,7 @@ function failSafe() {
     clearGoalToasts();
     if (UI.confirm) { UI.confirm = null; $('sc-confirm').classList.remove('on'); syncInertness(); }
     if (UI.tip) { clearTimeout(UI.tip.timer); UI.tip = null; tipRender(); }
-    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; FX.length = 0;
+    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
     syncGauges(true);
     showScene('title');
@@ -5898,7 +5951,7 @@ void main(){
   }
   // live water needs a real GPU; with software WebGL (no GPU) the board gets one still frame of the shader instead
   function wanted() { return !!W.gl && (!W.software || /[?&]gl=force/.test(location.search)) && !liteFx() && !reducedMotion(); }
-  W.refresh = () => { const on = wanted(); if (on !== W.on) { W.on = on; boardKey = ''; dirty = true; if (!on) W.hide(); } };
+  W.refresh = () => { const on = wanted(); if (on !== W.on) { W.on = on; boardKey = ''; dirty = true; if (!on) { W.clear(); W.hide(); } } };
   W.clear = () => {
     W.ripples.length = 0;
     W.last = 0;
@@ -6086,9 +6139,10 @@ function toast(title, body, ms = 4500, opts = null) {
     const b = document.createElement('b'); b.textContent = title;
     el.replaceChildren(b,document.createTextNode(body));
   } else noticeCopy(el,title,body);
-  el.classList.remove('on');
+  el.classList.remove('on', 'settled');
   void el.offsetWidth;
   el.classList.add('on');
+  if (reducedMotion()) el.classList.add('settled');
   if (!above) fitNotices();
   bumpUiSettle(240);
   if (above) {
@@ -6270,7 +6324,8 @@ function newGame(opts = {}) {
   }
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
-  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
+  clearHintExpireTimer();
+  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -6392,6 +6447,7 @@ function doPlace(slot, r, c) {
   snap._move = { slot, id: res.id, r, c };
   S.undoStack.push(snap);
   UI.hint = null;
+  clearHintExpireTimer();
   if (S.undoStack.length > (S.mode === 'trail' ? 60 : 3)) S.undoStack.shift();
   if (res.newRound && S.mode !== 'trail' && S.round > (S.refilledRound || 1)) { S.undoLeft = S.mode === 'daily' ? 1 : SAVE.settings.undo; S.refilledRound = S.round; S.undoSpent = false; }
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.cur = null; UI.inviteSlot = -1; UI.touchTapCount = 0;
@@ -6438,7 +6494,7 @@ function doPlace(slot, r, c) {
   }
   if (res.newRound) {
     const red = reducedMotion();
-    [0, 1, 2].forEach(k => addFx({ type: 'deal', slot: k, delay: red ? 0 : k * 45, dur: red ? 1 : 170 }));
+    if (!red) [0, 1, 2].forEach(k => addFx({ type: 'deal', slot: k, delay: k * 45, dur: 170 }));
     if (!S.over) sfx('deal', { pan: 0 }); // synced 1:1 to 0/45/90 ms staggered deals (CD-WF4-01 / W6-S5-03)
   }
   // Reserve the meter before either the era transition or award can claim it.
@@ -6546,6 +6602,29 @@ function findHint(g) {
   });
   return best;
 }
+let hintExpireTimer = 0;
+function clearHintExpireTimer() {
+  if (hintExpireTimer) { clearTimeout(hintExpireTimer); hintExpireTimer = 0; }
+}
+function scheduleHintConnectorExpire(now = performance.now()) {
+  clearHintExpireTimer();
+  const h = UI.hint;
+  if (!h || h.connectorDone || S.scene !== 'game' || S.over || UI.pausedAt != null) return;
+  const maxDur = reducedMotion() ? 950 : 1250;
+  const rem = maxDur - Math.max(0, now - (h.t0 || now));
+  if (rem <= 0) {
+    h.connectorDone = true;
+    dirty = true;
+    return;
+  }
+  hintExpireTimer = setTimeout(() => {
+    hintExpireTimer = 0;
+    if (UI.hint === h && !h.connectorDone && S.scene === 'game' && !S.over && UI.pausedAt == null) {
+      h.connectorDone = true;
+      dirty = true;
+    }
+  }, Math.ceil(rem) + 4);
+}
 function currentHintRound() { return Number.isInteger(S.hintRound) ? S.hintRound : -1; }
 function hintAvail() { return S.scene === 'game' && !S.over && S.mode !== 'trail' && currentHintRound() < S.round && S.tray.some(t => t && fitsAnywhere(S.board, t.id)); }
 function useHint() {
@@ -6562,7 +6641,9 @@ function useHint() {
   }
   if (!h) { sfx('invalid', { src: 'hint' }); return { ok: false }; }
   h.t0 = performance.now();
+  h.connectorDone = false;
   UI.hint = h; UI.inviteSlot = -1; S.hintRound = Math.max(currentHintRound(), S.round); S.hintsUsed = (S.hintsUsed | 0) + 1; UI.hintRound = S.hintRound; UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.lastInput = h.t0;
+  scheduleHintConnectorExpire(h.t0);
   saveResume();
   sfx('hint'); announce('Hint: piece ' + (h.slot + 1) + ', ' + PIECES[h.id].name + ', goes at ' + ghostDesc({ slot: h.slot, r: h.r, c: h.c, valid: true }));
   updateHud(); dirty = true;
@@ -6588,6 +6669,8 @@ function doUndo() {
   cancelTurnTimers();
   cancelCountUp();
   UI.hint = null;
+  clearHintExpireTimer();
+  UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
   const prevHeat = S.heat;
   const snap = S.undoStack.pop();
   const mv = snap._move || null;
@@ -6682,9 +6765,10 @@ function showGoalToast(ms = GOAL_TOAST_MS) {
     announcedGoals.add(g[0]);
     $('award-live').textContent='Goal: '+g[1]+'. '+g[2];
   }
-  el.classList.remove('on');
+  el.classList.remove('on', 'settled');
   void el.offsetWidth;
   el.classList.add('on');
+  if (reducedMotion()) el.classList.add('settled');
   fitNotices();
   bumpUiSettle(240);
   clearTimeout(goalTimer);
@@ -6783,7 +6867,8 @@ function tipRender() {
   const on = visible && (!UI.tipPending || UI.lastTipRoom || LAY?.land);
   const wasOn = el.classList.contains('on');
   el.classList.toggle('on', on);
-  if (on && !wasOn) bumpUiSettle(240);
+  if (on && !wasOn) { el.classList.toggle('settled', reducedMotion()); bumpUiSettle(240); }
+  else if (!on) el.classList.remove('settled');
   const tipActive = on && !UI.confirm;
   el.inert = !tipActive;
   if (tipActive) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true');
@@ -6862,6 +6947,8 @@ function replayTips() {
 }
 function endGame(res) {
   disarmBackGuard(); // a finished game has nothing left to lose, so Back leaves at once (an Undo from the results re-arms on the next press)
+  clearHintExpireTimer();
+  UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
   SAVE_STORE.refreshAwards();
   const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
@@ -6951,7 +7038,13 @@ function showEnd() {
     else announce(ovTitle + '. Score ' + S.score.toLocaleString('en-US') + (UI.newBest ? '. New best!' : '. ' + $('ov-new').textContent));
   }
 }
+function overResultSig() {
+  return [S.mode, S.score, S.groups, S.placed, S.bestHeat, S.era, S.springs || 0, S.won ? 1 : 0, UI.newBest ? 1 : 0, UI.prevBest || 0, (UI.newEras || []).join(','), (UI.newCards || []).join(','), (UI.earned || []).join(','), undoAvail() ? 1 : 0].join('|');
+}
 function fillOver() {
+  if (!UI.resultId) UI.resultId = nextRevision();
+  UI.overShownId = UI.resultId;
+  UI.overShownSig = overResultSig();
   const won = S.won;
   const trail = S.mode === 'trail', outOf = trail && !S.tray.some(Boolean);
   const spAct = S.mode === 'springs' ? springsAct(S.springs || 0) : 1;
@@ -6988,10 +7081,15 @@ function fillOver() {
     hero.dataset.era = String(ERAS.indexOf(heroEra));
     hero.setAttribute('aria-label', 'View ' + heroEra.name + ' postcard full size');
   }
+  const redOver = reducedMotion();
   const countDur = countUp($('ov-count'), S.score);
-  $('ov-new').textContent = UI.newBest ? 'New best!' : 'Best: ' + bestFor(S.mode).toLocaleString('en-US');
-  $('ov-new').classList.toggle('hit', !!UI.newBest);
-  $('ov-new').style.animationDelay = UI.newBest && countDur > 0 ? Math.round(countDur) + 'ms' : '';
+  const ovNew = $('ov-new');
+  ovNew.textContent = UI.newBest ? 'New best!' : 'Best: ' + bestFor(S.mode).toLocaleString('en-US');
+  ovNew.classList.toggle('hit', !!UI.newBest);
+  ovNew.classList.toggle('settled', redOver);
+  ovNew.style.animationDelay = '';
+  if (UI.newBest && countDur > 0 && !redOver) ovNew.style.setProperty('--shine-delay', Math.round(countDur) + 'ms');
+  else ovNew.style.removeProperty('--shine-delay');
   const rows = [['Groups cleared', S.groups], ['Pieces placed', S.placed]];
   if (!trail) {
     rows.push(['Hottest water', S.bestHeat >= 12 ? '143°F (boiling)' : tempF(S.bestHeat) + '°F']);
@@ -7027,6 +7125,7 @@ function fillOver() {
   $('ov-tip').textContent = won ? '' : trail ? (trailLv && trailLv.hint ? 'Hint: ' + trailLv.hint : '') : overTip();
   const dl = $('ov-stats'); dl.innerHTML = '';
   const redRow = reducedMotion();
+  dl.classList.toggle('settled', redRow);
   rows.forEach(([k, v, meta], idx) => {
     const dt = document.createElement('dt'); dt.textContent = k;
     const dd = document.createElement('dd');
@@ -7081,16 +7180,30 @@ function overTip() {
 function cancelCountUp() {
   if (UI.countRaf) { cancelAnimationFrame(UI.countRaf); UI.countRaf = 0; }
   UI.countUntil = 0;
+  UI.countJob = null;
 }
-function countUp(el, to) { // single cancellable score roll (instant under reduced motion, W6-S5-01 / CD-WF5-06)
+function settleCountUp() {
+  const job = UI.countJob;
+  if (UI.countRaf) { cancelAnimationFrame(UI.countRaf); UI.countRaf = 0; }
+  UI.countUntil = 0;
+  UI.countJob = null;
+  if (job && job.el) job.el.textContent = job.to.toLocaleString('en-US');
+}
+function countUp(el, to) { // single cancellable score roll (instant & live-settlable under reduced motion, W3-P-N01 / CD-WF5-06)
   cancelCountUp();
   const dur = reducedMotion() ? 0 : Math.min(900, 300 + to / 8), t0 = performance.now();
   UI.countUntil = dur ? t0 + dur : 0;
+  UI.countJob = dur ? { el, to } : null;
   const step = now => {
+    if (reducedMotion()) {
+      el.textContent = to.toLocaleString('en-US');
+      UI.countRaf = 0; UI.countUntil = 0; UI.countJob = null;
+      return;
+    }
     const q = dur ? clamp01((now - t0) / dur) : 1;
     el.textContent = Math.round(to * easeOut(q)).toLocaleString('en-US');
     if (q < 1) UI.countRaf = requestAnimationFrame(step);
-    else { UI.countRaf = 0; UI.countUntil = 0; }
+    else { UI.countRaf = 0; UI.countUntil = 0; UI.countJob = null; }
   };
   step(t0);
   return dur;
@@ -7185,13 +7298,14 @@ function showWinTrail() {
   const sb = $('win-stars'); sb.innerHTML = '';
   const stEl = document.createElement('span'); stEl.className = 'stars'; stEl.setAttribute('role', 'img'); stEl.setAttribute('aria-label', w.stars + ' of 3 stars');
   const redSt = reducedMotion();
+  sb.classList.toggle('settled', redSt);
   for (let k = 0; k < 3; k++) {
     const sp = document.createElement('span');
     sp.className = k < w.stars ? 'star lit' : 'star';
     sp.textContent = k < w.stars ? '★' : '☆';
     if (k < w.stars) {
       sp.style.animationDelay = redSt ? '0ms' : (k * 120) + 'ms';
-      sfx('trailStar', { star: k, at: redSt ? 0 : 0.16 + k * 0.12 });
+      sfx('trailStar', { star: k, at: 0.16 + k * 0.12 });
     }
     stEl.appendChild(sp);
   }
@@ -7258,6 +7372,7 @@ function openLightbox(eraIdx, fromEl = null) {
   UI.lightbox = { list, pos, from: fromEl || document.activeElement };
   renderLightbox();
   const sc = $('sc-lightbox');
+  sc.classList.toggle('settled', reducedMotion());
   sc.classList.add('on');
   const pb = sc.querySelector('.panel-body'); if (pb) pb.scrollTop = 0;
   syncInertness();
@@ -7296,7 +7411,10 @@ function resumePauseClocks() {
   if (UI.heatAnim) UI.heatAnim.t0 += dt;
   if (UI.scoreAnim) UI.scoreAnim.t0 += dt;
   if (UI.heatPulseAt) UI.heatPulseAt += dt;
+  if (UI.hint) UI.hint.t0 += dt;
   WATER.phaseT = now;
+  if (reducedMotion() && hasActiveMotionFx()) retireMotionToReduced(now);
+  else scheduleHintConnectorExpire(now);
 }
 const PRIMARY_FOCUS_SCREENS = new Set(['sc-title', 'sc-pause', 'sc-over', 'sc-win', 'sc-confirm']);
 function isVisibleControl(el) {
@@ -7358,13 +7476,33 @@ function showScene(name, restoreEl = null) {
   if (name === 'game' && !S.tray) name = 'title';
   if (UI.lightbox) closeLightbox(false);
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
-  if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; }
+  if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); }
   if (name !== 'title' && tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
-  if (name !== 'over') cancelCountUp();
+  const prev = S.scene;
+  if ((prev === 'over' || prev === 'win') && name !== prev) {
+    cancelEndCues();
+    if (prev === 'over' && name === 'cards') {
+      settleCountUp();
+      const ovPb = $('sc-over') && $('sc-over').querySelector('.panel-body');
+      UI.overScrollTop = ovPb ? ovPb.scrollTop : 0;
+      $('sc-over')?.classList.add('settled');
+      const ovNew = $('ov-new');
+      if (ovNew) {
+        if (ovNew.classList.contains('hit')) ovNew.classList.add('settled');
+        ovNew.style.removeProperty('--shine-delay');
+        ovNew.style.animationDelay = '';
+      }
+      $('ov-stats')?.classList.add('settled');
+    } else if (name !== 'over') {
+      cancelCountUp();
+    }
+  } else if (name !== 'over') {
+    cancelCountUp();
+  }
   if (name !== 'settings') UI.auditionAudio = false;
   UI.lastInput = performance.now();
   setTimeout(tipRender, 0);
-  const prev = S.scene;
+  const returningOver = name === 'over' && prev === 'cards' && !!UI.resultId && UI.overShownId === UI.resultId && UI.overShownSig === overResultSig();
   const subScenes = ['help', 'settings', 'trail', 'cards', 'records'];
   if (prev !== name && prev !== 'game' && prev !== 'title') overlayClosedAt = performance.now();
   if (name === 'title' || name === 'over' || name === 'win') disarmBackGuard(); // nothing left to guard: Back leaves at once
@@ -7384,13 +7522,14 @@ function showScene(name, restoreEl = null) {
   const pauseChain = name === 'pause' || (UI.pausedAt != null && subScenes.includes(name));
   if (name === 'game') {
     resumePauseClocks();
+    if (UI.hint) scheduleHintConnectorExpire();
     if (prev === 'title' && !liteFx() && !reducedMotion()) {
       const bgEl = $('bg');
       if (bgEl) { bgEl.classList.remove('bg-xfade'); void bgEl.offsetWidth; bgEl.classList.add('bg-xfade'); }
       bumpUiSettle(220);
     }
   } else {
-    bumpUiSettle(220);
+    if (!returningOver) bumpUiSettle(220);
     if (name === 'pause') {
       if (UI.pausedAt == null) UI.pausedAt = performance.now();
       UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; PERF.n = 0; PERF.sum = 0;
@@ -7399,9 +7538,14 @@ function showScene(name, restoreEl = null) {
       if (name === 'title') { cancelTurnTimers(); AU.runToken++; }
     }
   }
-  for (const [k, id] of Object.entries(SCREENS)) $(id).classList.toggle('on', k === name);
+  const redScene = reducedMotion();
+  for (const [k, id] of Object.entries(SCREENS)) {
+    const scEl = $(id), isOn = k === name;
+    scEl.classList.toggle('on', isOn);
+    if (isOn && !returningOver) scEl.classList.toggle('settled', redScene);
+  }
   const pb = SCREENS[name] && $(SCREENS[name]).querySelector('.panel-body');
-  if (pb) pb.scrollTop = 0;
+  if (pb) pb.scrollTop = returningOver ? (UI.overScrollTop || 0) : 0;
   const hudOn = inGame() || GAME_SCENES.has(name);
   $('hud').classList.toggle('on', hudOn);
   if (name !== 'game') {
@@ -7424,7 +7568,7 @@ function showScene(name, restoreEl = null) {
   if (name === 'cards') fillCards();
   if (name === 'records') fillRecords();
   if (name === 'settings') fillSettings();
-  if (name === 'over') fillOver();
+  if (name === 'over' && !returningOver) fillOver();
   scheduleDayChange();
   syncInertness();
   syncTickerTimer();
@@ -7650,7 +7794,7 @@ function syncTickerTimer() {
     clearTimeout(tickerSwapTimer);
     tickerSwapTimer = 0;
     const el = $('ticker');
-    if (el) el.classList.remove('swap');
+    if (el) { el.textContent = TICKER[tickerI % TICKER.length]; el.classList.remove('swap'); }
   }
 }
 function trailStarTotal() { return Object.values(SAVE.trail.stars).reduce((a, n) => a + n, 0); }
@@ -7894,11 +8038,13 @@ function fillRecords() {
   const aqBar = $('rec-aq-bar'), aqFill = $('rec-aq-fill');
   if (aqBar) aqBar.setAttribute('aria-valuenow', String(yrs));
   if (aqFill) {
+    if (UI.aqRaf) { cancelAnimationFrame(UI.aqRaf); UI.aqRaf = 0; }
+    UI.aqTarget = 'scaleX(' + pct.toFixed(4) + ')';
     if (reducedMotion()) {
-      aqFill.style.transform = 'scaleX(' + pct.toFixed(4) + ')';
+      aqFill.style.transform = UI.aqTarget;
     } else {
       aqFill.style.transform = 'scaleX(0)';
-      requestAnimationFrame(() => { aqFill.style.transform = 'scaleX(' + pct.toFixed(4) + ')'; });
+      UI.aqRaf = requestAnimationFrame(() => { UI.aqRaf = 0; aqFill.style.transform = UI.aqTarget; });
     }
   }
   $('rec-age').textContent = yrs >= 4400
@@ -8092,6 +8238,114 @@ function syncThemeMeta(theme) {
 }
 const AUDIO_SETTINGS = new Set(['sound', 'volume', 'sfx', 'music', 'musicVol', 'ambience', 'ambVol']);
 const CONTROL_SETTINGS = new Set(['undo', 'difficulty', 'tapPlace', 'haptics', 'tipsSeen']);
+const RETIRE_ON_REDUCE = new Set(['shake', 'beam', 'ripple', 'shard', 'drop', 'steam', 'deal', 'return', 'undo-lift', 'nudge']);
+let effectiveReduced = false;
+function hasActiveMotionFx() {
+  if (UI.heatAnim || UI.scoreAnim || UI.heatPulseAt || UI.countJob || UI.aqRaf || WATER.ripples.length > 0 || UI.ghostRecoilAt) return true;
+  for (let i = 0; i < FX.length; i++) {
+    const f = FX[i];
+    if (RETIRE_ON_REDUCE.has(f.type) || !f.staticOnly) return true;
+  }
+  return false;
+}
+function consumeRevealClasses() {
+  $('bg')?.classList.remove('bg-xfade');
+  $('h-score')?.classList.remove('pop');
+  $('h-best')?.classList.remove('gleam');
+  document.querySelectorAll('.win-card-in').forEach(el => el.classList.remove('win-card-in'));
+  document.querySelectorAll('.rowstrip .done.just-lit').forEach(el => el.classList.remove('just-lit'));
+  const ovNew = $('ov-new');
+  if (ovNew) {
+    if (ovNew.classList.contains('hit')) ovNew.classList.add('settled');
+    ovNew.style.removeProperty('--shine-delay');
+    ovNew.style.animationDelay = '';
+  }
+  const ovStats = $('ov-stats');
+  if (ovStats && ovStats.children.length) ovStats.classList.add('settled');
+  const winStars = $('win-stars');
+  if (winStars && winStars.children.length) winStars.classList.add('settled');
+  document.querySelectorAll('.screen.on').forEach(el => el.classList.add('settled'));
+  for (const id of ['toast', 'achtoast', 'tip']) {
+    const el = $(id);
+    if (el && el.classList.contains('on')) el.classList.add('settled');
+  }
+}
+function retireMotionToReduced(now = performance.now()) {
+  const tNow = fxNow(now);
+  for (let i = FX.length - 1; i >= 0; i--) {
+    const f = FX[i];
+    if (RETIRE_ON_REDUCE.has(f.type)) { FX.splice(i, 1); continue; }
+    if (f.type === 'flash') {
+      f.staticOnly = true;
+      f.antic = 0;
+      f.delayOf = null;
+      if (f.t0 > tNow) f.t0 = tNow;
+      const el = Math.max(0, tNow - f.t0);
+      f.dur = Math.min(f.dur, el + 160);
+    } else if (f.type === 'land') {
+      f.staticOnly = true;
+      if (f.t0 > tNow) f.t0 = tNow;
+      f.dur = Math.min(f.dur, Math.max(0, tNow - f.t0) + 140);
+    } else if (f.type === 'vent-pop') {
+      f.staticOnly = true;
+      if (f.t0 > tNow) f.t0 = tNow;
+      f.dur = Math.min(f.dur, Math.max(0, tNow - f.t0) + 280);
+    } else if (f.type === 'popup' || f.type === 'banner') {
+      if (f.type === 'popup' && f.rise !== false && !f.gain && !f.gainCaption && LAY && LAY.board) {
+        const q0 = clamp01((tNow - f.t0) / Math.max(1, f.dur));
+        f.y = Math.max(LAY.board.y + f.size, f.y - LAY.board.cell * 0.7 * easeOut(q0));
+      }
+      f.staticOnly = true;
+      if (f.type === 'popup') f.rise = false;
+      if (f.t0 > tNow) f.t0 = tNow;
+      const cap = f.type === 'banner' || f.gain || f.gainCaption ? 900 : 800;
+      f.dur = Math.min(f.dur, Math.max(0, tNow - f.t0) + cap);
+    }
+  }
+  WATER.clear();
+  UI.ghostRecoilAt = 0;
+  UI.hoverAt = 0;
+  UI.uiSettleUntil = 0;
+  if (S.over && UI.overAt && UI.pausedAt == null) {
+    const maxRem = (S.won && S.mode === 'springs') ? 900 : 350;
+    if (UI.overAt - now > maxRem) UI.overAt = now + maxRem;
+  }
+  UI.dispHeat = S.heat; UI.heatAnim = null; UI.heatPulseAt = 0;
+  UI.dispScore = S.score; UI.scoreAnim = null;
+  if (S.mode !== 'trail') {
+    const scEl = $('h-score');
+    if (scEl) scEl.textContent = S.score.toLocaleString('en-US');
+  }
+  settleCountUp();
+  if (UI.aqRaf) {
+    cancelAnimationFrame(UI.aqRaf); UI.aqRaf = 0;
+    const aqFill = $('rec-aq-fill');
+    if (aqFill && UI.aqTarget) aqFill.style.transform = UI.aqTarget;
+  }
+  consumeRevealClasses();
+  document.querySelectorAll('.screen.on .panel-body').forEach(pb => {
+    try { pb.scrollTo({ top: pb.scrollTop, left: pb.scrollLeft, behavior: 'auto' }); } catch (_) {}
+  });
+  scheduleHintConnectorExpire(now);
+  dirty = true;
+}
+function syncMotion(now = performance.now()) {
+  const s = SAVE.settings, root = document.documentElement;
+  root.classList.toggle('motion-reduced', s.motion === 'reduced');
+  root.classList.toggle('motion-full', s.motion === 'full');
+  const red = reducedMotion();
+  const becameReduced = red && !effectiveReduced;
+  effectiveReduced = red;
+  if (red) {
+    if (becameReduced || hasActiveMotionFx()) retireMotionToReduced(now);
+    else { UI.uiSettleUntil = 0; scheduleHintConnectorExpire(now); }
+  } else {
+    scheduleHintConnectorExpire(now);
+  }
+  syncTickerTimer();
+  WATER.refresh();
+  dirty = true;
+}
 function applySettings(changedKey = null) {
   const s = SAVE.settings, root = document.documentElement;
   if (changedKey && AUDIO_SETTINGS.has(changedKey)) {
@@ -8125,12 +8379,7 @@ function applySettings(changedKey = null) {
     return;
   }
   if (changedKey === 'motion') {
-    root.classList.toggle('motion-reduced', s.motion === 'reduced');
-    root.classList.toggle('motion-full', s.motion === 'full');
-    if (reducedMotion()) UI.uiSettleUntil = 0;
-    syncTickerTimer();
-    WATER.refresh();
-    dirty = true;
+    syncMotion();
     return;
   }
   if (changedKey === 'bigText' || changedKey === 'traySide') {
@@ -8144,10 +8393,7 @@ function applySettings(changedKey = null) {
   root.classList.toggle('theme-dark', s.theme === 'dark');
   root.classList.toggle('theme-light', s.theme === 'light');
   syncThemeMeta(s.theme);
-  root.classList.toggle('motion-reduced', s.motion === 'reduced');
-  root.classList.toggle('motion-full', s.motion === 'full');
-  if (reducedMotion()) UI.uiSettleUntil = 0;
-  syncTickerTimer();
+  syncMotion();
   root.classList.toggle('tray-left', s.traySide === 'left');
   $('s-sound').checked = s.sound;   // M and the speaker button change Sound while the Settings card may be open
   syncAudioControlDim();
@@ -8240,8 +8486,17 @@ function wireDom() {
   $('ticker').addEventListener('blur', () => { tickerFocus = false; syncTickerPause(); });
   if (window.matchMedia) {
     const mqRed = matchMedia('(prefers-reduced-motion: reduce)');
-    if (mqRed && mqRed.addEventListener) mqRed.addEventListener('change', () => { syncTickerTimer(); WATER.refresh(); dirty = true; });
+    if (mqRed && mqRed.addEventListener) mqRed.addEventListener('change', () => { syncMotion(); });
   }
+  window.addEventListener('storage', e => {
+    if (e.key !== STORE_KEY || savesLocked()) return;
+    const changed = SAVE_STORE.syncExternalSettings();
+    if (!changed.length) return;
+    SAVE = SAVE_STORE.value;
+    if (changed.length === 1) applySettings(changed[0]);
+    else applySettings();
+    if (S.scene === 'settings') fillSettings();
+  });
   $('h-mode').addEventListener('click', readClue);
   $('b-clue').addEventListener('click', readClue);
   $('clue-close').addEventListener('click', closeClue);
@@ -8315,7 +8570,9 @@ function askConfirm(title, body, yes, no, onYes, otherLabel = '', other = null) 
   $('cf-other').textContent = otherLabel;
   UI.confirm = { onYes, other, from: document.activeElement };
   suspendNotices(false);
-  $('sc-confirm').classList.add('on');
+  const cf = $('sc-confirm');
+  cf.classList.toggle('settled', reducedMotion());
+  cf.classList.add('on');
   bumpUiSettle(220);
   syncInertness();
   syncTickerTimer();
@@ -8460,7 +8717,7 @@ function askRestart() {
   const owns = S.mode === 'classic' ? SAVE_STORE.ownsResume() && SAVE_STORE.matches(offer.classic) : ownsRun(S.mode, readRunStore()?.[S.mode], runKey(S.mode, S.level, S.daily));
   askConfirm('Restart this ' + what + '?', 'You are at ' + S.score.toLocaleString('en-US') + ' points. They will be lost.', 'Restart', 'Keep playing', () => restart(owns ? offer : null));
 }
-function pauseGame() { if (S.scene === 'game' && !S.over) { AU.pendingResumeSfx = false; cancelDrag({ animate: false }); UI.sel = -1; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; if (UI.pausedAt == null) UI.pausedAt = performance.now(); PERF.n = 0; PERF.sum = 0; $('pause-goal').textContent = goalSentence(); sfx('pause'); showScene('pause'); } }
+function pauseGame() { if (S.scene === 'game' && !S.over) { AU.pendingResumeSfx = false; cancelDrag({ animate: false }); clearHintExpireTimer(); UI.sel = -1; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; if (UI.pausedAt == null) UI.pausedAt = performance.now(); PERF.n = 0; PERF.sum = 0; $('pause-goal').textContent = goalSentence(); sfx('pause'); showScene('pause'); } }
 function resumeGame() {
   showScene('game');
   audioInit();
@@ -8526,7 +8783,8 @@ function resumeSaved(preferredMode = null) {
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
-  UI.hint = null; UI.hintRound = currentHintRound();
+  UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
+  UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
   syncGauges(true);
   FX.length = 0; WATER.clear(); bgKey = '';
   showScene('game');
@@ -8576,9 +8834,9 @@ function cancelDrag(opts = null) {
   if (d) {
     if (release && d.id != null) { try { cv.releasePointerCapture(d.id); } catch (_) {} }
     const t = S.tray && S.tray[d.slot];
-    if (animate && d.moved && t) {
+    if (animate && d.moved && t && !reducedMotion()) {
       const db = liveBody || (() => { const p = PIECES[t.id], [x, y] = dragTopLeft(d, p); return { x, y, s: LAY.board.cell }; })();
-      addFx({ type: 'return', slot: d.slot, x: db.x, y: db.y, s: db.s, dur: reducedMotion() ? 1 : 220 });
+      addFx({ type: 'return', slot: d.slot, x: db.x, y: db.y, s: db.s, dur: 220 });
     }
     dirty = true;
   }
@@ -8621,7 +8879,8 @@ function dragGhost(d) {
 function dragHint(k) {
   UI.inviteSlot = -1;
   UI.touchTapCount = (UI.touchTapCount || 0) + 1;
-  addFx({ type: 'nudge', slot: k, dur: reducedMotion() ? 1 : 340 }); sfx('pick', { k }); tipPicked();
+  if (!reducedMotion()) addFx({ type: 'nudge', slot: k, dur: 340 });
+  sfx('pick', { k }); tipPicked();
   announce('Drag the piece onto the board.');
   if (!UI.dragHinted && (!UI.tip || UI.touchTapCount >= 2)) {
     UI.dragHinted = true;
@@ -8631,7 +8890,6 @@ function dragHint(k) {
 function selectSlot(k, withCursor = true) {
   if (!S.tray[k]) { sfx('invalid', { src: 'kbd' }); return; }
   cancelDrag({ animate: false });
-  UI.hint = null;
   UI.inviteSlot = -1;
   UI.ghostCleared = false;
   UI.sel = k; sfx('pick', { k, pan: (k - 1) * 0.25 }); tipPicked();
@@ -8787,9 +9045,11 @@ function endDrag(e, cancel) {
     else { sfx('invalid', { soft: 0.6, src: 'drag' }); announce('Drop the piece on the board.'); }
   }
   const cur = S.tray[d.slot];
-  if (cur) {
+  if (cur && !reducedMotion()) {
     const db = liveBody || (() => { const p = PIECES[cur.id], [x, y] = dragTopLeft(d, p); return { x, y, s: LAY.board.cell }; })();
-    addFx({ type: 'return', slot: d.slot, x: db.x, y: db.y, s: db.s, dur: reducedMotion() ? 1 : 220 });
+    addFx({ type: 'return', slot: d.slot, x: db.x, y: db.y, s: db.s, dur: 220 });
+  } else {
+    dirty = true;
   }
 }
 cv.addEventListener('pointerup', e => endDrag(e, false));
@@ -9145,11 +9405,14 @@ document.addEventListener('visibilitychange', () => {
     if (UI.drag) cancelDrag({ animate: false });
     if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; }
     if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
+    settleCountUp();
+    if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
     suspendNotices(false);
     if (S.scene === 'game') saveResume();
     suspendAudioCleanly(false);
     return;
   }
+  syncMotion();
   refreshDay();
   resumeNotices();
   restoreAudioOnVisible();
@@ -9230,7 +9493,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.pausedAt = null; UI.bestGleamed = false; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     syncGauges(true);
     if (!S.over) { checkEnd(S); if (S.over) endGame(); }
     if (s.scene) showScene(s.scene);

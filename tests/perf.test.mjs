@@ -324,4 +324,108 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-P-N01 thermal_reduce_heat_rest: Full->Reduced across 90F settles to 0 idle draws & wakes cleanly on aim/Full',
+    url: 'index.html?gl=force',
+    async run(t) {
+      await t.seed(321);
+      await t.game('act', 'setting', 'tipsSeen', true);
+      await t.game('act', 'setting', 'effects', 'full');
+      await t.game('act', 'setting', 'motion', 'full');
+      await t.game('newGame', { mode: 'classic' });
+      const b = EMPTY();
+      for (let c = 1; c < 9; c++) b[c] = 1 + (c % 6);
+      for (let r = 1; r < 9; r++) b[r * 9] = 1 + ((r + 2) % 6);
+      await t.game('setState', {
+        board: b,
+        tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }],
+        score: 480,
+        heat: 3,
+        bestHeat: 3,
+        groups: 12,
+        placed: 40,
+        undoLeft: 1,
+        era: 2,
+      });
+      await t.game('act', 'hideToast');
+      await t.waitFrames(2);
+
+      // Crossing across 90F tier (heat 3 -> 5, 95F), then switch Full -> Reduced
+      await t.game('act', 'place', 0, 0, 0);
+      await t.game('act', 'setting', 'motion', 'reduced');
+      await t.page.waitForFunction(() => window.__game.isIdle(), null, { timeout: 6000 });
+      await t.page.evaluate(() => {
+        UI.lastInput = performance.now() - 31000;
+        PAD.connected = false;
+      });
+      await t.waitFrames(3);
+
+      const rest0 = await t.page.evaluate(() => ({
+        score: S.score,
+        dispScore: UI.dispScore,
+        hudScore: document.getElementById('h-score').textContent.trim(),
+        heat: S.heat,
+        dispHeat: UI.dispHeat,
+        groups: S.groups,
+        heatAnim: UI.heatAnim,
+        scoreAnim: UI.scoreAnim,
+        heatPulseAt: UI.heatPulseAt,
+        fxCount: FX.length,
+        waterOn: WATER.on,
+        waterRipples: WATER.ripples.length,
+        needs: needsAnim(),
+        draws: PERF.draws,
+        waterDraws: PERF.waterDraws,
+      }));
+      await t.page.waitForTimeout(300);
+      const rest1 = await t.page.evaluate(() => ({
+        draws: PERF.draws,
+        waterDraws: PERF.waterDraws,
+        needs: needsAnim(),
+      }));
+
+      // Select & cancel domino -> wakes immediately, then switch back to Full -> no old pulse/ripple/spray/reward
+      await t.page.evaluate(() => { CUE_LOG.length = 0; selectSlot(1); });
+      await t.waitFrames(2);
+      const afterSel = await t.page.evaluate(() => ({
+        sel: UI.sel,
+        hasGhost: !!(UI.ghost && UI.ghost.valid),
+        draws: PERF.draws,
+      }));
+      await t.page.keyboard.press('Escape');
+      await t.waitFrames(2);
+      const afterCancel = await t.page.evaluate(() => ({
+        sel: UI.sel,
+        ghost: UI.ghost,
+        needs: needsAnim(),
+        draws: PERF.draws,
+      }));
+      await t.page.evaluate(() => { CUE_LOG.length = 0; setSetting('motion', 'full'); });
+      await t.waitFrames(2);
+      const afterFull = await t.page.evaluate(() => ({
+        heatPulseAt: UI.heatPulseAt,
+        waterRipples: WATER.ripples.length,
+        fxCount: FX.length,
+        cues: CUE_LOG.slice(),
+        score: S.score,
+        heat: S.heat,
+        groups: S.groups,
+        tray: S.tray.map(x => (x ? x.id : null)),
+      }));
+
+      t.equal([rest0.score, rest0.dispScore, rest0.hudScore, rest0.heat, rest0.dispHeat, rest0.groups], [1318, 1318, '1,318', 5, 5, 14], 'settled turn counters exact');
+      t.equal([rest0.heatAnim, rest0.scoreAnim, rest0.heatPulseAt, rest0.fxCount, rest0.waterOn, rest0.waterRipples], [null, null, 0, 0, false, 0], 'all anims, pulse, FX & water ripples retired');
+      t.equal([rest0.needs, rest1.needs], [false, false], 'needsAnim stays false after 30s quiet rest');
+      t.equal(rest1.draws - rest0.draws, 0, '0 idle 2D draws over quiet interval');
+      t.equal(rest1.waterDraws - rest0.waterDraws, 0, '0 idle WebGL water draws over quiet interval');
+      t.expect(afterSel.sel === 1 && afterSel.hasGhost && afterSel.draws > rest1.draws, 'selecting domino wakes immediately');
+      t.equal([afterCancel.sel, afterCancel.ghost, afterCancel.needs], [-1, null, false], 'canceling domino returns to quiet idle');
+      t.equal([afterFull.heatPulseAt, afterFull.waterRipples, afterFull.fxCount, afterFull.cues], [0, 0, 0, []], 'returning to Full replays no pulse, ripple, spray or reward');
+      t.equal([afterFull.score, afterFull.heat, afterFull.groups, afterFull.tray], [1318, 5, 14, [null, 'i2h', 'o4']], 'saved turn stays intact');
+
+      await t.game('act', 'setting', 'motion', 'system');
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, 'b08-heat-rest.json'), JSON.stringify({ viewport: t.viewport, rest0, rest1, afterSel, afterCancel, afterFull }, null, 2));
+    },
+  },
 ];

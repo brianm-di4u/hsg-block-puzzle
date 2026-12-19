@@ -1,4 +1,6 @@
 // M4: clear effects, reduced motion, audio, patterns, settings, help, dark scheme, touch targets (AC23–AC29)
+import fs from 'node:fs';
+import path from 'node:path';
 const EMPTY = () => new Array(81).fill(0);
 
 async function clearSetup(t) {
@@ -242,6 +244,578 @@ export const tests = [
       const afterUndo = await t.game('act', 'audioState');
       t.equal([afterUndo.music, afterUndo.amb], ['ancient', 'bath-ancient'], 'doUndo() reverts music & ambience back to Ancient Valley');
       t.equal(afterUndo.heat, 0, 'doUndo() reverts ambience heat back to 0');
+    },
+  },
+  {
+    name: 'W3-P-N01 mid-crossing reduction (Pause Settings, OS media, merged & cross-tab), mid-return, rotate & no Full replay',
+    url: 'index.html?gl=force',
+    async run(t) {
+      const crossingBoard = () => {
+        const b = EMPTY();
+        for (let c = 1; c < 9; c++) b[c] = 1 + (c % 6);
+        for (let r = 1; r < 9; r++) b[r * 9] = 1 + ((r + 2) % 6);
+        return b;
+      };
+      const loadCrossing = async (motion, soundOn = true) => {
+        await t.seed(321);
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.game('act', 'setting', 'effects', 'full');
+        await t.game('act', 'setting', 'sound', soundOn);
+        await t.game('act', 'setting', 'sfx', true);
+        await t.game('act', 'setting', 'motion', motion);
+        await t.game('newGame', { mode: 'classic' });
+        await t.game('setState', {
+          board: crossingBoard(),
+          tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }],
+          score: 480,
+          heat: 3,
+          bestHeat: 3,
+          groups: 12,
+          placed: 40,
+          undoLeft: 1,
+          era: 2,
+        });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+      };
+      const inspectReducedFrame = async (ageMs = 40) => t.page.evaluate(age => {
+        const fl = FX.find(f => f.type === 'flash');
+        const base = fl ? fl.t0 : performance.now();
+        const sampleT = base + age;
+        let dropEllipses = 0;
+        const origEllipse = ctx.ellipse.bind(ctx);
+        ctx.ellipse = (...a) => { dropEllipses++; return origEllipse(...a); };
+        UI.fxFrozen = sampleT;
+        let sh = [0, 0];
+        try {
+          sh = shakeOffset(sampleT);
+          draw(sampleT);
+        } finally {
+          ctx.ellipse = origEllipse;
+          UI.fxFrozen = null;
+        }
+        const badTypes = ['shake', 'beam', 'ripple', 'shard', 'drop', 'steam', 'deal', 'return', 'undo-lift', 'nudge'];
+        const badFx = FX.filter(f => badTypes.includes(f.type)).map(f => f.type);
+        const gainFx = FX.find(f => f.type === 'popup' && f.gain);
+        return {
+          shake: sh,
+          dropEllipses,
+          badFx,
+          waterOn: WATER.on,
+          waterRipples: WATER.ripples.length,
+          waterShift: WATER.shift,
+          flash: fl ? { staticOnly: !!fl.staticOnly, antic: fl.antic || 0, hasDelayOf: !!fl.delayOf, groups: (fl.groups || []).length, cells: (fl.cells || []).length } : null,
+          gain: gainFx ? { text: gainFx.text, parts: gainFx.gain, x: gainFx.x, y: gainFx.y, staticOnly: !!gainFx.staticOnly, rise: gainFx.rise } : null,
+          score: S.score,
+          dispScore: UI.dispScore,
+          hudScore: document.getElementById('h-score').textContent.trim(),
+          heat: S.heat,
+          dispHeat: UI.dispHeat,
+          groups: S.groups,
+          heatAnim: UI.heatAnim,
+          scoreAnim: UI.scoreAnim,
+          heatPulseAt: UI.heatPulseAt,
+          sound: SAVE.settings.sound,
+          reduced: reducedMotion(),
+          board: { x: LAY.board.x, y: LAY.board.y, size: LAY.board.size },
+        };
+      }, ageMs);
+
+      const trace = { viewport: t.viewport, passes: {} };
+      await t.page.mouse.click(10, 10);
+      await t.game('act', 'audio', 'click');
+
+      // 1. Cold-reduced control
+      await loadCrossing('reduced', true);
+      await t.game('act', 'place', 0, 0, 0);
+      const ctrl = await inspectReducedFrame(40);
+      trace.passes.coldReducedControl = ctrl;
+      t.equal(ctrl.shake, [0, 0], 'control: zero shake');
+      t.equal(ctrl.badFx, [], 'control: zero moving FX');
+      t.equal(ctrl.dropEllipses, 0, 'control: zero drop ellipses');
+      t.equal([ctrl.score, ctrl.heat, ctrl.groups], [1318, 5, 14], 'control: crossing reaches 1,318 / heat 5 / 14 groups');
+      t.expect(ctrl.flash && ctrl.flash.staticOnly && ctrl.flash.groups === 2 && ctrl.flash.cells === 17, 'control: static 2-arm 17-cell flash');
+      t.expect(ctrl.gain && ctrl.gain.text === '+838', 'control: +838 gain visible');
+      await t.game('act', 'freezeFx', 40);
+      await t.shot('b08-control-reduced');
+      await t.game('act', 'unfreezeFx');
+
+      // 2. Full -> Pause within 100ms -> Settings -> Reduced -> Resume (both sound ON and muted)
+      for (const soundOn of [true, false]) {
+        await loadCrossing('full', soundOn);
+        await t.game('act', 'clearCues');
+        const beforeFull = await t.page.evaluate(() => {
+          const r = doPlace(0, 0, 0);
+          const fl = FX.find(f => f.type === 'flash');
+          const t0 = fl ? fl.t0 : performance.now();
+          const fullTypes = FX.map(f => f.type);
+          const fullRipples = WATER.ripples.length;
+          const hadPulse = UI.heatPulseAt > 0;
+          pauseGame();
+          UI.pausedAt = t0 + 30;
+          showScene('settings');
+          return { ok: r.ok, G: r.G, points: r.points, fullTypes, fullRipples, hadPulse };
+        });
+        t.expect(beforeFull.ok && beforeFull.G === 2 && beforeFull.points === 838, 'full crossing placed');
+        t.expect(beforeFull.fullTypes.includes('shake') && beforeFull.fullTypes.includes('beam') && beforeFull.fullTypes.includes('drop'), 'full spawned moving FX');
+        t.expect(beforeFull.hadPulse, 'full crossing raised heat pulse across 90F');
+        await t.page.selectOption('#s-motion', 'reduced');
+        // Advance paused interval then resume (prosecutor repro: +30ms paused, check first frame and +150ms active age)
+        await t.page.evaluate(() => {
+          UI.pausedAt -= 10000;
+          resumeGame();
+        });
+        const firstReduced = await inspectReducedFrame(35);
+        const at150 = await inspectReducedFrame(150);
+        trace.passes[soundOn ? 'pauseSettingsAudible' : 'pauseSettingsMuted'] = { beforeFull, firstReduced, at150 };
+        for (const [lbl, snap] of [['first', firstReduced], ['150ms', at150]]) {
+          t.equal(snap.shake, [0, 0], `${lbl} (sound=${soundOn}): zero shake`);
+          t.equal(snap.dropEllipses, 0, `${lbl} (sound=${soundOn}): 0 droplet ellipses`);
+          t.equal(snap.badFx, [], `${lbl} (sound=${soundOn}): zero moving FX (${snap.badFx.join(',')})`);
+          t.equal([snap.waterOn, snap.waterRipples, snap.waterShift], [false, 0, ''], `${lbl} (sound=${soundOn}): water stopped & ripples cleared`);
+          t.expect(snap.flash && snap.flash.staticOnly && snap.flash.antic === 0 && !snap.flash.hasDelayOf && snap.flash.groups === 2, `${lbl}: still 2-arm flash survives`);
+          t.expect(snap.gain && snap.gain.text === '+838' && snap.gain.staticOnly, `${lbl}: static +838 gain survives`);
+          t.equal([snap.score, snap.dispScore, snap.hudScore, snap.heat, snap.dispHeat, snap.groups], [1318, 1318, '1,318', 5, 5, 14], `${lbl}: counters settled`);
+          t.equal([snap.heatAnim, snap.scoreAnim, snap.heatPulseAt], [null, null, 0], `${lbl}: gauge anims and heatPulseAt retired`);
+          t.equal(snap.sound, soundOn, `${lbl}: sound policy preserved`);
+        }
+        if (soundOn) {
+          await t.game('act', 'freezeFx', 40);
+          await t.shot('b08-live-reduced');
+          await t.game('act', 'unfreezeFx');
+        }
+        // Promptly restore Full -> zero discarded motion or audio replays; next piece responds immediately
+        const afterRestore = await t.page.evaluate(() => {
+          CUE_LOG.length = 0; HEARD_LOG.length = 0;
+          setSetting('motion', 'full');
+          const fl = FX.find(f => f.type === 'flash');
+          const sampleT = (fl ? fl.t0 : performance.now()) + 60;
+          const sh = shakeOffset(sampleT);
+          draw(sampleT);
+          const badTypes = ['shake', 'beam', 'ripple', 'shard', 'drop', 'steam'];
+          const badFx = FX.filter(f => badTypes.includes(f.type)).map(f => f.type);
+          const cuesAfterRestore = CUE_LOG.slice();
+          const heardAfterRestore = HEARD_LOG.slice();
+          selectSlot(1);
+          const selOk = UI.sel === 1 && !!(UI.ghost && UI.ghost.valid);
+          return {
+            sh,
+            badFx,
+            waterRipples: WATER.ripples.length,
+            heatPulseAt: UI.heatPulseAt,
+            flashStillStatic: !fl || !!fl.staticOnly,
+            cuesAfterRestore,
+            heardAfterRestore,
+            selOk,
+            score: S.score,
+            groups: S.groups,
+          };
+        });
+        trace.passes[soundOn ? 'restoreFullAudible' : 'restoreFullMuted'] = afterRestore;
+        t.equal(afterRestore.sh, [0, 0], 'restore Full: zero shake replay');
+        t.equal(afterRestore.badFx, [], 'restore Full: zero moving FX replay');
+        t.equal(afterRestore.waterRipples, 0, 'restore Full: zero stale water wakes');
+        t.equal(afterRestore.heatPulseAt, 0, 'restore Full: zero stale heat pulse');
+        t.equal(afterRestore.flashStillStatic, true, 'restore Full: surviving flash stays staticOnly');
+        t.equal(afterRestore.cuesAfterRestore, [], 'restore Full: zero duplicate cues');
+        t.equal(afterRestore.selOk, true, 'restore Full: next piece (domino) responds immediately');
+      }
+
+      // 3. Live OS prefers-reduced-motion during 42ms rise (+20ms) and mid-wave (+150ms)
+      for (const switchAge of [20, 150]) {
+        await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+        await loadCrossing('system', true);
+        await t.page.evaluate(age => {
+          doPlace(0, 0, 0);
+          const fl = FX.find(f => f.type === 'flash');
+          if (fl) {
+            const shift = age;
+            for (const f of FX) f.t0 -= shift;
+          }
+        }, switchAge);
+        await t.page.emulateMedia({ reducedMotion: 'reduce' });
+        await t.waitFrames(1);
+        const osSnap = await inspectReducedFrame(switchAge + 10);
+        await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+        const osRestored = await t.page.evaluate(() => ({
+          badFx: FX.filter(f => ['shake', 'beam', 'ripple', 'shard', 'drop', 'steam'].includes(f.type)).map(f => f.type),
+          waterRipples: WATER.ripples.length,
+          heatPulseAt: UI.heatPulseAt,
+          score: S.score,
+        }));
+        trace.passes['osReduceAt' + switchAge] = { osSnap, osRestored };
+        t.equal(osSnap.shake, [0, 0], `OS reduce at +${switchAge}ms: zero shake`);
+        t.equal(osSnap.badFx, [], `OS reduce at +${switchAge}ms: zero moving FX`);
+        t.equal(osSnap.waterRipples, 0, `OS reduce at +${switchAge}ms: zero water ripples`);
+        t.expect(osSnap.flash && osSnap.flash.staticOnly && osSnap.flash.groups === 2, `OS reduce at +${switchAge}ms: 2-arm static flash survives`);
+        t.expect(osSnap.gain && osSnap.gain.text === '+838', `OS reduce at +${switchAge}ms: +838 gain survives`);
+        t.equal(osRestored.badFx, [], `OS restore from +${switchAge}ms: no replay`);
+        t.equal(osRestored.waterRipples, 0, `OS restore from +${switchAge}ms: no ripples`);
+      }
+
+      // 4. Merged-settings path (persist()) AND live cross-tab storage event (desktop)
+      await loadCrossing('full', true);
+      const mergedSnap = await t.page.evaluate(() => {
+        doPlace(0, 0, 0);
+        const raw = JSON.parse(localStorage.getItem(STORE_KEY));
+        raw.settings.motion = 'reduced';
+        localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+        persist();
+        return {
+          reduced: reducedMotion(),
+          badFx: FX.filter(f => ['shake', 'beam', 'ripple', 'shard', 'drop', 'steam'].includes(f.type)).map(f => f.type),
+          waterOn: WATER.on,
+          waterRipples: WATER.ripples.length,
+          heatPulseAt: UI.heatPulseAt,
+          hudScore: document.getElementById('h-score').textContent.trim(),
+        };
+      });
+      trace.passes.mergedPersist = mergedSnap;
+      t.equal(mergedSnap.reduced, true, 'merged persist adopts reduced motion');
+      t.equal(mergedSnap.badFx, [], 'merged persist retires moving FX');
+      t.equal([mergedSnap.waterOn, mergedSnap.waterRipples, mergedSnap.heatPulseAt], [false, 0, 0], 'merged persist retires water & heat pulse');
+      t.equal(mergedSnap.hudScore, '1,318', 'merged persist settles HUD score');
+
+      if (t.viewport === 'desktop') {
+        await loadCrossing('full', true);
+        const tabB = await t.page.context().newPage();
+        try {
+          await tabB.goto(t.page.url());
+          await tabB.waitForFunction(() => !!window.__game);
+          await t.page.evaluate(() => { doPlace(0, 0, 0); });
+          await tabB.evaluate(() => { setSetting('motion', 'reduced'); });
+          await t.page.waitForFunction(() => reducedMotion() === true, null, { timeout: 3000 });
+          const xtabSnap = await inspectReducedFrame(45);
+          await tabB.evaluate(() => { setSetting('motion', 'full'); });
+          await t.page.waitForFunction(() => reducedMotion() === false, null, { timeout: 3000 });
+          const xtabRestore = await t.page.evaluate(() => ({
+            badFx: FX.filter(f => ['shake', 'beam', 'ripple', 'shard', 'drop', 'steam'].includes(f.type)).map(f => f.type),
+            waterRipples: WATER.ripples.length,
+            heatPulseAt: UI.heatPulseAt,
+          }));
+          trace.passes.crossTab = { xtabSnap, xtabRestore };
+          t.equal(xtabSnap.shake, [0, 0], 'cross-tab storage reduce: zero shake');
+          t.equal(xtabSnap.badFx, [], 'cross-tab storage reduce: zero moving FX');
+          t.equal(xtabSnap.waterRipples, 0, 'cross-tab storage reduce: zero water ripples');
+          t.equal(xtabRestore.badFx, [], 'cross-tab restore Full: no FX replay');
+          t.equal(xtabRestore.waterRipples, 0, 'cross-tab restore Full: no ripple replay');
+        } finally {
+          await tabB.close();
+        }
+      }
+
+      // 5. Material release (tufa + vent) + Viewport rotation mid-turn + Undo reversal
+      await loadCrossing('full', true);
+      const matBoard = EMPTY();
+      for (let c = 0; c < 8; c++) matBoard[c] = c === 2 ? 7 : c === 5 ? 8 : 1;
+      matBoard[80] = 2;
+      await t.game('setState', { board: matBoard, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 200, heat: 3, groups: 4, placed: 10, undoLeft: 1 });
+      await t.page.evaluate(() => { doPlace(0, 0, 8); setSetting('motion', 'reduced'); });
+      const origVp = t.page.viewportSize();
+      const rotVp = t.viewport === 'mobile' ? { width: 844, height: 390 } : { width: 800, height: 900 };
+      await t.page.setViewportSize(rotVp);
+      await t.waitFrames(2);
+      const matRot = await inspectReducedFrame(45);
+      await t.page.setViewportSize(origVp);
+      await t.waitFrames(2);
+      const matUndo = await t.page.evaluate(() => {
+        setSetting('motion', 'full');
+        const u = doUndo();
+        return { ok: u.ok, score: S.score, sound: SAVE.settings.sound, badFx: FX.filter(f => f.type === 'shake').length };
+      });
+      trace.passes.materialRotateUndo = { matRot, matUndo };
+      t.equal(matRot.badFx, [], 'material release reduced: zero moving FX');
+      t.expect(matRot.flash && matRot.flash.staticOnly, 'material release reduced: static flash survives rotation');
+      t.expect(matRot.gain && matRot.gain.x >= matRot.board.x && matRot.gain.x <= matRot.board.x + matRot.board.size && matRot.gain.y >= matRot.board.y && matRot.gain.y <= matRot.board.y + matRot.board.size, 'material release reduced: gain stays in board bounds after rotation');
+      t.equal([matUndo.ok, matUndo.score, matUndo.sound], [true, 200, true], 'material release: Undo and sound policy survive');
+
+      // 6. Mid-return drag-cancel transition (ceramic-reduce-live) & Lite fallback path (tb-w4s2-motion-during-crossing)
+      await loadCrossing('full', true);
+      const midReturn = await t.page.evaluate(() => {
+        const b0 = LAY.board;
+        UI.drag = { slot: 1, x: b0.gx + b0.cell * 3, y: b0.gy + b0.cell * 3, sx: 0, sy: 0, moved: true, touch: false, id: 1, t1: performance.now() - 100 };
+        cancelDrag({ animate: true });
+        const hadReturn = FX.some(f => f.type === 'return');
+        setSetting('motion', 'reduced');
+        const afterReduce = FX.some(f => f.type === 'return');
+        setSetting('motion', 'full');
+        const afterFull = FX.some(f => f.type === 'return');
+        return { hadReturn, afterReduce, afterFull };
+      });
+      trace.passes.midReturn = midReturn;
+      t.equal(midReturn, { hadReturn: true, afterReduce: false, afterFull: false }, 'mid-return flight retired on reduce and never resumes on Full');
+
+      await loadCrossing('full', true);
+      await t.game('act', 'setting', 'effects', 'lite');
+      await t.page.evaluate(() => { doPlace(0, 0, 0); setSetting('motion', 'reduced'); });
+      const liteSnap = await inspectReducedFrame(45);
+      trace.passes.liteFallback = liteSnap;
+      t.equal(liteSnap.shake, [0, 0], 'Lite fallback reduced: zero shake');
+      t.equal(liteSnap.badFx, [], 'Lite fallback reduced: zero moving FX');
+      t.expect(liteSnap.flash && liteSnap.flash.staticOnly, 'Lite fallback reduced: static confirmation retained');
+
+      await t.game('act', 'setting', 'effects', 'full');
+      await t.game('act', 'setting', 'motion', 'system');
+      await t.game('act', 'setting', 'sound', true);
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, 'b08-crossing.json'), JSON.stringify(trace, null, 2));
+    },
+  },
+  {
+    name: 'W3-P-N01 live countUp/reveal interruption, explicit Full override, Cards return, Hint expiry/suspend & Trail reduced stars',
+    async run(t) {
+      const trace = { viewport: t.viewport, checks: {} };
+      await t.page.mouse.click(10, 10);
+      await t.game('act', 'audio', 'click');
+      await t.page.waitForFunction(() => AU.ctx && AU.ctx.state === 'running', null, { timeout: 5000 }).catch(() => {});
+
+      // 1. ui4_motion_count_interruption: 4,800-pt New Best under Follow system -> OS reduce at ~90ms -> restore no-preference -> explicit Full control
+      const cssShine = await t.page.evaluate(() => {
+        const css = [...document.querySelectorAll('style')].map(s => s.textContent).join('\n');
+        const m = css.match(/@keyframes\s+shine\s*\{[^}]*\}/);
+        return { rule: m ? m[0] : '', usesBgPos: !!(m && /background-position/i.test(m[0])) };
+      });
+      t.equal(cssShine.usesBgPos, false, 'shine keyframe uses GPU transform/opacity, never background-position (CD-WF5-05 / W5-S1-18)');
+
+      await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+      await t.game('act', 'setting', 'motion', 'system');
+      await t.game('newGame', { mode: 'classic', seed: 10 });
+      await t.page.evaluate(() => {
+        UI.newBest = true; UI.prevBest = 1000; UI.newEras = ['Gilded Spa']; UI.newCards = ['Water’s age: 250 years'];
+        S.score = 4800; S.era = eraFor(4800); S.placed = 60; S.groups = 25; S.over = true; S.won = false;
+        UI.resultId = nextRevision(); UI.overShownId = null;
+        showScene('over');
+      });
+      await t.page.waitForTimeout(90);
+      const beforeReduce = await t.page.evaluate(() => ({
+        text: document.getElementById('ov-count').textContent.trim(),
+        raf: UI.countRaf,
+      }));
+      await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      await t.waitFrames(1);
+      const firstRedOver = await t.page.evaluate(() => {
+        const sc = document.getElementById('sc-over');
+        const running = sc.getAnimations({ subtree: true }).filter(a => a.playState === 'running').map(a => a.animationName || 'anon');
+        return {
+          text: document.getElementById('ov-count').textContent.trim(),
+          raf: UI.countRaf,
+          until: UI.countUntil,
+          hit: document.getElementById('ov-new').classList.contains('hit'),
+          settled: document.getElementById('ov-new').classList.contains('settled'),
+          afterAnim: getComputedStyle(document.getElementById('ov-new'), '::after').animationName,
+          running,
+        };
+      });
+      t.equal(firstRedOver.text, '4,800', 'first reduced paint commits exact final 4,800');
+      t.equal([firstRedOver.raf, firstRedOver.until], [0, 0], 'countUp callback cancelled on reduce');
+      t.equal([firstRedOver.hit, firstRedOver.settled, firstRedOver.afterAnim], [true, true, 'none'], 'New best badge stable without shine');
+      t.equal(firstRedOver.running, [], 'zero running CSS animations on #sc-over after reduce');
+      await t.shot('b08-over-reduced-settled');
+
+      // Hide/return & restore OS no-preference -> zero replay of count, shine, row, panel, or audio
+      await t.page.evaluate(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+      await t.waitFrames(2);
+      const afterRestoreOver = await t.page.evaluate(() => {
+        const sc = document.getElementById('sc-over');
+        const running = sc.getAnimations({ subtree: true }).filter(a => a.playState === 'running').map(a => a.animationName || 'anon');
+        return {
+          text: document.getElementById('ov-count').textContent.trim(),
+          raf: UI.countRaf,
+          running,
+        };
+      });
+      t.equal(afterRestoreOver.text, '4,800', 'restoring Full keeps final 4,800');
+      t.equal(afterRestoreOver.raf, 0, 'restoring Full does not restart countUp');
+      t.equal(afterRestoreOver.running, [], 'restoring Full does not replay shine/rowIn/panelIn/scrimIn');
+
+      // w5s1_reduce_live: navigate from #sc-over -> #sc-cards via stat-link -> back() to #sc-over
+      const backReturn = await t.page.evaluate(() => {
+        let countCalls = 0;
+        const orig = countUp;
+        countUp = (el, to) => { countCalls++; return orig(el, to); };
+        CUE_LOG.length = 0;
+        const link = document.querySelector('#ov-stats button.stat-link');
+        link.focus();
+        link.click();
+        const inCards = S.scene === 'cards';
+        back();
+        countUp = orig;
+        const sc = document.getElementById('sc-over');
+        const running = sc.getAnimations({ subtree: true }).filter(a => a.playState === 'running').map(a => a.animationName || 'anon');
+        const endCues = CUE_LOG.filter(c => ['over', 'win', 'best', 'card'].includes(c));
+        return {
+          inCards,
+          scene: S.scene,
+          countCalls,
+          text: document.getElementById('ov-count').textContent.trim(),
+          focusRestored: document.activeElement === link && document.contains(link),
+          running,
+          endCues,
+        };
+      });
+      t.equal(backReturn, { inCards: true, scene: 'over', countCalls: 0, text: '4,800', focusRestored: true, running: [], endCues: [] }, 'back() from Cards preserves settled result, exact link focus, 0 recount & 0 replayed animations/audio');
+
+      // Explicit Full control over OS reduce (ui4_motion_count_interruption & reduce-in-flight)
+      await t.game('act', 'setting', 'motion', 'full');
+      await t.page.evaluate(() => {
+        UI.newBest = true; S.score = 4800; S.over = true; UI.resultId = nextRevision(); UI.overShownId = null;
+        showScene('over');
+      });
+      await t.page.waitForTimeout(90);
+      await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      await t.waitFrames(1);
+      const explicitFull = await t.page.evaluate(() => ({
+        reduced: reducedMotion(),
+        durPanel: getComputedStyle(document.documentElement).getPropertyValue('--dur-panel').trim(),
+        raf: UI.countRaf,
+        settled: document.getElementById('ov-new').classList.contains('settled'),
+      }));
+      await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+      t.equal(explicitFull.reduced, false, 'explicit Full overrides OS reduce');
+      t.equal(explicitFull.durPanel, '180ms', 'explicit Full keeps 180ms motion token');
+      t.expect(explicitFull.raf > 0 && !explicitFull.settled, 'explicit Full continues countUp and keeps reveal active');
+
+      // 481 tally & scrolling panel settle under reduce-in-flight
+      await t.game('act', 'setting', 'motion', 'system');
+      await t.page.evaluate(() => {
+        S.score = 481; S.over = true; UI.newBest = false; UI.resultId = nextRevision(); UI.overShownId = null;
+        showScene('over');
+      });
+      await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      await t.waitFrames(1);
+      t.equal(await t.page.textContent('#ov-count'), '481', '481 tally settles immediately on OS reduce');
+      await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+      trace.checks.countAndReveal = { cssShine, beforeReduce, firstRedOver, afterRestoreOver, backReturn, explicitFull };
+
+      // 2. ui4_hint_last_paint: reduced 950ms & Full 1,250ms connector expiry, aim suspension & cancel restore without idle loop
+      const hintCheck = {};
+      for (const mode of ['reduced', 'full']) {
+        await t.game('act', 'setting', 'motion', mode);
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.game('newGame', { mode: 'classic', seed: 12 });
+        const b = EMPTY(); for (let c = 0; c < 9; c++) if (c !== 3 && c !== 4) b[8 * 9 + c] = 1;
+        await t.game('setState', { board: b, tray: [{ id: 't4a' }, { id: 'i2h' }, { id: 'o1' }], score: 100, heat: 0 });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+        const hr = await t.game('act', 'hint');
+        t.expect(hr.ok && hr.slot === 1 && hr.r === 8 && hr.c === 3, `${mode}: Hint finds domino (8,3)`);
+        await t.waitFrames(1);
+        const beforeExp = await t.page.evaluate(() => ({
+          done: !!(UI.hint && UI.hint.connectorDone),
+          draws: PERF.draws,
+          hintsUsed: S.hintsUsed,
+        }));
+        t.equal(beforeExp.done, false, `${mode}: connector active before expiry`);
+        const maxDur = mode === 'reduced' ? 950 : 1250;
+        await t.page.waitForFunction(() => !!(UI.hint && UI.hint.connectorDone), null, { timeout: maxDur + 1200 });
+        const elapsedAtDone = await t.page.evaluate(() => Math.round(performance.now() - UI.hint.t0));
+        await t.waitFrames(2);
+        const afterExp = await t.page.evaluate(() => ({
+          done: !!(UI.hint && UI.hint.connectorDone),
+          draws: PERF.draws,
+          needs: needsAnim(),
+        }));
+        let idleDelta = 0;
+        if (mode === 'reduced') {
+          await t.page.waitForTimeout(250);
+          idleDelta = await t.page.evaluate(d0 => PERF.draws - d0, afterExp.draws);
+        }
+        // Aim another piece (slot 2 = o1): ONLY chosen aim projects (drawHint skipped); cancel restores paid Hint without charging again
+        const aimCycle = await t.page.evaluate(() => {
+          let hintDrawsWhileAiming = 0;
+          const origDrawPiece = drawPiece;
+          selectSlot(2);
+          drawPiece = (...a) => { if (a[0] === 'i2h' && a[4] < 0.7) hintDrawsWhileAiming++; return origDrawPiece(...a); };
+          try { draw(performance.now()); } finally { drawPiece = origDrawPiece; }
+          const aimState = { sel: UI.sel, hasGhost: !!UI.ghost, hintKept: !!UI.hint, hintDrawsWhileAiming };
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          return {
+            aimState,
+            restoredHint: UI.hint ? { slot: UI.hint.slot, r: UI.hint.r, c: UI.hint.c } : null,
+            hintsUsed: S.hintsUsed,
+            needsAfterCancel: needsAnim(),
+          };
+        });
+        let postCancelIdleDelta = 0;
+        if (mode === 'reduced') {
+          await t.waitFrames(2);
+          const d0 = await t.page.evaluate(() => PERF.draws);
+          await t.page.waitForTimeout(250);
+          postCancelIdleDelta = await t.page.evaluate(base => PERF.draws - base, d0);
+        }
+        hintCheck[mode] = { beforeExp, elapsedAtDone, afterExp, idleDelta, aimCycle, postCancelIdleDelta };
+        t.expect(elapsedAtDone >= maxDur - 20 && elapsedAtDone <= maxDur + 180, `${mode}: connector expired near ${maxDur}ms (got ${elapsedAtDone}ms)`);
+        t.expect(afterExp.draws > beforeExp.draws, `${mode}: expiry triggered repaint`);
+        if (mode === 'reduced') {
+          t.equal(afterExp.needs, false, 'reduced Hint: needsAnim false after expiry');
+          t.equal(idleDelta, 0, 'reduced Hint: 0 idle redraws after expiry');
+          t.equal(postCancelIdleDelta, 0, 'reduced Hint: 0 idle redraws after aim cancel');
+        }
+        t.equal(aimCycle.aimState.hintDrawsWhileAiming, 0, `${mode}: Hint suppressed while aiming another piece`);
+        t.equal(aimCycle.restoredHint, { slot: 1, r: 8, c: 3 }, `${mode}: cancel restores paid Hint`);
+        t.equal(aimCycle.hintsUsed, 1, `${mode}: cancel does not charge a second Hint`);
+      }
+      trace.checks.hint = hintCheck;
+
+      // 3. w5s1_stars: Reduced 3-star Trail solve -> instant visual stars + 120ms sequenced audio + early exit cancel + muted
+      await t.game('act', 'setting', 'motion', 'reduced');
+      await t.game('act', 'setting', 'effects', 'full');
+      await t.game('act', 'setting', 'sound', true);
+      await t.game('act', 'setting', 'sfx', true);
+      const solveStars = async (leaveEarly, muted) => {
+        await t.game('act', 'setting', 'sound', !muted);
+        await t.game('newGame', { mode: 'trail', level: 'display-spring' });
+        await t.page.evaluate(() => {
+          window.__starLog = [];
+          if (!window.__origPlayCue) window.__origPlayCue = playCue;
+          playCue = (name, o, start) => {
+            if (name === 'trailStar') window.__starLog.push({ star: o.star, start });
+            return window.__origPlayCue(name, o, start);
+          };
+          CUE_LOG.length = 0; HEARD_LOG.length = 0;
+          window.__game.act('place', 0, 8, 3);
+        });
+        await t.page.waitForFunction(() => window.__game.getState().scene === 'win', null, { timeout: 6000 });
+        const snap = await t.page.evaluate(early => {
+          const stars = [...document.querySelectorAll('#win-stars .star.lit')].map(el => ({
+            opacity: getComputedStyle(el).opacity,
+            anim: getComputedStyle(el).animationName,
+            transform: getComputedStyle(el).transform,
+          }));
+          const endCuesBeforeExit = AU.endCues.length;
+          const logged = window.__starLog.slice();
+          const heard = HEARD_LOG.filter(c => c === 'trailStar').length;
+          if (early) showScene('trail');
+          const endCuesAfterExit = AU.endCues.length;
+          const endTimersAfterExit = UI.endTimers.length;
+          if (window.__origPlayCue) playCue = window.__origPlayCue;
+          return { stars, logged, heard, endCuesBeforeExit, endCuesAfterExit, endTimersAfterExit };
+        }, leaveEarly);
+        return snap;
+      };
+      const starStay = await solveStars(false, false);
+      const starExit = await solveStars(true, false);
+      const starMuted = await solveStars(false, true);
+      trace.checks.trailStars = { starStay, starExit, starMuted };
+      t.equal(starStay.stars.length, 3, 'reduced Trail win shows 3 lit stars');
+      t.expect(starStay.stars.every(s => s.opacity === '1' && s.anim === 'none'), 'reduced Trail stars appear immediately without travel');
+      t.equal(starStay.logged.length, 3, '3 audible trailStar chimes scheduled in reduced motion');
+      const d01 = +(starStay.logged[1].start - starStay.logged[0].start).toFixed(3);
+      const d12 = +(starStay.logged[2].start - starStay.logged[1].start).toFixed(3);
+      t.expect(Math.abs(d01 - 0.12) < 0.005 && Math.abs(d12 - 0.12) < 0.005, `reduced trailStar chimes spaced by 120ms (${d01}s, ${d12}s)`);
+      t.equal([starExit.endCuesAfterExit, starExit.endTimersAfterExit], [0, 0], 'leaving Trail win early cancels pending end cues and timers');
+      t.equal([starMuted.stars.length, starMuted.logged.length, starMuted.heard], [3, 0, 0], 'muted Trail win keeps 3 visible stars with 0 scheduled/heard chimes');
+
+      await t.game('act', 'setting', 'motion', 'system');
+      await t.game('act', 'setting', 'sound', true);
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, 'b08-ui-motion.json'), JSON.stringify(trace, null, 2));
     },
   },
 ];
