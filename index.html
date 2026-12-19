@@ -5364,8 +5364,17 @@ function trayFitState() {
   return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
 }
 const TRAY_DEAL = [null, null, null], TRAY_RET = [null, null, null], TRAY_NUD = [null, null, null];
+function isAiming() { return !!(UI.drag || UI.sel >= 0 || UI.ghost); }
+function visibleHint() {
+  const h = UI.hint;
+  if (!h || S.scene !== 'game' || S.over || isAiming()) return null;
+  const t = S.tray[h.slot];
+  if (!t || t.id !== h.id || !canPlace(S.board, h.id, h.r, h.c)) { UI.hint = null; clearHintExpireTimer(); return null; }
+  return h;
+}
 function drawTray(now) {
   const fitState = trayFitState(), doomed = fitState.doomed; UI.doomed = doomed;
+  const vh = visibleHint(), aiming = isAiming();
   TRAY_DEAL[0] = TRAY_DEAL[1] = TRAY_DEAL[2] = null;
   TRAY_RET[0] = TRAY_RET[1] = TRAY_RET[2] = null;
   TRAY_NUD[0] = TRAY_NUD[1] = TRAY_NUD[2] = null;
@@ -5380,7 +5389,7 @@ function drawTray(now) {
   for (let k = 0; k < 3; k++) {
     const sl = LAY.slots[k], t = S.tray[k];
     const isSel = UI.sel === k && !UI.drag;
-    const isHint = !!(UI.hint && UI.hint.slot === k && !UI.drag && UI.sel < 0 && !UI.ghost);
+    const isHint = !!(vh && vh.slot === k);
     const isReturn = !!(t && UI.drag && UI.drag.moved && UI.drag.slot === k && inReturnWell(UI.drag));
     const selected = isSel || isHint;
     const fits = fitState.fits[k];
@@ -5423,7 +5432,7 @@ function drawTray(now) {
     } else if (collective) {
       ctx.strokeStyle = 'rgba(242,165,65,.78)'; ctx.lineWidth = 1.8;
       rr(ctx, wx, wy, ww, wh, wr); ctx.stroke();
-    } else if (k === 0 && t && S.placed === 0 && !UI.drag && UI.sel < 0 && !UI.hint && (UI.inviteSlot === 0 || (UI.tip && (UI.tip.cur === 'goal' || UI.tip.cur === 'verb')))) {
+    } else if (k === 0 && t && S.placed === 0 && !aiming && !vh && (UI.inviteSlot === 0 || (UI.tip && (UI.tip.cur === 'goal' || UI.tip.cur === 'verb')))) {
       const p = red ? 0.55 : 0.42 + 0.36 * (0.5 + 0.5 * Math.sin(tNow / 340));
       ctx.strokeStyle = 'rgba(247,207,98,' + p.toFixed(3) + ')'; ctx.lineWidth = 2.6;
       rr(ctx, wx, wy, ww, wh, wr); ctx.stroke();
@@ -5655,10 +5664,7 @@ function drawClearPreview(id, r, c, now) {
   ctx.restore();
 }
 function drawHint(now) {
-  const h = UI.hint; if (!h) return;
-  const t = S.tray[h.slot];
-  if (!t || t.id !== h.id || S.over || !canPlace(S.board, h.id, h.r, h.c)) { UI.hint = null; clearHintExpireTimer(); return; }
-  if (UI.drag || UI.sel >= 0 || UI.ghost) return;
+  const h = visibleHint(); if (!h) return;
   const b = LAY.board, p = PIECES[h.id], cell = b.cell;
   const pulse = reducedMotion() ? 0.5 : 0.5 + 0.5 * Math.sin(fxNow(now) / 220);
   drawClearPreview(h.id, h.r, h.c, now);
@@ -5673,10 +5679,8 @@ function drawHint(now) {
 }
 function drawHintSightline(now) {
   // Brief fading ivory-aqua slot-to-target sightline arc connecting hinted tray piece to board target (CD-WF2-05, W6-S2-04)
-  const h = UI.hint;
-  if (!h || h.connectorDone || S.scene !== 'game' || S.over || UI.drag || UI.sel >= 0 || UI.ghost) return;
-  const t = S.tray[h.slot];
-  if (!t || t.id !== h.id || !LAY || !LAY.slots[h.slot]) return;
+  const h = visibleHint();
+  if (!h || h.connectorDone || !LAY || !LAY.slots[h.slot]) return;
   const elapsed = fxNow(now) - (h.t0 || 0);
   const red = reducedMotion(), maxDur = red ? 950 : 1250;
   if (elapsed < 0 || elapsed >= maxDur) {
@@ -5738,7 +5742,7 @@ function modePulseActive(now = performance.now()) {
   return !!(UI.modePulse && UI.modePulse.mode === S.mode && (fxNow(now) - UI.modePulse.t0) < UI.modePulse.dur);
 }
 function tipMarkedCells(now = performance.now()) {
-  if (S.scene !== 'game' || S.over || UI.drag) return [];
+  if (S.scene !== 'game' || S.over || isAiming() || !!visibleHint()) return [];
   const tipGoalOn = !!(UI.tip && UI.tip.cur === 'goal');
   const pulseOn = modePulseActive(now);
   if (!tipGoalOn && !pulseOn) return [];
@@ -5756,7 +5760,7 @@ function tipMarkedCells(now = performance.now()) {
 }
 function drawTipZonePulseBoard(now) {
   // Subtle in-canvas board zone pulses anchored to real mode targets with shape + color (CD-WF2-03, CD-WF2-13, W2-S4-13 / W6-S2-02)
-  if (S.scene !== 'game' || S.over || UI.drag) return;
+  if (S.scene !== 'game' || S.over || isAiming() || !!visibleHint()) return;
   const tipGoalOn = !!(UI.tip && UI.tip.cur === 'goal');
   const pulseOn = modePulseActive(now);
   if (!tipGoalOn && !pulseOn) return;
@@ -6771,15 +6775,17 @@ function draw(now) {
     const db = dragBody(d, now);
     if (db) {
       const blockedDrag = !!(UI.ghost && UI.ghost.slot === d.slot && !UI.ghost.valid);
+      // Render-only desktop mouse hover elevation (0 under reducedMotion(), CD-WF2-03 / W6-S4-06) preserving exact dragBody() snap.
+      const visLift = (!d.touch && !reducedMotion()) ? -0.12 * LAY.board.cell : 0;
       drawDragSilhouetteShadow(db.id, db.x, db.y, db.s);
-      drawPiece(db.id, db.x, db.y, db.s, blockedDrag ? 0.60 : (d.touch ? 0.97 : 0.86));
+      drawPiece(db.id, db.x, db.y + visLift, db.s, blockedDrag ? 0.60 : (d.touch ? 0.97 : 0.86));
       if (blockedDrag) { // bold Coral-Crimson dashed perimeter + wash drawn OVER dimmed dragBody (CD-WF2-05 / W6-S4-04)
         const p = PIECES[db.id], ds = db.s;
         ctx.save();
         ctx.fillStyle = 'rgba(255,107,91,.22)';
         ctx.strokeStyle = 'rgba(255,107,91,.96)'; ctx.lineWidth = 2.4; ctx.setLineDash([6, 4]);
         for (const [dr, dc] of p.cells) {
-          rr(ctx, db.x + dc * ds + 2, db.y + dr * ds + 2, ds - 4, ds - 4, ds * 0.15);
+          rr(ctx, db.x + dc * ds + 2, db.y + visLift + dr * ds + 2, ds - 4, ds - 4, ds * 0.15);
           ctx.fill(); ctx.stroke();
         }
         ctx.setLineDash([]);
@@ -7713,7 +7719,7 @@ function scheduleHintConnectorExpire(now = performance.now()) {
   }
   hintExpireTimer = setTimeout(() => {
     hintExpireTimer = 0;
-    if (UI.hint === h && !h.connectorDone && S.scene === 'game' && !S.over && UI.pausedAt == null) {
+    if (UI.hint === h && !h.connectorDone && S.scene === 'game' && !S.over && UI.pausedAt == null && UI.fxFrozen == null) {
       h.connectorDone = true;
       dirty = true;
     }
@@ -7723,7 +7729,6 @@ function currentHintRound() { return Number.isInteger(S.hintRound) ? S.hintRound
 function hintAvail() { return S.scene === 'game' && !S.over && S.mode !== 'trail' && currentHintRound() < S.round && S.tray.some(t => t && fitsAnywhere(S.board, t.id)); }
 function useHint() {
   if (S.mode === 'trail' || S.scene !== 'game' || S.over) return { ok: false };
-  cancelDrag({ animate: false });
   if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce((currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.') + (dailyPureEligible() ? ' Pure Soak still eligible.' : '')); return { ok: false }; }
   const h = findHint(S);
   if (trayDoomed() && undoAvail() && !(h && h.wins)) {
@@ -7734,6 +7739,7 @@ function useHint() {
     return { ok: false, adviseUndo: true };
   }
   if (!h) { sfx('invalid', { src: 'hint' }); return { ok: false }; }
+  cancelDrag({ animate: false });
   const wasPure = dailyPureEligible();
   h.t0 = performance.now();
   h.connectorDone = false;
@@ -8977,7 +8983,7 @@ function showScene(name, restoreEl = null) {
   if (UI.lightbox) closeLightbox(false);
   if (UI.factView) closeFactView(false);
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
-  if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); }
+  if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
   if (name !== 'title' && tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
   const prev = S.scene;
   if ((prev === 'over' || prev === 'win') && name !== prev) {
