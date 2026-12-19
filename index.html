@@ -1605,7 +1605,7 @@ const TICKER = [
   'In 1920 an attendant’s fee at Hot Springs was capped at 20 cents a bath, or $4 a course.',
   'The park provides spring water free of charge at all of its jug fountains.',
 ];
-// Water cards (S3-15 / W6-S1-04 / W6-S2-03): distinct sourced Hot Springs prose earned in any mode (zero verbatim ticker copying).
+// Water cards (S3-15 / W6-S1-04 / W6-S2-03 / W1-P-N06): distinct sourced Hot Springs prose earned in finished Classic, Daily Soak and Springs games (zero verbatim ticker copying).
 // `lines` is lifetime groups cleared (10 years of water's age each); `streak` is the longest run of Daily Soak days.
 const WATER_CARDS = [
   { id: 'w250', lines: 25, title: 'Water’s age: 250 years', text: 'Tufa is the white-to-tan rock left where evaporating spring water drops dissolved minerals along the bluff.' },
@@ -7434,7 +7434,7 @@ const GOALS = [
   ['steady-hand', 'Steady Hand', 'Solve a Spring Trail puzzle with no undos.'],
   ['three-days', 'Three Days Running', 'Finish a Daily Soak three days in a row.'],
   ['week-at-springs', 'A Week at the Springs', 'Finish a Daily Soak seven days in a row.'],
-  ['four-thousand-years', 'Four Thousand Years', 'Clear 440 groups in all: 4,400 years of water.'],
+  ['four-thousand-years', 'Four Thousand Years', 'Clear 440 groups across finished Classic, Daily Soak and Springs games: 4,400 years of water.'],
 ];
 const GOAL_TOAST_MS = 3400;
 const announcedGoals = new Set();
@@ -9360,7 +9360,7 @@ function fillRecords() {
   }
   $('rec-age').textContent = yrs >= 4400
     ? 'Water’s age: 4,400 years. Your spring has emerged! Most Hot Springs water is about 4,400 years old.'
-    : 'Water’s age: ' + yrs.toLocaleString('en-US') + ' of 4,400 years underground (each group you clear counts 10 years). Most Hot Springs water is about 4,400 years old.';
+    : 'Water’s age: ' + yrs.toLocaleString('en-US') + ' of 4,400 years underground (each group from finished Classic, Daily Soak and Springs games counts 10 years). Most Hot Springs water is about 4,400 years old.';
   const rows = [['Classic best', SAVE.best.classic.toLocaleString('en-US')], ['Springs best', SAVE.best.springs.toLocaleString('en-US')],
     ['Today’s Daily Soak', (SAVE.best.daily[todayStr()] || 0).toLocaleString('en-US')], ['Spring Trail', trailDoneCount() + ' / ' + LEVELS.length + (trailTitle() ? ' · ' + trailTitle() : '')], ['Trail stars', trailStarTotal() + ' / ' + LEVELS.length * 3],
     ['Best Daily Soak', Math.max(0, ...Object.values(SAVE.best.daily)).toLocaleString('en-US')], ['Daily Soaks played', dailyDays().size],

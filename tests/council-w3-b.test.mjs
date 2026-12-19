@@ -436,6 +436,25 @@ export const tests = [
       const open = () => t.page.evaluate(() => [...document.querySelectorAll('#cards-water .card')].map(c => !c.classList.contains('locked')));
       t.equal(await open(), new Array(8).fill(false), 'a new player has none, and sees what each one needs');
       t.expect((await t.page.textContent('#cards-water')).includes('Clear 25 groups in total across finished Classic, Daily Soak and Springs games.'), 'the condition is in plain words');
+      // Two-mode behavioral check (W1-P-N06): from 24 groups, Trail does not unlock the 25-group Water card; a finished Classic run does.
+      const base24 = await t.game('act', 'save');
+      base24.stats.lines = 24;
+      await storeAndReload(t, base24);
+      await t.game('newGame', { mode: 'trail', level: 'display-spring' });
+      await t.game('act', 'place', 0, 8, 3);
+      await t.page.waitForFunction(() => window.__game.getState().scene === 'win', null, { timeout: 4000 });
+      t.equal((await t.game('act', 'save')).stats.lines, 24, 'Spring Trail clear leaves lifetime lines at 24');
+      await t.game('scene', 'cards');
+      t.equal((await open())[0], false, '25-group Water card stays locked after Trail solve');
+      await t.game('newGame', { mode: 'classic' });
+      await t.game('act', 'setting', 'tipsSeen', true);
+      const b1 = empty(); for (let c = 1; c < 9; c++) b1[c] = 1;
+      await t.game('setState', { board: b1, ...setTray(['o1', 'o1', 'o1']) });
+      await t.game('act', 'place', 0, 0, 0);
+      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]) });
+      t.equal((await t.game('act', 'save')).stats.lines, 25, 'finished Classic run advances lifetime lines to 25');
+      await t.game('scene', 'cards');
+      t.equal((await open())[0], true, '25-group Water card opens after finished Classic run');
       const save = await t.game('act', 'save');
       save.stats.lines = 120;
       save.daily = { ...save.daily, longest: 3 };
