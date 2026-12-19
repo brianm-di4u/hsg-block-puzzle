@@ -314,32 +314,50 @@ export const tests = [
     },
   },
   {
-    name: 'S1-01 / CD-WF1-05 Daily Soak deals 100% board-independent identical trays with <=1 giant in early/mid rounds',
+    name: 'S1-01 / CD-WF1-05 Daily Soak preserves ordinary trays and main RNG while rescuing fresh zero-fit trays with <=1 giant in early/mid rounds',
     node: true,
     async run(t) {
       const cramped = new Array(81).fill(1);
       for (const i of [0, 1, 2, 3, 4]) cramped[i] = 0;
-      let diverged = 0, multiGiant = 0;
+      let rngDiverged = 0, ordinaryDiverged = 0, noneFit = 0, nextDiverged = 0, multiGiant = 0;
       for (let seed = 1; seed <= 100; seed++) {
         const g = R.freshGame('daily'); g.rng = seed; g.board = cramped.slice();
         const e = R.freshGame('daily'); e.rng = seed;
         R.dealTray(g); R.dealTray(e);
-        if (g.tray.map(x => x.id).join() !== e.tray.map(x => x.id).join() || g.rng !== e.rng) diverged++;
+        if (g.rng !== e.rng) rngDiverged++;
+        const eHadFit = e.tray.some(x => R.fitsAnywhere(cramped, x.id));
+        if (eHadFit && g.tray.map(x => x.id).join() !== e.tray.map(x => x.id).join()) ordinaryDiverged++;
+        if (!g.tray.some(x => R.fitsAnywhere(cramped, x.id))) noneFit++;
         if (g.tray.filter(x => R.PIECES[x.id].n >= 5).length > 1) multiGiant++;
+        // Equalize boards and verify subsequent ordinary round rejoins identically
+        g.board = empty(); e.board = empty();
+        R.dealTray(g); R.dealTray(e);
+        if (g.tray.map(x => x.id).join() !== e.tray.map(x => x.id).join() || g.rng !== e.rng) nextDiverged++;
       }
-      t.equal(diverged, 0, 'cramped and open Daily boards receive 100% identical trays and RNG state');
-      t.equal(multiGiant, 0, 'early/mid Daily trays cap giant (>=5-cell) pieces deterministically without inspecting the board');
+      t.equal(rngDiverged, 0, 'cramped and open Daily boards keep 100% identical main RNG state');
+      t.equal(ordinaryDiverged, 0, 'every ordinary Daily tray that already fits stays 100% identical');
+      t.equal(noneFit, 0, 'fresh zero-fit Daily trays are rescued to a legal placement (Decision 72)');
+      t.equal(nextDiverged, 0, 'subsequent ordinary Daily round rejoins 100% identically');
+      t.equal(multiGiant, 0, 'early/mid Daily trays cap giant (>=5-cell) pieces deterministically');
     },
   },
   {
     name: 'S1-01 a greedy game rarely meets a forced-loss deal, and the dealer never makes a tray worse',
     node: true,
     async run(t) {
-      let deals = 0, bad = 0;
-      for (let seed = 0; seed < 6; seed++) botGame('classic', seed, (g, when, res) => { if (when === 'after' && res.newRound && !g.over) { deals++; if (!playable(g.board, g.tray.map(x => x.id))) bad++; } });
-      t.log(bad + ' forced-loss deals in ' + deals);
-      t.expect(deals > 500, 'enough deals were looked at (' + deals + ')');
-      t.expect(bad / deals < 0.003, 'under 0.3% of deals are forced losses (the unguarded dealer gave 0.5% with this bot)');
+      // 20 seeds (~1,480 deals) also counting any immediate g.over zero-fit fresh deal (previously masked by && !g.over on seed 5 round 116).
+      let deals = 0, bad = 0, zeroFit = 0;
+      for (let seed = 0; seed < 20; seed++) botGame('classic', seed, (g, when, res) => {
+        if (when === 'after' && res.newRound) {
+          deals++;
+          if (g.over) zeroFit++;
+          else if (!playable(g.board, g.tray.map(x => x.id))) bad++;
+        }
+      });
+      t.log(bad + ' forced-loss deals (' + zeroFit + ' zero-fit) in ' + deals);
+      t.expect(deals > 1000, 'enough deals were looked at (' + deals + ')');
+      t.equal(zeroFit, 0, 'zero instant-death fresh zero-fit deals');
+      t.expect((bad + zeroFit) / deals < 0.003, 'under 0.3% of deals are forced losses (the unguarded dealer gave 0.5% with this bot)');
     },
   },
 

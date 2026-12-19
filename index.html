@@ -793,7 +793,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <h3>Modes</h3>
       <ul>
         <li><b>Classic</b>: endless, exclusive home of the 7-era climb (0 to 4,000) and Era Postcards, transforming the backdrop, music and ambience; higher scores also bring trickier pieces up through High Flow (5,500) and Peak Flow (8,000).</li>
-        <li><b>Daily Soak</b>: today’s board is made on this device from your clock’s date under a date-seeded Era of the Day, with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), escalating rounds, Bronze/Silver/Gold par milestones, and the exact same board-independent pieces for anyone playing that date. A new board comes at your midnight, and one best score per day counts; finish without Undo or Hint for a Pure Soak badge.</li>
+        <li><b>Daily Soak</b>: today’s board is made on this device from your clock’s date under a date-seeded Era of the Day, with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), escalating rounds, Bronze (2,500), Silver (5,500) and Gold (9,000) par milestones, and the same dated sequence of pieces for everyone on that day — redrawing a fresh tray only if none of its three pieces can fit on the floor, without shifting later trays. A new board comes at your midnight, and one best score per day counts; finish without Undo or Hint for a Pure Soak badge.</li>
         <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Acts I–III across 0–19, 20–35, and the Final 10 surge at 36–47). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Open all 47 to win. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
         <li><b>Difficulty</b> (Settings): Relaxed serves more small pieces and keeps the rescue deal strong; Master serves more big ones and thins it. It applies to Classic and Springs, each difficulty keeps its own best, and Daily Soak and Spring Trail are the same for everyone.</li>
         <li><b>Spring Trail</b>: 12 Bathhouse Row landmarks plus 12 Spring Science mastery boards — pure spatial deduction with a visible Up Next piece queue, zero arcade Score or Heat, and unlimited Undo graded by stars (earn Row Walker on Ring 1 and Trail Master on all 24).</li>
@@ -1117,29 +1117,42 @@ const ERA_WEIGHTS = ERA_EASY_MULT.map((easy, e) => weightsFor(easy, ERA_HARD_MUL
 const DIFF_ERA_WEIGHTS = Object.fromEntries(DIFFICULTIES.map(d => [d, ERA_EASY_MULT.map((easy, e) => weightsFor(easy * DIFF_EASY[d], ERA_HARD_MULT[e] * DIFF_HARD[d]))]));
 const DIFF_SPRINGS_WEIGHTS = Object.fromEntries(DIFFICULTIES.map(d => [d, [0, 1, 2].map(a => weightsFor(SPRINGS_ACT_EASY[a] * DIFF_EASY[d], SPRINGS_ACT_HARD[a] * DIFF_HARD[d]))]));
 const DIFF_PLAIN_WEIGHTS = Object.fromEntries(DIFFICULTIES.map(d => [d, weightsFor(DIFF_EASY[d], DIFF_HARD[d])]));
-function pickPiece(g) {
+const PIECE_INDEX = Object.fromEntries(PIECE_DEFS.map((d, i) => [d[0], i]));
+function mix32(h, v) {
+  h = Math.imul((h ^ (v >>> 0)) >>> 0, 0x85EBCA6B) >>> 0;
+  return (h ^ (h >>> 13)) >>> 0;
+}
+function pieceWeights(g) {
   const d = diffOf(g);
-  let t;
   if (g.mode === 'classic') {
-    t = d === 'standard' ? ERA_WEIGHTS[pressureEra(g.score)] : DIFF_ERA_WEIGHTS[d][pressureEra(g.score)];
+    return d === 'standard' ? ERA_WEIGHTS[pressureEra(g.score)] : DIFF_ERA_WEIGHTS[d][pressureEra(g.score)];
   } else if (g.mode === 'springs') {
     const act = springsAct(g.springs || 0) - 1;
     const rd = g.round || 0;
     if (rd >= SPRINGS_FATIGUE_ROUND) {
       const ex = Math.min(1.8, 1 + (rd - SPRINGS_FATIGUE_ROUND + 1) * 0.05);
       const ee = Math.max(0.4, 1 - (rd - SPRINGS_FATIGUE_ROUND + 1) * 0.035);
-      t = weightsFor(SPRINGS_ACT_EASY[act] * DIFF_EASY[d] * ee, SPRINGS_ACT_HARD[act] * DIFF_HARD[d] * ex);
-    } else {
-      t = DIFF_SPRINGS_WEIGHTS[d][act];
+      return weightsFor(SPRINGS_ACT_EASY[act] * DIFF_EASY[d] * ee, SPRINGS_ACT_HARD[act] * DIFF_HARD[d] * ex);
     }
+    return DIFF_SPRINGS_WEIGHTS[d][act];
   } else if (g.mode === 'daily') {
-    t = ERA_WEIGHTS[dailyPressureStep(g.round || 0)];
-  } else {
-    t = { w: PIECE_DEFS.map(x => x[1]), sum: WEIGHT_SUM };
+    return ERA_WEIGHTS[dailyPressureStep(g.round || 0)];
   }
+  return { w: PIECE_DEFS.map(x => x[1]), sum: WEIGHT_SUM };
+}
+function pickPiece(g) {
+  const t = pieceWeights(g);
   let x = rand(g) * t.sum;
   for (let i = 0; i < PIECE_DEFS.length; i++) { x -= t.w[i]; if (x < 0) return PIECE_DEFS[i][0]; }
   return PIECE_DEFS[PIECE_DEFS.length - 1][0];
+}
+function pickFittingPiece(rngState, t, fitIds) {
+  if (fitIds.length === 1) return fitIds[0];
+  let sum = 0;
+  for (const id of fitIds) sum += t.w[PIECE_INDEX[id]];
+  let x = rand(rngState) * sum;
+  for (const id of fitIds) { x -= t.w[PIECE_INDEX[id]]; if (x < 0) return id; }
+  return fitIds[fitIds.length - 1];
 }
 // Heat calibration (W6-S3-04 / OQ-WF1-02):
 // Classic & Daily hold cool/warm water below HEAT_SLOW_BELOW=6 for 2 dry moves and boost back-to-back clears while < 6;
@@ -1226,13 +1239,14 @@ function jointlyPlaceable(board, ids) {
   return go(board, ordered);
 }
 function dealTray(g) {
+  const biggest = () => { let slot = 0; g.tray.forEach((t, i) => { if (PIECES[t.id].n > PIECES[g.tray[slot].id].n) slot = i; }); return slot; };
   if (g.mode === 'trail') {
     g.tray = [0, 1, 2].map(() => (g.queue.length ? { id: g.queue.shift() } : null));
   } else if (g.mode === 'daily') {
-    // Shared-date 100% board-independent deterministic fair dealing (CD-WF1-05 / W6-S3-03):
-    // Never conditions draws on g.board so clean and messy players receive identical trays every round.
+    // Shared-date ordinary draw + early/mid giant cap run strictly on g.rng before checking fit (CD-WF1-05 / Decision 72).
     g.tray = [0, 1, 2].map(() => ({ id: pickPiece(g) }));
-    if (dailyPressureStep(g.round || 0) < DAILY_GIANT_CAP_STEP) {
+    const capped = dailyPressureStep(g.round || 0) < DAILY_GIANT_CAP_STEP;
+    if (capped) {
       let giants = 0;
       for (let k = 0; k < 3; k++) {
         if (PIECES[g.tray[k].id].n >= 5 && ++giants > 1) {
@@ -1243,22 +1257,48 @@ function dealTray(g) {
         }
       }
     }
+    // Isolated deterministic side-stream rescue strictly when 0 of 3 fresh Daily pieces fit: g.rng is never advanced.
+    if (!g.tray.some(t => fitsAnywhere(g.board, t.id))) {
+      const slot = biggest();
+      const otherGiants = capped ? g.tray.reduce((a, t, i) => a + (i !== slot && PIECES[t.id].n >= 5 ? 1 : 0), 0) : 0;
+      let sideSeed = 0x9E3779B9;
+      sideSeed = mix32(sideSeed, dateSeed(g.daily));
+      sideSeed = mix32(sideSeed, (g.round || 0) >>> 0);
+      sideSeed = mix32(sideSeed, g.rng >>> 0);
+      const side = { mode: 'daily', round: g.round || 0, diff: 'standard', rng: (sideSeed || 1) >>> 0 };
+      let rescued = false;
+      for (let k = 0; k < 8; k++) {
+        const nid = pickPiece(side);
+        if (otherGiants >= 1 && PIECES[nid].n >= 5) continue;
+        if (fitsAnywhere(g.board, nid)) { g.tray[slot] = { id: nid }; rescued = true; break; }
+      }
+      if (!rescued) {
+        const allFit = PIECE_IDS.filter(id => fitsAnywhere(g.board, id));
+        const fitIds = otherGiants >= 1 && allFit.some(id => PIECES[id].n < 5)
+          ? allFit.filter(id => PIECES[id].n < 5) : allFit;
+        if (fitIds.length) g.tray[slot] = { id: pickFittingPiece(side, pieceWeights(side), fitIds) };
+      }
+    }
   } else {
     g.tray = [0, 1, 2].map(() => ({ id: pickPiece(g) }));
     const d = diffOf(g);
     const step = g.mode === 'classic' ? pressureEra(g.score) : (springsAct(g.springs || 0) === 3 ? 4 : 0);
     const tries = d !== 'standard' ? DIFF_MERCY[d][step] : MERCY_TRIES[step];
-    const biggest = () => { let slot = 0; g.tray.forEach((t, i) => { if (PIECES[t.id].n > PIECES[g.tray[slot].id].n) slot = i; }); return slot; };
+    const rescueTries = Math.max(tries, 4);
     if (!g.tray.some(t => fitsAnywhere(g.board, t.id))) {
-      // mercy deal: redraw the biggest piece until something fits (the tries come from the pressure ramp)
+      // Fresh zero-fit rescue (CD-WF1-05): at least max(tries, 4) weighted attempts plus deterministic fitting fallback when any catalog piece fits.
       const slot = biggest();
-      for (let k = 0; k < tries; k++) {
+      for (let k = 0; k < rescueTries; k++) {
         g.tray[slot] = { id: pickPiece(g) };
         if (fitsAnywhere(g.board, g.tray[slot].id)) break;
       }
+      if (!g.tray.some(t => fitsAnywhere(g.board, t.id))) {
+        const fitIds = PIECE_IDS.filter(id => fitsAnywhere(g.board, id));
+        if (fitIds.length) g.tray[slot] = { id: pickFittingPiece(g, pieceWeights(g), fitIds) };
+      }
     }
     // forced-loss guard (S1-01): when no order places all three, redraw the piece that needs the most room, keeping a redraw only
-    // if it makes the tray playable, with the same tries as the mercy deal.
+    // if it makes the tray playable, with the original difficulty-scaled joint-fit budget `tries`.
     if (!jointlyPlaceable(g.board, g.tray.map(t => t.id))) {
       const slot = (() => { const nofit = g.tray.findIndex(t => !fitsAnywhere(g.board, t.id)); return nofit >= 0 ? nofit : biggest(); })();
       for (let k = 0; k < tries; k++) {
