@@ -4028,14 +4028,170 @@ function drawPattern(g, k, cx, cy, s, col, mode = patternMode()) {
   }
   g.restore();
 }
-function drawTufaCreviceRim(g, ox, oy, s) {
-  // Subtle dark travertine crevice rim separating matte passive rock from glossy Cream Marble (tile-5) and collared Vents (tile-8)
-  const pad = Math.max(1.2, s * 0.065), x0 = -ox + pad, y0 = -oy + pad, w = s - pad * 2;
+function tufaVariant(r, c) {
+  // Deterministic 4-variant cell hash breaking orthogonal and both diagonal repeats across 9x9 (W1-S5-10 / W3-S4-01).
+  return ((r << 1) + c) & 3;
+}
+function drawGlazeBevel(g, code, x0, y0, w, s) {
+  // Scale-aware continuous upper-left glazed shoulder & darker lower-right return strictly on the bevel (<=16% / >=87%),
+  // preserving opaque face centers (27..73%) and central pattern medallions across all 6 fixed glazes (W1-S5-10 / W3-S2-02).
+  const compact = clamp01((52 - s) / 30);
+  const rad = w * 0.165;
+  const gain = code === 5 ? 0.14 : code === 2 ? 0.54 : 1;
+  const lip = Math.max(0.75, Math.min(2.0, s * (0.040 + 0.015 * compact)));
+  const lw = Math.max(1.0, Math.min(2.1, 0.95 + s * 0.020));
+  const hiA = (0.10 + 0.28 * compact) * gain;
+  const bandA = (0.04 + 0.11 * compact) * gain;
+  const retA = code === 5 ? (0.18 + 0.12 * compact) : (0.22 + 0.14 * compact);
   g.save();
-  g.strokeStyle = 'rgba(54,40,26,.34)';
-  g.lineWidth = Math.max(1, s * 0.028);
-  rr(g, x0, y0, w, w, s * 0.14);
+  rr(g, x0, y0, w, w, rad);
+  g.clip();
+  // Soft top-bevel clearcoat catchlight band confined strictly above y = 0.16*w (zero drift on 27..34% face band)
+  if (bandA > 0.01) {
+    const bg = g.createLinearGradient(x0, y0, x0, y0 + w * 0.16);
+    bg.addColorStop(0, 'rgba(255,252,246,' + bandA.toFixed(3) + ')');
+    bg.addColorStop(0.55, 'rgba(255,252,246,' + (bandA * 0.42).toFixed(3) + ')');
+    bg.addColorStop(1, 'rgba(255,252,246,0)');
+    g.fillStyle = bg;
+    g.fillRect(x0, y0, w, w * 0.16);
+  }
+  // Continuous upper-left glazed shoulder highlight arc
+  const ir = Math.max(1, rad - lip * 0.6);
+  const sg = g.createLinearGradient(x0, y0, x0 + w * 0.85, y0 + w * 0.78);
+  sg.addColorStop(0, 'rgba(255,253,248,' + Math.min(0.88, hiA).toFixed(3) + ')');
+  sg.addColorStop(0.45, 'rgba(255,252,244,' + (hiA * 0.78).toFixed(3) + ')');
+  sg.addColorStop(1, 'rgba(255,250,240,' + (hiA * 0.18).toFixed(3) + ')');
+  g.strokeStyle = sg;
+  g.lineWidth = lw;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(x0 + lip, y0 + w * 0.74);
+  g.lineTo(x0 + lip, y0 + lip + ir);
+  g.quadraticCurveTo(x0 + lip, y0 + lip, x0 + lip + ir, y0 + lip);
+  g.lineTo(x0 + w * 0.84, y0 + lip);
   g.stroke();
+  // Restrained darker lower-right ceramic return bevel matching upper-left key light
+  const retRgb = code === 5 ? '82,64,38' : code === 2 ? '46,24,4' : '12,8,10';
+  g.strokeStyle = 'rgba(' + retRgb + ',' + retA.toFixed(3) + ')';
+  g.lineWidth = Math.max(1.0, lw * 0.92);
+  g.beginPath();
+  g.moveTo(x0 + w * 0.18, y0 + w - lip);
+  g.lineTo(x0 + w - lip - ir, y0 + w - lip);
+  g.quadraticCurveTo(x0 + w - lip, y0 + w - lip, x0 + w - lip, y0 + w - lip - ir);
+  g.lineTo(x0 + w - lip, y0 + w * 0.18);
+  g.stroke();
+  g.restore();
+}
+// Four deterministic unrotated organic travertine-tufa blueprints (W1-S5-10 / W3-S2-03 / W3-S4-01).
+// Each variant defines stepped mineral terrace ledges, irregular eroded limestone cavities (normalized [x,y] polygon loops),
+// and chipped rim notches so adjacent stones never repeat and read as weathered porous rock rather than smooth ceramic.
+const TUFA_VARIANTS = [
+  {
+    ledges: [
+      [[0.02,0.02],[0.98,0.02],[0.98,0.34],[0.62,0.44],[0.26,0.52],[0.02,0.46]],
+      [[0.02,0.68],[0.42,0.60],[0.78,0.66],[0.98,0.58],[0.98,0.98],[0.02,0.98]],
+    ],
+    ledgeCols: ['rgba(194,183,158,.30)', 'rgba(136,124,100,.28)'],
+    cavities: [
+      [[0.14,0.22],[0.26,0.16],[0.44,0.20],[0.48,0.30],[0.38,0.38],[0.22,0.36],[0.13,0.30]],
+      [[0.52,0.56],[0.68,0.52],[0.84,0.58],[0.86,0.72],[0.72,0.78],[0.56,0.74],[0.49,0.64]],
+      [[0.64,0.22],[0.78,0.20],[0.85,0.29],[0.76,0.36],[0.62,0.32]],
+      [[0.22,0.70],[0.36,0.68],[0.40,0.78],[0.28,0.82],[0.18,0.77]],
+    ],
+    notches: [[0, 0.28, 0.18], [1, 0.30, 0.16], [2, 0.70, 0.18]],
+  },
+  {
+    ledges: [
+      [[0.02,0.02],[0.56,0.02],[0.46,0.44],[0.24,0.82],[0.02,0.88]],
+      [[0.58,0.42],[0.98,0.32],[0.98,0.98],[0.38,0.98],[0.48,0.62]],
+    ],
+    ledgeCols: ['rgba(142,130,106,.28)', 'rgba(196,185,160,.30)'],
+    cavities: [
+      [[0.54,0.17],[0.72,0.15],[0.86,0.24],[0.82,0.36],[0.64,0.38],[0.51,0.28]],
+      [[0.14,0.54],[0.28,0.48],[0.46,0.54],[0.48,0.68],[0.36,0.77],[0.18,0.74],[0.12,0.64]],
+      [[0.22,0.24],[0.36,0.22],[0.40,0.32],[0.28,0.36],[0.19,0.31]],
+      [[0.62,0.72],[0.76,0.69],[0.82,0.79],[0.70,0.84],[0.58,0.79]],
+    ],
+    notches: [[0, 0.70, 0.18], [3, 0.62, 0.18], [2, 0.28, 0.16]],
+  },
+  {
+    ledges: [
+      [[0.02,0.02],[0.98,0.02],[0.98,0.48],[0.70,0.38],[0.32,0.34],[0.02,0.42]],
+      [[0.02,0.48],[0.36,0.42],[0.72,0.48],[0.98,0.54],[0.98,0.82],[0.02,0.76]],
+    ],
+    ledgeCols: ['rgba(138,126,102,.30)', 'rgba(194,183,158,.28)'],
+    cavities: [
+      [[0.34,0.16],[0.54,0.14],[0.70,0.22],[0.66,0.34],[0.48,0.36],[0.31,0.28]],
+      [[0.12,0.42],[0.26,0.39],[0.34,0.50],[0.28,0.62],[0.14,0.58]],
+      [[0.44,0.62],[0.64,0.58],[0.78,0.66],[0.74,0.80],[0.54,0.82],[0.40,0.74]],
+      [[0.74,0.38],[0.86,0.36],[0.88,0.46],[0.77,0.49]],
+    ],
+    notches: [[0, 0.52, 0.18], [3, 0.50, 0.18], [2, 0.60, 0.16]],
+  },
+  {
+    ledges: [
+      [[0.02,0.24],[0.44,0.18],[0.98,0.28],[0.98,0.64],[0.52,0.70],[0.02,0.62]],
+      [[0.02,0.66],[0.54,0.72],[0.98,0.66],[0.98,0.98],[0.02,0.98]],
+    ],
+    ledgeCols: ['rgba(192,181,156,.30)', 'rgba(138,126,102,.28)'],
+    cavities: [
+      [[0.13,0.30],[0.28,0.26],[0.44,0.34],[0.42,0.48],[0.28,0.54],[0.14,0.46]],
+      [[0.54,0.38],[0.72,0.34],[0.86,0.42],[0.84,0.58],[0.66,0.62],[0.52,0.52]],
+      [[0.30,0.66],[0.48,0.64],[0.58,0.74],[0.48,0.84],[0.30,0.80],[0.25,0.72]],
+      [[0.50,0.16],[0.66,0.14],[0.72,0.24],[0.58,0.27],[0.47,0.22]],
+    ],
+    notches: [[3, 0.42, 0.18], [1, 0.48, 0.18], [2, 0.42, 0.18]],
+  },
+];
+function tracePoly(g, pts, x0, y0, w, dx = 0, dy = 0, sc = 1) {
+  let cx = 0, cy = 0;
+  if (sc !== 1) { for (const [px, py] of pts) { cx += px; cy += py; } cx /= pts.length; cy /= pts.length; }
+  g.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const px = sc === 1 ? pts[i][0] : cx + (pts[i][0] - cx) * sc;
+    const py = sc === 1 ? pts[i][1] : cy + (pts[i][1] - cy) * sc;
+    const x = x0 + px * w + dx, y = y0 + py * w + dy;
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.closePath();
+}
+function drawTufaCreviceRim(g, ox, oy, s, v = 0) {
+  // Interrupted matte travertine crevice rim with chipped stone notches so porous rock never reads like smooth ceramic (W1-S5-10 / W3-S1-04).
+  const pad = Math.max(1.2, s * 0.058), x0 = -ox + pad, y0 = -oy + pad, w = s - pad * 2;
+  const spec = TUFA_VARIANTS[v & 3];
+  const breakBySide = [null, null, null, null];
+  for (const [side, frac, span] of spec.notches) breakBySide[side] = [frac, span];
+  g.save();
+  g.strokeStyle = 'rgba(52,40,27,.44)';
+  g.lineWidth = Math.max(1.0, s * 0.028);
+  g.lineCap = 'round';
+  const segSide = (ax, ay, bx, by, brk) => {
+    g.beginPath();
+    if (!brk) { g.moveTo(ax, ay); g.lineTo(bx, by); }
+    else {
+      const a0 = Math.max(0.06, brk[0] - brk[1] * 0.5), a1 = Math.min(0.94, brk[0] + brk[1] * 0.5);
+      g.moveTo(ax, ay); g.lineTo(ax + (bx - ax) * a0, ay + (by - ay) * a0);
+      g.moveTo(ax + (bx - ax) * a1, ay + (by - ay) * a1); g.lineTo(bx, by);
+    }
+    g.stroke();
+  };
+  const ins = s * 0.07;
+  segSide(x0 + ins, y0, x0 + w - ins, y0, breakBySide[0]);
+  segSide(x0 + w, y0 + ins, x0 + w, y0 + w - ins, breakBySide[1]);
+  segSide(x0 + ins, y0 + w, x0 + w - ins, y0 + w, breakBySide[2]);
+  segSide(x0, y0 + ins, x0, y0 + w - ins, breakBySide[3]);
+  // Angular chipped travertine rim facets tucked strictly inside the stone edge
+  for (const [side, frac, span] of spec.notches) {
+    const hw = w * span * 0.44, d = s * 0.055;
+    g.fillStyle = 'rgba(50,39,27,.46)';
+    g.beginPath();
+    if (side === 0) { const cx = x0 + w * frac; g.moveTo(cx - hw, y0); g.lineTo(cx - hw * 0.3, y0 + d); g.lineTo(cx + hw * 0.4, y0 + d * 0.75); g.lineTo(cx + hw, y0); }
+    else if (side === 2) { const cx = x0 + w * frac; g.moveTo(cx - hw, y0 + w); g.lineTo(cx - hw * 0.35, y0 + w - d * 0.8); g.lineTo(cx + hw * 0.35, y0 + w - d); g.lineTo(cx + hw, y0 + w); }
+    else if (side === 1) { const cy = y0 + w * frac; g.moveTo(x0 + w, cy - hw); g.lineTo(x0 + w - d, cy - hw * 0.3); g.lineTo(x0 + w - d * 0.75, cy + hw * 0.4); g.lineTo(x0 + w, cy + hw); }
+    else { const cy = y0 + w * frac; g.moveTo(x0, cy - hw); g.lineTo(x0 + d, cy - hw * 0.35); g.lineTo(x0 + d * 0.8, cy + hw * 0.35); g.lineTo(x0, cy + hw); }
+    g.closePath(); g.fill();
+  }
   g.restore();
 }
 function drawMarbleVeins(g, ox, oy, s) {
@@ -4109,33 +4265,55 @@ function drawTileShape(g, code, x, y, s) { // vector fallback aligned to Cycles 
     sp.addColorStop(0, 'rgba(255,255,255,.32)'); sp.addColorStop(0.55, 'rgba(255,255,255,.08)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = sp; g.fillRect(x + pad, y + pad, w, w);
     g.restore();
+    drawGlazeBevel(g, code, x + pad, y + pad, w, s);
   } else if (code === 7) {
     g.fillStyle = 'rgba(0,0,0,.4)'; rr(g, x + pad + s * 0.03, y + pad + s * 0.06, w, w, r); g.fill();
-    g.fillStyle = W8.tufa; rr(g, x + pad, y + pad, w, w, r); g.fill();
+    const tg = g.createLinearGradient(x + pad, y + pad, x + pad + w, y + pad + w);
+    tg.addColorStop(0, '#C4B99E'); tg.addColorStop(0.52, '#A99C81'); tg.addColorStop(1, '#847862');
+    g.fillStyle = tg; rr(g, x + pad, y + pad, w, w, r); g.fill();
     g.save(); rr(g, x + pad, y + pad, w, w, r); g.clip();
     const R = seeded(code * 31);
-    for (let k = 0; k < 14; k++) { g.fillStyle = k % 2 ? W8.rim : W8.streak; g.globalAlpha = 0.5; g.beginPath(); g.arc(x + R() * s, y + R() * s, s * (0.04 + R() * 0.08), 0, Math.PI * 2); g.fill(); }
-    g.restore(); g.globalAlpha = 1;
+    for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? 'rgba(92,78,58,.24)' : 'rgba(220,210,188,.18)'; g.beginPath(); g.arc(x + R() * s, y + R() * s, s * (0.04 + R() * 0.06), 0, Math.PI * 2); g.fill(); }
+    g.restore();
     g.strokeStyle = 'rgba(54,40,26,.42)'; g.lineWidth = Math.max(1, s * 0.03); rr(g, x + pad, y + pad, w, w, r); g.stroke();
   } else if (code === 8) {
     drawTileShape(g, 7, x, y, s);
     drawVentCollar(g, x + s / 2, y + s / 2, s);
   }
 }
-function drawTufaOverlay(g, ox, oy, s, v) {
-  // 4 deterministic UN-ROTATED lighting-safe procedural travertine overlays (CD-WF3-03: preserves Cycles top-left key light)
-  const pad = Math.max(1.5, s * 0.08), x0 = -ox + pad, y0 = -oy + pad, w = s - pad * 2;
-  g.save(); rr(g, x0, y0, w, w, s * 0.14); g.clip();
-  const R = seeded(701 + v * 197);
-  for (let k = 0; k < 6; k++) {
-    const px = x0 + (0.12 + R() * 0.76) * w, py = y0 + (0.12 + R() * 0.76) * w;
-    const rx = s * (0.045 + R() * 0.065), ry = rx * (0.55 + R() * 0.35);
-    g.fillStyle = k % 2 ? 'rgba(62,48,34,.16)' : 'rgba(232,222,202,.13)';
-    g.beginPath(); g.ellipse(px, py, rx, ry, (R() - 0.5) * 0.45, 0, Math.PI * 2); g.fill();
+function drawTufaOverlay(g, ox, oy, s, v = 0) {
+  // 4 deterministic UN-ROTATED organic travertine-tufa rock ledges & irregular matte cavities (CD-WF3-02 / W1-S5-10 / W3-S2-03).
+  // Fixed Cycles upper-left key light: shadowed upper-left inner walls, weathered matte taupe recesses, quiet pale-limestone lower-right sills.
+  const pad = Math.max(1.2, s * 0.058), x0 = -ox + pad, y0 = -oy + pad, w = s - pad * 2;
+  const spec = TUFA_VARIANTS[v & 3];
+  const off = Math.max(0.8, s * 0.024);
+  g.save();
+  rr(g, x0, y0, w, w, s * 0.13);
+  g.clip();
+  // 1. Stepped matte travertine terrace planes (calms uniform underlying Voronoi grain locally)
+  for (let li = 0; li < spec.ledges.length; li++) {
+    tracePoly(g, spec.ledges[li], x0, y0, w);
+    g.fillStyle = spec.ledgeCols[li];
+    g.fill();
+    g.strokeStyle = li === 0 ? 'rgba(226,216,192,.26)' : 'rgba(56,44,30,.22)';
+    g.lineWidth = Math.max(0.8, s * 0.02);
+    g.stroke();
   }
-  g.strokeStyle = 'rgba(72,56,38,.18)'; g.lineWidth = Math.max(0.8, s * 0.022); g.lineCap = 'round';
-  const vy = y0 + (0.28 + v * 0.16) * w;
-  g.beginPath(); g.moveTo(x0 + w * 0.12, vy); g.quadraticCurveTo(x0 + w * 0.5, vy + (v % 2 ? 1 : -1) * s * 0.07, x0 + w * 0.88, vy + (v - 2) * s * 0.04); g.stroke();
+  // 2. Irregular weathered limestone cavities with shadowed upper-left undercut & matte lower-right sill
+  for (const pts of spec.cavities) {
+    // Quiet matte lower-right limestone sill catching upper-left key light
+    tracePoly(g, pts, x0, y0, w, off * 1.1, off * 1.15, 1.03);
+    g.fillStyle = 'rgba(226,216,192,.40)';
+    g.fill();
+    // Recessed matte weathered travertine hollow
+    tracePoly(g, pts, x0, y0, w, 0, 0, 1);
+    g.fillStyle = 'rgba(72,58,42,.52)';
+    g.fill();
+    // Shadowed upper-left undercut wall & deeper mineral pocket
+    tracePoly(g, pts, x0, y0, w, -off * 0.42, -off * 0.42, 0.66);
+    g.fillStyle = 'rgba(42,32,21,.56)';
+    g.fill();
+  }
   g.restore();
 }
 function tileSprite(code, s, variant = 0) {
@@ -4163,11 +4341,12 @@ function tileSprite(code, s, variant = 0) {
       fb.addColorStop(0, 'rgba(0,0,0,0)'); fb.addColorStop(1, 'rgba(0,0,0,1)');
       g.fillStyle = fb; g.fillRect(0, D * 0.89, D + 2, D * 0.11 + 2);
       g.restore();
+      if (code >= 1 && code <= 6) drawGlazeBevel(g, code, -ox + s * 0.024, -oy + s * 0.024, s * 0.952, s);
     } else drawTileShape(g, code, -ox, -oy, s);
     if (code === 5) drawMarbleVeins(g, ox, oy, s);
     if (code === 7) {
-      drawTufaCreviceRim(g, ox, oy, s);
-      if (v > 0) drawTufaOverlay(g, ox, oy, s, v);
+      drawTufaOverlay(g, ox, oy, s, v);
+      drawTufaCreviceRim(g, ox, oy, s, v);
     }
     if (code === 8 && art) drawVentCollar(g, -ox + s / 2, -oy + s / 2, s);
     if (code <= 6 && pm !== 'off') drawPattern(g, code, -ox + s / 2, -oy + s / 2, s, TILE_HEX[code - 1], pm);
@@ -5928,7 +6107,7 @@ function drawFx(now) {
         for (let ci = 0; ci < f.cells.length; ci++) {
           const { i, code } = f.cells[ci], cr = Math.floor(i / 9), cc = i % 9;
           const gx = b.gx + cc * cell, gy = b.gy + cr * cell;
-          const v = code === 7 ? ((cr * 7 + cc * 13) & 3) : 0;
+          const v = code === 7 ? tufaVariant(cr, cc) : 0;
           drawTile(code, gx, gy, cell, 1 - Q, v);
           if (code === 8) {
             ctx.save();
@@ -5969,7 +6148,7 @@ function drawFx(now) {
         for (let ci = 0; ci < f.cells.length; ci++) {
           const { i, code } = f.cells[ci], cr = Math.floor(i / 9), cc = i % 9;
           const gx = b.gx + cc * cell, gy = b.gy + cr * cell, cx = gx + cell / 2, cy = gy + cell / 2;
-          const v = code === 7 ? ((cr * 7 + cc * 13) & 3) : 0;
+          const v = code === 7 ? tufaVariant(cr, cc) : 0;
           ctx.save(); ctx.translate(cx, cy); ctx.scale(asc, asc); ctx.translate(-cx, -cy);
           drawTile(code, gx, gy, cell, 1, v);
           ctx.restore();
@@ -5988,7 +6167,7 @@ function drawFx(now) {
       for (let ci = 0; ci < f.cells.length; ci++) {
         const { i, code } = f.cells[ci], cr = Math.floor(i / 9), cc = i % 9;
         const gx = b.gx + cc * cell, gy = b.gy + cr * cell, cx = gx + cell / 2, cy = gy + cell / 2;
-        const v = code === 7 ? ((cr * 7 + cc * 13) & 3) : 0;
+        const v = code === 7 ? tufaVariant(cr, cc) : 0;
         const d = f.delayOf ? f.delayOf(i) : 0;
         if (Qw < d) {
           drawTile(code, gx, gy, cell, 1, v);
@@ -6347,6 +6526,100 @@ function drawDragSilhouetteShadow(id, x, y, s) {
   for (const [dr, dc] of p.cells) addRRPath(ctx, x + dc * s + shx + pad, y + dr * s + shy + pad, w, w, r);
   ctx.fill();
 }
+function drawWaterContact(b, cell, landWeights) {
+  // Batched pre-face wet contact darkening & thin broken cool meniscus strictly on occupied-to-open water boundaries inside the basin clip.
+  // Zero shared seams between touching tiles, zero uncommitted ghost contact, zero intrusion into empty cell [0.25..0.75] centers (CD-WF3-03 / W1-S5-10 / W3-S4-04 / W3-S2-04).
+  const gx = b.gx, gy = b.gy, board = S.board;
+  const still = !WATER.on;
+  const hFrac = S.mode === 'trail' ? 0 : (S.heat || 0) / 12;
+  const occBand = Math.max(2, cell * 0.115);
+  const darkBand = Math.max(1.5, cell * 0.085);
+  const menThick = Math.max(1.1, cell * 0.036);
+  const pad = cell * 0.06, span = cell - pad * 2;
+  const cameOff = Math.max(2, cell * 0.055), normOff = Math.max(0.5, cell * 0.015);
+  // 1. Batched dark wet base occlusion on exposed water sides (stronger on bottom/right shadow sides and in still fallback)
+  ctx.fillStyle = still ? 'rgba(2,12,16,.34)' : 'rgba(2,12,16,.28)';
+  ctx.beginPath();
+  for (let i = 0; i < 81; i++) {
+    if (!board[i]) continue;
+    const r = Math.floor(i / 9), c = i % 9, x = gx + c * cell, y = gy + r * cell;
+    if (r > 0 && !board[i - 9]) {
+      const o = r % 3 === 0 ? cameOff : normOff;
+      ctx.rect(x + pad, y - o - darkBand, span, darkBand);
+    }
+    if (c > 0 && !board[i - 1]) {
+      const o = c % 3 === 0 ? cameOff : normOff;
+      ctx.rect(x - o - darkBand, y + pad, darkBand, span);
+    }
+    if (r < 8 && !board[i + 9]) {
+      const o = (r + 1) % 3 === 0 ? cameOff : normOff;
+      ctx.rect(x + pad, y + cell + o, span, occBand);
+    }
+    if (c < 8 && !board[i + 1]) {
+      const o = (c + 1) % 3 === 0 ? cameOff : normOff;
+      ctx.rect(x + cell + o, y + pad, occBand, span);
+    }
+  }
+  ctx.fill();
+  // 2. Thin broken cool glancing water meniscus on lit exposed top/left edges (glaze & vent crisp; matte tufa restrained)
+  const rCol = Math.round(142 + hFrac * 42), gCol = Math.round(220 - hFrac * 18), bCol = Math.round(216 - hFrac * 48);
+  const menA = still ? 0.24 : 0.20;
+  ctx.fillStyle = 'rgba(' + rCol + ',' + gCol + ',' + bCol + ',' + menA.toFixed(2) + ')';
+  ctx.beginPath();
+  for (let i = 0; i < 81; i++) {
+    const code = board[i];
+    if (!code || code === 7) continue;
+    const r = Math.floor(i / 9), c = i % 9, x = gx + c * cell, y = gy + r * cell;
+    const mOff = Math.max(1.5, cell * 0.04);
+    if (r > 0 && !board[i - 9]) {
+      const o = (r % 3 === 0 ? cameOff : normOff) + mOff;
+      const my = y - o - menThick;
+      ctx.rect(x + cell * 0.10, my, cell * 0.34, menThick);
+      ctx.rect(x + cell * 0.56, my, cell * 0.28, menThick);
+    }
+    if (c > 0 && !board[i - 1]) {
+      const o = (c % 3 === 0 ? cameOff : normOff) + mOff;
+      const mx = x - o - menThick;
+      ctx.rect(mx, y + cell * 0.12, menThick, cell * 0.34);
+      ctx.rect(mx, y + cell * 0.58, menThick, cell * 0.26);
+    }
+  }
+  ctx.fill();
+  // 3. Restrained cool meniscus whisper on matte tufa exposed top/left edges (distinct from glazed ceramic)
+  ctx.fillStyle = 'rgba(' + rCol + ',' + gCol + ',' + bCol + ',' + (menA * 0.45).toFixed(2) + ')';
+  ctx.beginPath();
+  for (let i = 0; i < 81; i++) {
+    if (board[i] !== 7) continue;
+    const r = Math.floor(i / 9), c = i % 9, x = gx + c * cell, y = gy + r * cell;
+    const mOff = Math.max(1.5, cell * 0.04);
+    if (r > 0 && !board[i - 9]) {
+      const o = (r % 3 === 0 ? cameOff : normOff) + mOff;
+      ctx.rect(x + cell * 0.16, y - o - menThick, cell * 0.24, menThick);
+      ctx.rect(x + cell * 0.58, y - o - menThick, cell * 0.20, menThick);
+    }
+    if (c > 0 && !board[i - 1]) {
+      const o = (c % 3 === 0 ? cameOff : normOff) + mOff;
+      ctx.rect(x - o - menThick, y + cell * 0.18, menThick, cell * 0.24);
+      ctx.rect(x - o - menThick, y + cell * 0.58, menThick, cell * 0.20);
+    }
+  }
+  ctx.fill();
+  // 4. Mass-scaled landing contact deepening & waterline flare relaxing smoothly into static resting contact (0 in reducedMotion)
+  if (landWeights && landWeights.size) {
+    const ext = Math.max(1.5, cell * 0.045);
+    for (const [idx, w] of landWeights) {
+      if (w <= 0.02 || !board[idx]) continue;
+      const r = Math.floor(idx / 9), c = idx % 9, x = gx + c * cell, y = gy + r * cell;
+      ctx.fillStyle = 'rgba(2,12,16,' + (0.24 * w).toFixed(3) + ')';
+      ctx.beginPath();
+      if (r > 0 && !board[idx - 9]) { const o = r % 3 === 0 ? cameOff : normOff; ctx.rect(x + pad, y - o - darkBand - ext * w, span, darkBand + ext * w); }
+      if (c > 0 && !board[idx - 1]) { const o = c % 3 === 0 ? cameOff : normOff; ctx.rect(x - o - darkBand - ext * w, y + pad, darkBand + ext * w, span); }
+      if (r < 8 && !board[idx + 9]) { const o = (r + 1) % 3 === 0 ? cameOff : normOff; ctx.rect(x + pad, y + cell + o, span, occBand + ext * w); }
+      if (c < 8 && !board[idx + 1]) { const o = (c + 1) % 3 === 0 ? cameOff : normOff; ctx.rect(x + cell + o, y + pad, occBand + ext * w, span); }
+      ctx.fill();
+    }
+  }
+}
 function draw(now) {
   PERF.draws++;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -6411,13 +6684,24 @@ function draw(now) {
     }
   }
   // Basin-clipped 81-cell placed drawTile() loop so Row-8/Col-8 baked shadows never bleed across the brass bead or marble rim (W6-S4-02 / CD-WF3-04)
+  let landWeights = null;
+  if (activeLands) {
+    landWeights = new Map();
+    for (let li = 0; li < activeLands.length; li++) {
+      const { f, q } = activeLands[li], p = PIECES[f.id], cells = f.cells || p.cells, n = f.n || p.n;
+      const sp = landSpec(n), tr = landTransform(q, n);
+      const w = clamp01(tr.dy / Math.max(0.5, sp.dip)) * (0.55 + 0.45 * Math.min(1, n / 5));
+      if (w > 0.02) for (const [dr, dc] of cells) landWeights.set((f.r + dr) * 9 + (f.c + dc), w);
+    }
+  }
   ctx.save();
   ctx.beginPath(); ctx.rect(b.gx, b.gy, W9, W9); ctx.clip();
+  drawWaterContact(b, cell, landWeights);
   for (let i = 0; i < 81; i++) {
     const code = S.board[i];
     if (!code || (animSkip && animSkip.has(i))) continue;
     const r = Math.floor(i / 9), c = i % 9;
-    const v = code === 7 ? ((r * 7 + c * 13) & 3) : 0;
+    const v = code === 7 ? tufaVariant(r, c) : 0;
     drawTile(code, b.gx + c * cell, b.gy + r * cell, cell, 1, v);
   }
   // Post-static-tiles mini-pass: mass-weighted anisotropic ceramic squash-and-stretch pivoted around piece Center of Gravity over canonical cached sprites (CD-WF3-03 / W6-S5-03)
@@ -6435,7 +6719,7 @@ function draw(now) {
       for (const [dr, dc] of cells) {
         const r = f.r + dr, c = f.c + dc, code = S.board[r * 9 + c];
         if (!code) continue;
-        const v = code === 7 ? ((r * 7 + c * 13) & 3) : 0;
+        const v = code === 7 ? tufaVariant(r, c) : 0;
         drawTile(code, b.gx + c * cell, b.gy + r * cell, cell, 1, v);
       }
       ctx.restore();
@@ -6620,10 +6904,12 @@ float cell(vec2 p,float tt){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;
   float d=length(g+o-f);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
  return d2-d1;}
 void main(){
- vec2 uv=vec2(v.x,1.-v.y); vec2 q=uv; float ring=0.;
+ vec2 uv=vec2(v.x,1.-v.y); vec2 q=uv; float ring=0.; float trough=0.;
  for(int k=0;k<6;k++){vec4 r=rp[k]; if(r.w<=0.)continue; vec2 d=uv-r.xy; float dist=length(d); float age=r.z;
-  float front=.72*(1.-pow(1.-clamp(age/1.15,0.,1.),3.)); float w=sin((dist-front)*52.)*exp(-pow((dist-front)*9.,2.))*exp(-age*2.2)*r.w;
-  q+=normalize(d+1e-4)*w*.012; ring+=max(w,0.)*.42;}
+  float front=.72*(1.-pow(1.-clamp(age/1.15,0.,1.),3.));
+  float df=dist-front; float ds=df*9.;
+  float w=sin(df*52.)*exp(-(ds*ds))*exp(-age*2.2)*r.w;
+  q+=normalize(d+1e-4)*w*.012; ring+=max(w,0.); trough+=max(-w,0.);}
  float tt=t;
  vec2 w=q+vec2(sin(q.y*11.+tt*.9),cos(q.x*9.-tt*.8))*.035+vec2(sin(q.y*23.-tt*1.3),cos(q.x*19.+tt))*.012;
  vec2 sw=vec2(sin(tt*.1)*1.3,cos(tt*.1)*-.9);
@@ -6638,8 +6924,21 @@ void main(){
  col+=cCol*caus*(.42+.28*pool);
  col+=vec3(.025,.05,.05)*sin(q.x*31.+q.y*17.+tt*2.)*.22;
  col=mix(col,col*vec3(1.16,.94,.72)+uHeatRim*(.32+.68*(1.-pool)),heat*heat*.72);
- col+=uRippleCol*ring;
- gl_FragColor=vec4(clamp(col,0.,1.),1.);}`;
+ float tAmt=1.-exp(-trough*1.15);
+ col*=(1.-tAmt*.26);
+ float crest=1.-exp(-ring*.95);
+ vec3 cand=clamp(col+uRippleCol*(crest*.20),0.,1.);
+ vec3 lin=mix(cand/12.92,pow((cand+.055)/1.055,vec3(2.4)),step(vec3(.04045),cand));
+ float y=dot(lin,vec3(.2126,.7152,.0722));
+ float maxY=mix(.092,.078,heat*heat);
+ if(y>maxY){
+  vec3 blin=mix(col/12.92,pow((col+.055)/1.055,vec3(2.4)),step(vec3(.04045),col));
+  float by=dot(blin,vec3(.2126,.7152,.0722));
+  float room=max(0.,maxY-by);
+  float sc=y>by?clamp(room/(y-by),0.,1.):0.;
+  cand=mix(col,cand,sc);
+ }
+ gl_FragColor=vec4(clamp(cand,0.,1.),1.);}`;
   function setEraUniforms(gl, era) {
     const p = ERA_WATER[era] || ERA_WATER.ancient;
     gl.uniform3fv(W.u.deep, p.deep);
