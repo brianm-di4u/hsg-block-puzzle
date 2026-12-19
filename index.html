@@ -2299,7 +2299,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null }, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, earned: [], newEras: [], lightbox: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null }, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -5050,7 +5050,16 @@ function drawTray(now) {
     ctx.restore();
     const big = !!SAVE.settings.bigText;
     if (UI.kbd) text(String(k + 1), wx + 13, wy + 14, big ? 15 : 13, isHint ? '#E8FFF9' : isSel ? '#F7CF62' : 'rgba(233,226,207,.78)', 'center', 'sans', '700', false);
-    if (!t) continue;
+    if (!t) {
+      if (UI.tip && !UI.tip.modeOnly && !S.over && S.mode !== 'trail') {
+        const leftCnt = S.tray.filter(Boolean).length;
+        if (leftCnt > 0 && leftCnt < 3) {
+          const spentLbl = measureW('700 12px ' + FONT_SANS, '\u2713 placed') <= ww - 10 ? '\u2713 placed' : '\u2713';
+          text(spentLbl, cx, cy, 12, '#E2DDD0', 'center', 'sans', '700', false);
+        }
+      }
+      continue;
+    }
     const pillH = sl.h < 65 ? 16 : big ? 23 : 20;
     const p = PIECES[t.id], gm = slotPieceGeom(k, danger ? pillH + 4 : 0);
     if (UI.drag && UI.drag.slot === k && UI.drag.moved) {
@@ -5252,22 +5261,94 @@ function drawHintSightline(now) {
   ctx.beginPath(); ctx.arc(ex, ey, 4.2, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
+let modePulseTimer = 0;
+function clearModePulse() {
+  if (modePulseTimer) { clearTimeout(modePulseTimer); modePulseTimer = 0; }
+  if (UI.modePulse) { UI.modePulse = null; dirty = true; }
+}
+function startModePulse(mode, dur = 4500) {
+  clearModePulse();
+  if (mode !== 'daily' && mode !== 'springs') return;
+  const now = performance.now();
+  UI.modePulse = { mode, t0: now, dur };
+  dirty = true;
+  modePulseTimer = setTimeout(() => {
+    modePulseTimer = 0;
+    if (UI.modePulse && UI.modePulse.mode === mode) { UI.modePulse = null; dirty = true; }
+  }, dur + 20);
+}
+function modePulseActive(now = performance.now()) {
+  return !!(UI.modePulse && UI.modePulse.mode === S.mode && (fxNow(now) - UI.modePulse.t0) < UI.modePulse.dur);
+}
+function tipMarkedCells(now = performance.now()) {
+  if (S.scene !== 'game' || S.over || UI.drag) return [];
+  const tipGoalOn = !!(UI.tip && UI.tip.cur === 'goal');
+  const pulseOn = modePulseActive(now);
+  if (!tipGoalOn && !pulseOn) return [];
+  if (S.mode === 'springs') {
+    const out = [];
+    for (let i = 0; i < 81; i++) if (S.board[i] === 8) out.push(i);
+    return out;
+  }
+  if (S.mode === 'daily') {
+    const out = [];
+    for (let i = 0; i < 81; i++) if (S.board[i] === 7) out.push(i);
+    return out;
+  }
+  return tipGoalOn ? ['center-pool'] : [];
+}
 function drawTipZonePulseBoard(now) {
-  // Subtle in-canvas board zone pulses replacing static #tip::before CSS arrows (CD-WF2-03, W6-S2-01)
-  if (!UI.tip || !UI.tip.cur || S.scene !== 'game' || S.over || UI.drag) return;
-  if (UI.tip.cur !== 'goal') return;
+  // Subtle in-canvas board zone pulses anchored to real mode targets with shape + color (CD-WF2-03, CD-WF2-13, W2-S4-13 / W6-S2-02)
+  if (S.scene !== 'game' || S.over || UI.drag) return;
+  const tipGoalOn = !!(UI.tip && UI.tip.cur === 'goal');
+  const pulseOn = modePulseActive(now);
+  if (!tipGoalOn && !pulseOn) return;
   const b = LAY.board, cell = b.cell, red = reducedMotion();
-  const pulse = red ? 0.55 : 0.35 + 0.40 * (0.5 + 0.5 * Math.sin(fxNow(now) / 360));
+  const pulse = red ? 0.65 : 0.42 + 0.40 * (0.5 + 0.5 * Math.sin(fxNow(now) / 360));
   ctx.save();
   if (S.mode === 'springs') {
-    ctx.strokeStyle = 'rgba(130,250,232,' + pulse.toFixed(3) + ')';
-    ctx.lineWidth = Math.max(2, cell * 0.06);
+    const lw = Math.max(2, cell * 0.06);
     for (let i = 0; i < 81; i++) {
       if (S.board[i] !== 8) continue;
       const gx = b.gx + (i % 9 + 0.5) * cell, gy = b.gy + (Math.floor(i / 9) + 0.5) * cell;
-      ctx.beginPath(); ctx.arc(gx, gy, cell * (red ? 0.44 : 0.42 + 0.05 * pulse), 0, Math.PI * 2); ctx.stroke();
+      const r = cell * (red ? 0.44 : 0.42 + 0.05 * pulse);
+      ctx.strokeStyle = 'rgba(8,24,28,' + (pulse * 0.72).toFixed(3) + ')';
+      ctx.lineWidth = lw + 2;
+      ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(130,250,232,' + pulse.toFixed(3) + ')';
+      ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.stroke();
+      // 4 cardinal ticks distinguish circular vent collar from angular Daily tufa brackets in grayscale
+      const tk = Math.max(3, cell * 0.11);
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - r - tk * 0.35); ctx.lineTo(gx, gy - r + tk * 0.45);
+      ctx.moveTo(gx, gy + r - tk * 0.45); ctx.lineTo(gx, gy + r + tk * 0.35);
+      ctx.moveTo(gx - r - tk * 0.35, gy); ctx.lineTo(gx - r + tk * 0.45, gy);
+      ctx.moveTo(gx + r - tk * 0.45, gy); ctx.lineTo(gx + r + tk * 0.35, gy);
+      ctx.stroke();
     }
-  } else {
+  } else if (S.mode === 'daily') {
+    const pad = Math.max(2, cell * 0.07), arm = Math.max(5, cell * 0.24), lw = Math.max(2.2, cell * 0.065);
+    const traceBrackets = (x0, y0, x1, y1) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
+      ctx.moveTo(x1 - arm, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + arm);
+      ctx.moveTo(x0, y1 - arm); ctx.lineTo(x0, y1); ctx.lineTo(x0 + arm, y1);
+      ctx.moveTo(x1 - arm, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - arm);
+    };
+    ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+    for (let i = 0; i < 81; i++) {
+      if (S.board[i] !== 7) continue;
+      const x0 = b.gx + (i % 9) * cell + pad, y0 = b.gy + Math.floor(i / 9) * cell + pad;
+      const x1 = b.gx + (i % 9 + 1) * cell - pad, y1 = b.gy + (Math.floor(i / 9) + 1) * cell - pad;
+      ctx.strokeStyle = 'rgba(8,24,28,' + (pulse * 0.78).toFixed(3) + ')';
+      ctx.lineWidth = lw + 2.2;
+      traceBrackets(x0, y0, x1, y1); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,242,204,' + Math.min(0.95, pulse + 0.12).toFixed(3) + ')';
+      ctx.lineWidth = lw;
+      traceBrackets(x0, y0, x1, y1); ctx.stroke();
+    }
+  } else if (tipGoalOn) {
     ctx.strokeStyle = 'rgba(247,207,98,' + (pulse * 0.85).toFixed(3) + ')';
     ctx.lineWidth = 2.4;
     rr(ctx, b.gx + 3 * cell + 1.5, b.gy + 3 * cell + 1.5, cell * 3 - 3, cell * 3 - 3, 6);
@@ -6180,7 +6261,7 @@ function needsAnim(now = performance.now()) {
   if (reducedMotion()) return false;
   if (UI.hoverSlot >= 0 && now - UI.hoverAt < 140) return true;
   if (now - UI.lastInput >= 30000) return false; // uniform 30s idle sleep across Springs vents, Boiling, and live water (W3-P-N02)
-  return S.board.includes(8) || S.heat >= 4 || WATER.on || !!UI.ghost || !!UI.hint || UI.inviteSlot >= 0 || !!(UI.tip && UI.tip.cur);
+  return S.board.includes(8) || S.heat >= 4 || WATER.on || !!UI.ghost || !!UI.hint || UI.inviteSlot >= 0 || !!(UI.tip && UI.tip.cur) || modePulseActive(now);
 }
 let lastDraw = 0, lastFrame = 0;
 // Low-end safety net: require 2 consecutive slow 60-frame windows (>38 ms) to latch PERF.autoLite, resetting cleanly on Effects: Full (W6-S6-01).
@@ -6215,6 +6296,7 @@ function failSafe() {
     clearGoalToasts();
     if (UI.confirm) { UI.confirm = null; $('sc-confirm').classList.remove('on'); syncInertness(); }
     if (UI.tip) { clearTimeout(UI.tip.timer); UI.tip = null; tipRender(); }
+    clearModePulse();
     UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
     syncGauges(true);
@@ -6557,6 +6639,7 @@ function toast(title, body, ms = 4500, opts = null) {
 function hideToast(force = false) {
   const el = $('toast');
   if (!force && el.classList.contains('above')) return;
+  if (force) clearModePulse();
   clearTimeout(toastTimer); toastTimer = 0; toastEndsAt = 0;
   chan1ToastCur = null; pausedToast = null;
   if (force) pausedAboveRem = 0;
@@ -6730,6 +6813,7 @@ function newGame(opts = {}) {
   }
   clearSuspendedNotices();
   hideToast();
+  clearModePulse();
   clearGoalToasts();
   UI.earned = [];
   UI.newEras = [];
@@ -6738,10 +6822,17 @@ function newGame(opts = {}) {
   if (mode === 'trail') {
     const L = LEVELS.find(l => l.id === S.level);
     toast(L.name, L.hint, 5000);
-  } else if (!kept && !UI.tip && mode === 'springs') toast('Springs', 'Open all 47 vents: complete a vent’s row, column or pool.', 4500);
-  else if (!kept && !UI.tip && mode === 'daily') toast('Daily Soak', 'Today’s board on this device, ' + dayLabel(S.daily) + '. A new one comes at midnight here. One best score per day.', 4500);
+  } else if (!kept && !UI.tip && mode === 'springs') {
+    toast('Springs', 'Open all 47 vents: complete a vent’s row, column or pool.', 4500);
+    startModePulse('springs');
+  } else if (!kept && !UI.tip && mode === 'daily') {
+    toast('Daily Soak', 'Today’s board on this device, ' + dayLabel(S.daily) + '. A new one comes at midnight here. One best score per day.', 4500);
+    startModePulse('daily');
+  }
   if (droppedBadRun) badResumeToast(false, [mode]);
-  announce('New ' + modeLabel() + ' game. ' + trayDesc() + (UI.tip && UI.tip.cur ? ' Tip: ' + tipText(UI.tip.cur) : ''));
+  const modeCueSpoken = (!kept && !UI.tip && mode === 'daily') ? 'Clear 8 tufa stones in rows, columns or pools. '
+    : (!kept && !UI.tip && mode === 'springs') ? 'Open all 47 vents: complete a vent’s row, column or pool. ' : '';
+  announce('New ' + modeLabel() + ' game. ' + modeCueSpoken + trayDesc() + (UI.tip && UI.tip.cur ? ' Tip: ' + tipText(UI.tip.cur) : ''));
   return S;
 }
 // "· Relaxed" or "· Master" after the mode name; Standard says nothing, as before.
@@ -6851,7 +6942,7 @@ function doPlace(slot, r, c) {
   clearHintExpireTimer();
   if (S.undoStack.length > (S.mode === 'trail' ? 60 : 3)) S.undoStack.shift();
   if (res.newRound && S.mode !== 'trail' && S.round > (S.refilledRound || 1)) { S.undoLeft = S.mode === 'daily' ? 1 : SAVE.settings.undo; S.refilledRound = S.round; S.undoSpent = false; }
-  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.cur = null; UI.inviteSlot = -1; UI.touchTapCount = 0;
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.cur = null; UI.inviteSlot = -1; UI.touchTapCount = 0; clearModePulse();
   const b = LAY.board, cell = b.cell;
   const cx = b.gx + (c + PIECES[res.id].wd / 2) * cell, cy = b.gy + (r + PIECES[res.id].h / 2) * cell;
   res.at = [r + (PIECES[res.id].h - 1) / 2, c + (PIECES[res.id].wd - 1) / 2];
@@ -6940,7 +7031,7 @@ function doPlace(slot, r, c) {
   }
   if (res.ventsSpawned && res.ventsSpawned.length) msg += res.ventsSpawned.length > 1 ? res.ventsSpawned.length + ' new vents surfaced. ' : 'New vent surfaced. ';
   if (S.over) msg += S.won ? 'Goal reached!' : 'No room left. Game over.';
-  else msg += trayDesc();
+  else msg += (res.newRound ? 'New tray dealt. ' : '') + trayDesc();
   if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over) msg+=' '+tipText(UI.tip.cur);
   announce(msg,{commit:true});
   syncGauges(false, { prevHeat: snap.heat, G: res.G });
@@ -7248,6 +7339,9 @@ function tipGoal() {
   if (S.mode === 'daily') return 'Dissolve 8 tufa in rows, columns or pools: ' + act;
   return 'Fill a row, column or 3×3 pool: ' + act;
 }
+function canAnnounceRefill() {
+  return !S.over && S.tray.filter(Boolean).length === 1 && (S.mode !== 'trail' || S.queue.length > 0);
+}
 function tipText(k) {
   if (k === 'goal') return tipGoal();
   if (k === 'verb') {
@@ -7256,6 +7350,7 @@ function tipText(k) {
     return 'Drag a piece from the tray onto the board.';
   }
   if (k === 'heat') return 'A clear heats the water. Scores rise.';
+  if (canAnnounceRefill()) return '1 left: place all 3 to refill. Pieces never turn.';
   return 'Pieces never turn. The game ends when none fit.';
 }
 function teachingBusy() {
@@ -7300,6 +7395,10 @@ function tipShow(k) {
     }
   }
   clearTimeout(t.timer); t.cur = k; t.shown.add(k); t.pausedRem = 0; t.timer = 0; t.endsAt = 0;
+  if (k === 'goal' && !SAVE.hints.all && (S.mode === 'classic' || S.mode === 'daily' || S.mode === 'springs') && !SAVE.hints['mode-' + S.mode]) {
+    SAVE.hints['mode-' + S.mode] = true;
+    persist();
+  }
   if (S.scene !== 'game' || S.over || UI.confirm || document.hidden) {
     t.pausedRem = TIP_MS[k];
     tipRender();
@@ -7321,25 +7420,40 @@ function tipExpire(k) {
   t.cur = null; tipRender();
   if (t.shown.size >= 4 || t.placed >= TIP_END_PLACEMENTS) tipEnd();
 }
-function tipEnd() {
+function tipEnd(skipped = false) {
   const t = UI.tip; if (!t) return;
-  clearTimeout(t.timer); UI.tip = null; UI.inviteSlot = -1; tipRender();
-  if (!SAVE.settings.tipsSeen) { SAVE.settings.tipsSeen = true; persist(); }
+  clearTimeout(t.timer);
+  const modeOnly = !!t.modeOnly, wasActive = !SAVE.settings.tipsSeen && !modeOnly;
+  UI.tip = null; UI.inviteSlot = -1; tipRender();
+  let changed = false;
+  if (!skipped && wasActive && !SAVE.hints.all && !SAVE.hints['tips-done']) { SAVE.hints['tips-done'] = true; changed = true; }
+  if (!SAVE.settings.tipsSeen) { SAVE.settings.tipsSeen = true; changed = true; }
+  if (changed) persist();
 }
 function tipStart(off) {
   if (UI.tip) clearTimeout(UI.tip.timer);
   UI.tip = null; tipRender();
-  if (off || SAVE.settings.tipsSeen) return;
-  UI.tip = { cur: null, shown: new Set(), placed: 0, timer: 0, endsAt: 0, pausedRem: 0 };
-  tipShow('goal');
+  if (off) return;
+  if (!SAVE.settings.tipsSeen) {
+    UI.tip = { cur: null, shown: new Set(), placed: 0, modeOnly: false, timer: 0, endsAt: 0, pausedRem: 0 };
+    tipShow('goal');
+    return;
+  }
+  if ((S.mode === 'daily' || S.mode === 'springs') && !SAVE.hints.all && SAVE.hints['tips-done'] && !SAVE.hints['mode-' + S.mode]) {
+    UI.tip = { cur: null, shown: new Set(['verb', 'heat', 'rule']), placed: 0, modeOnly: true, timer: 0, endsAt: 0, pausedRem: 0 };
+    tipShow('goal');
+  }
 }
-function tipPicked() { const t = UI.tip; if (t && t.cur === 'goal') tipShow('verb'); }
+function tipPicked() { const t = UI.tip; if (t && t.cur === 'goal' && !t.modeOnly) tipShow('verb'); }
 function tipAfterPlace(res) {
   const t = UI.tip; if (!t) return;
   t.placed++;
-  if (t.placed >= TIP_END_PLACEMENTS) return tipEnd();
+  if (t.modeOnly) return tipEnd(false);
+  if (t.placed >= TIP_END_PLACEMENTS) return tipEnd(false);
+  const left = S.tray.filter(Boolean).length;
   if (res.G && !t.shown.has('heat')) tipShow('heat');
-  else if (!teachesHeat() && t.placed >= 2 && !t.shown.has('rule')) tipShow('rule');
+  else if (!teachesHeat() && !t.shown.has('rule') && ((left === 1 && !S.over && !res.newRound) || t.placed >= 2)) tipShow('rule');
+  else if (t.cur === 'rule' && res.newRound) tipRender();
   else if (t.cur === 'goal' || t.cur === 'verb') { t.cur = null; tipRender(); }
 }
 function replayTips() {
@@ -9059,7 +9173,7 @@ function wireDom() {
   $('b-clue').addEventListener('click', readClue);
   $('clue-close').addEventListener('click', closeClue);
   $('clue-sheet').addEventListener('cancel', e => { e.preventDefault(); closeClue(); });
-  $('tip-skip').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); tipEnd(); cv.focus({ preventScroll: true }); });
+  $('tip-skip').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); tipEnd(true); cv.focus({ preventScroll: true }); });
   $('tip').addEventListener('click', e => { if (e.target === $('tip-skip') || !UI.tip) return; audioInit(); sfx('click', { dir: -1 }); dismissTip(); });
   for (const el of [$('toast'),$('achtoast')]) {
     wirePostDragTap(el);
@@ -10095,6 +10209,7 @@ window.__game = {
     cancelTurnTimers();
     cancelCountUp();
     clearSuspendedNotices();
+    clearModePulse();
     clearGoalToasts();
     Object.assign(S, JSON.parse(JSON.stringify(s)));
     if (s.board) S.board = s.board.slice();
@@ -10150,7 +10265,7 @@ window.__game = {
       case 'toast': toast(a[0], a[1], a[2], a[3]); return true;
       case 'hideToast': hideToast(true); return true;
       case 'save': return JSON.parse(JSON.stringify(SAVE));
-      case 'tips': return { on: !!UI.tip, cur: UI.tip ? UI.tip.cur : null, text: UI.tip && UI.tip.cur ? tipText(UI.tip.cur) : '', shown: UI.tip ? [...UI.tip.shown] : [], visible: $('tip').classList.contains('on'), seen: SAVE.settings.tipsSeen };
+      case 'tips': return { on: !!UI.tip, cur: UI.tip ? UI.tip.cur : null, text: UI.tip && UI.tip.cur ? tipText(UI.tip.cur) : '', shown: UI.tip ? [...UI.tip.shown] : [], visible: $('tip').classList.contains('on'), seen: SAVE.settings.tipsSeen, modeOnly: !!(UI.tip && UI.tip.modeOnly), modePulse: modePulseActive() ? { mode: UI.modePulse.mode } : null, markedCells: tipMarkedCells() };
       case 'goals': return { earned: { ...SAVE.ach }, streak: dailyStreak(), longest: dailyLongest(), queue: goalQueue.length };
       case 'input': UI.input = a[0]; if (UI.tip) tipRender(); return UI.input;
       case 'resumeSaved': resumeSaved(a[0]); return S.scene;
