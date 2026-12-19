@@ -601,7 +601,7 @@ tests.push(
       t.expect(/Springs/i.test(tipsByMode.spEarly) && /vent/i.test(tipsByMode.spEarly), 'Springs early-loss tip mentions vents: ' + tipsByMode.spEarly);
       t.expect(/vent/i.test(tipsByMode.spZero) && /\+1 heat/.test(tipsByMode.spZero), 'Springs 0-vent tip explains opening vents: ' + tipsByMode.spZero);
       t.expect(/4 on board/.test(tipsByMode.spCrowded), 'Springs crowded-vents tip names pileup: ' + tipsByMode.spCrowded);
-      t.expect(/Final 10 surge/i.test(tipsByMode.spFinal10), 'Springs Final-10 loss tip coaches surge: ' + tipsByMode.spFinal10);
+      t.expect(/Act III surge/i.test(tipsByMode.spFinal10), 'Springs Act III loss tip coaches surge: ' + tipsByMode.spFinal10);
       t.expect(/32 left to 47/.test(tipsByMode.spMid), 'Springs mid-run tip coaches vent routing: ' + tipsByMode.spMid);
       t.expect(/opening tufa/i.test(tipsByMode.dailyTufa) && /\+150/.test(tipsByMode.dailyTufa), 'Daily tufa tip explains sweep bonus: ' + tipsByMode.dailyTufa);
 

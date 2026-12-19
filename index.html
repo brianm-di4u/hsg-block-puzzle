@@ -142,7 +142,11 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 #hud #b-clue{flex-direction:column;gap:0;padding:2px 4px;line-height:1.1;font-size:12px;font-weight:750}
 #hud #b-clue svg{width:19px;height:19px;color:#F7CF62}
 #hud.mixed #h-goal{justify-content:center;gap:3px}
-#hud.mixed #h-goal span{font:700 clamp(12px,3.6vw,16px)/1.1 var(--font-sans);text-transform:none;letter-spacing:0;margin:0}
+#hud.mixed #h-goal span{display:inline-flex;align-items:center;gap:4px;font:700 clamp(12px,3.6vw,16px)/1.1 var(--font-sans);text-transform:none;letter-spacing:0;margin:0}
+#hud.mixed #h-goal-lbl::before,#hud.mixed #h-goal-num::before{content:"";flex:none;width:11px;height:11px;display:inline-block;background-size:contain;background-repeat:no-repeat;background-position:center}
+#hud.mixed #h-goal-lbl::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Crect x='1' y='1' width='10' height='10' rx='2' fill='%23C8C3B6' stroke='%235A554B' stroke-width='1.2'/%3E%3Ccircle cx='4.2' cy='4.5' r='1.1' fill='%234A453C'/%3E%3Ccircle cx='7.8' cy='7.4' r='1.3' fill='%234A453C'/%3E%3C/svg%3E")}
+#hud.mixed #h-goal-num::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='4.6' fill='%232A9D8F' stroke='%23F7CF62' stroke-width='1.5'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='%230A2A31'/%3E%3C/svg%3E")}
+#hud.mixed #h-goal .done-part{color:#B8E6CD}
 #clue-sheet{position:fixed;inset:calc(env(safe-area-inset-top) + 3px) 0 auto;margin:0 auto;width:min(610px,calc(100% - 2 * var(--edge-guard,12px) - env(safe-area-inset-left) - env(safe-area-inset-right)));max-width:calc(100% - 16px);padding:5px 8px;gap:8px;align-items:center;background:#0A2429;color:#FFF7E0;border:1px solid #E7C875;border-radius:14px;box-shadow:0 4px 16px #061A1F80}
 #clue-sheet[open]{display:flex}
 #clue-sheet::backdrop{background:transparent}
@@ -528,6 +532,8 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   #hud.stack .stat .num{font-size:17px}
   #hud.stack .stat.score .num{font-size:19px}
   #hud.stack.extended .stat .num{font-size:16px}
+  #hud.stack.mixed #h-goal{flex-direction:row;gap:12px}
+  #hud.stack.mixed #h-goal span{font-size:15px}
   #hud.stack #b-sound{margin:0}
 }
 /* Elevated 4,400-year groundwater aquifer bar & interactive 5-col (<500px) / 6-col (>=500px) >=44px Daily calendar (CD-WF5-05, W6-S2-03) */
@@ -794,7 +800,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <ul>
         <li><b>Classic</b>: endless, exclusive home of the 7-era climb (0 to 4,000) and Era Postcards, transforming the backdrop, music and ambience; higher scores also bring trickier pieces up through High Flow (5,500) and Peak Flow (8,000).</li>
         <li><b>Daily Soak</b>: today’s board is made on this device from your clock’s date under a date-seeded Era of the Day, with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), escalating rounds, Bronze (2,500), Silver (5,500) and Gold (9,000) par milestones, and the same dated sequence of pieces for everyone on that day — redrawing a fresh tray only if none of its three pieces can fit on the floor, without shifting later trays. A new board comes at your midnight, and one best score per day counts; finish without Undo or Hint for a Pure Soak badge.</li>
-        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Acts I–III across 0–19, 20–35, and the Final 10 surge at 36–47). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Open all 47 to win. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
+        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Acts I–III across 0–19, 20–35, and Act III Full Surge at 36–47 — the final 11 springs). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Open all 47 to win. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
         <li><b>Difficulty</b> (Settings): Relaxed serves more small pieces and keeps the rescue deal strong; Master serves more big ones and thins it. It applies to Classic and Springs, each difficulty keeps its own best, and Daily Soak and Spring Trail are the same for everyone.</li>
         <li><b>Spring Trail</b>: 12 Bathhouse Row landmarks plus 12 Spring Science mastery boards — pure spatial deduction with a visible Up Next piece queue, zero arcade Score or Heat, and unlimited Undo graded by stars (earn Row Walker on Ring 1 and Trail Master on all 24).</li>
       </ul>
@@ -1105,7 +1111,7 @@ const SPRINGS_ACTS = [
   null,
   { id: 1, name: 'Valley of Vapors', sub: 'Act I · Opening Vents', range: '0–19' },
   { id: 2, name: 'Rising Vapors',    sub: 'Act II · Halfway Surge', range: '20–35' },
-  { id: 3, name: 'Final 10 Springs', sub: 'Act III · Full Surge', range: '36–47' },
+  { id: 3, name: 'Final 11 Springs', sub: 'Act III · Full Surge', range: '36–47' },
 ];
 function springsAct(n) { return n >= 36 ? 3 : n >= 20 ? 2 : 1; }
 function diffOf(g) { return (g.mode === 'classic' || g.mode === 'springs') && DIFFICULTIES.includes(g.diff) ? g.diff : 'standard'; }
@@ -3671,7 +3677,8 @@ function computeLayout() {
   } else {
     // Tip visibility and reserved space have different lifetimes during a move.
     const phone = VW <= 430;
-    const stripH = big ? 66 : 58;
+    const mixedTrail = S && S.mode === 'trail' && trailGoalStr(S) === 'stones+vents';
+    const stripH = mixedTrail ? (big ? 86 : 74) : (big ? 66 : 58);
     // Reserve the current lesson and the longest following cue while a finger owns the tray.
     const lesson = $('tip'), lessonBottom = Math.max(12, INS.b) - INS.b;
     const tipRoom = UI.lastTipRoom && S.mode !== 'trail'
@@ -4354,6 +4361,14 @@ function trailGoalStr(g = S) {
   if (typeof g?.goal === 'string' && g.goal) return g.goal;
   return LEVELS.find(l => l.id === g?.level)?.goal || '';
 }
+function trailStarStatus(undos = S.undosUsed || 0) {
+  const st = trailStars(undos);
+  const base = 'Worth ' + st + (st === 1 ? ' star' : ' stars');
+  if (undos === 0) return base + ' (next undo drops to 2 stars).';
+  if (undos === 1) return base + ' (1 undo used; 1 more undo keeps 2 stars).';
+  if (undos === 2) return base + ' (2 undos used; next undo drops to 1 star).';
+  return base + ' (' + undos + ' undos used; minimum 1 star).';
+}
 function goalText() {
   if (S.mode === 'springs') return 'Springs opened ' + Math.min(47, S.springs) + ' / 47';
   if (S.mode === 'trail') {
@@ -4362,7 +4377,10 @@ function goalText() {
     let g = '';
     if (goal === 'stones') g = 'Clear the tufa: ' + count(S.board, 7) + ' left';
     else if (goal === 'vents') g = 'Open the vents: ' + count(S.board, 8) + ' left';
-    else if (goal === 'stones+vents') g = 'Tufa ' + count(S.board, 7) + ' · vents ' + count(S.board, 8);
+    else if (goal === 'stones+vents') {
+      const st = count(S.board, 7), vn = count(S.board, 8);
+      g = (st > 0 ? 'Tufa ' + st : 'Tufa 0 (cleared)') + ' · ' + (vn > 0 ? 'vents ' + vn : 'vents 0 (cleared)');
+    }
     else if (goal.startsWith('lines:')) g = 'Clear ' + goal.slice(6) + ' groups: ' + S.groups + ' done';
     else g = 'Solve the puzzle';
     return g + ' · ' + left + ' piece' + (left === 1 ? '' : 's');
@@ -4402,7 +4420,7 @@ function infoLine() {
   const showModePrefix = VW <= 640;
   if (S.mode === 'springs' && LAY && !LAY.land) {
     const act = springsAct(S.springs || 0), rem = Math.max(0, 47 - Math.min(47, S.springs || 0));
-    const note = act === 1 ? 'Act I · Act II at 20' : act === 2 ? 'Act II · Final 10 at 36' : 'Act III · ' + (rem > 0 ? rem + ' left' : 'All flowing');
+    const note = act === 1 ? 'Act I · ' + rem + ' left · Act II at 20' : act === 2 ? 'Act II · ' + rem + ' left · Act III at 36' : 'Act III · ' + (rem > 0 ? rem + ' left' : 'All flowing');
     return showModePrefix ? 'Springs' + diffSuffix(S) + ' · ' + note : note;
   }
   if (S.mode === 'trail' && LAY && !LAY.land) {
@@ -4410,6 +4428,11 @@ function infoLine() {
     const left = S.tray.filter(Boolean).length + S.queue.length;
     const pTxt = left + ' piece' + (left === 1 ? '' : 's') + ' left';
     const undos = S.undosUsed || 0;
+    if (trailGoalStr(S) === 'stones+vents') {
+      const st = count(S.board, 7), vn = count(S.board, 8);
+      const obj = (st > 0 ? st + ' tufa' : '0 tufa ✓') + ' · ' + (vn > 0 ? vn + (vn === 1 ? ' vent' : ' vents') : '0 vents ✓');
+      return showModePrefix ? 'Spring Trail · ' + (lv ? lv.name + ' · ' : '') + obj + ' · ' + pTxt : obj + ' · ' + pTxt + ' · ' + undos + (undos === 1 ? ' undo' : ' undos');
+    }
     return showModePrefix ? 'Spring Trail · ' + (lv ? lv.name + ' · ' : '') + pTxt : pTxt + ' · ' + undos + (undos === 1 ? ' undo' : ' undos');
   }
   const gt = goalText(), mode = modeLabel();
@@ -4458,6 +4481,26 @@ function drawMiniPiece(id, cx, cy, maxW, maxH, maxCell = 13) {
     if (s >= 6) { ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x + 1, y + 1, Math.max(1, w - 2), Math.max(1, w * 0.22)); ctx.fillStyle = col; }
   }
 }
+function drawMaterialMark(kind, cx, cy, r) {
+  ctx.save();
+  if (kind === 'tufa') {
+    const s = r * 1.9;
+    ctx.fillStyle = '#C8C3B6';
+    rr(ctx, cx - s / 2, cy - s / 2, s, s, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#5A554B'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#4A453C';
+    ctx.beginPath(); ctx.arc(cx - r * 0.3, cy - r * 0.2, Math.max(1, r * 0.22), 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + r * 0.32, cy + r * 0.28, Math.max(1.1, r * 0.26), 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#2A9D8F';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#F7CF62'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.fillStyle = '#0A2A31';
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.36, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
 function drawTrailInfo(lv) {
   const I = LAY.info, stars = trailStars(S.undosUsed || 0), undos = S.undosUsed || 0, big = !!SAVE.settings.bigText;
   const trays = [];
@@ -4473,7 +4516,12 @@ function drawTrailInfo(lv) {
     const lblFs = big && pw >= 80 ? 14 : 12;
     text('STAKE', cx, py + 12, lblFs, '#E9E2CF', 'center', 'sans', '700', false);
     text(starText(stars), cx, py + (ph >= 60 ? ph * 0.50 : ph * 0.64), big && pw >= 84 ? 18 : 16, '#F7CF62', 'center', 'display', '700', false);
-    if (ph >= 60) text(undos === 0 ? '0 undos' : undos + (undos === 1 ? ' undo' : ' undos'), cx, py + ph - 11, lblFs, '#E2DDD0', 'center', 'sans', '', false);
+    if (ph >= 60) {
+      const stakeSub = undos === 0 ? 'Next undo: 2★' : undos === 1 ? '1 undo · 2★' : undos === 2 ? 'Next undo: 1★' : undos + ' undos';
+      const fallbackSub = undos === 0 ? '0 undos' : undos + (undos === 1 ? ' undo' : ' undos');
+      const subText = measureW(lblFs + 'px ' + FONT_SANS, stakeSub) <= pw - 6 ? stakeSub : fallbackSub;
+      text(subText, cx, py + ph - 11, lblFs, '#E2DDD0', 'center', 'sans', '', false);
+    }
     // Visible Up Next S.queue silhouette rail grouped by upcoming tray
     const qy = py + ph + 10;
     text('UP NEXT', cx, qy + 8, lblFs, '#E9E2CF', 'center', 'sans', '700', false);
@@ -4533,12 +4581,41 @@ function drawTrailInfo(lv) {
     }
     const remaining = S.tray.filter(Boolean).length + S.queue.length;
     const supply = remaining + (remaining === 1 ? ' piece' : ' pieces');
-    const lines = [infoLine(), (lv ? lv.name + ' · ' : '') + supply, supply];
-    const fits = (s, fs) => measureW(fs + 'px ' + FONT_SANS, s) <= I.w - 20;
-    const line = lines.find(s => fits(s, 12)) || supply;
-    let fs = big ? 16 : 14;
-    while (fs > 12 && !fits(line, fs)) fs--;
-    text(line, I.x + 10, I.y + I.h - (big ? 16 : 15), fs, '#E2DDD0', 'left', 'sans');
+    const supplyLeft = supply + ' left';
+    const fits = (s, fs, wt = '') => measureW((wt ? wt + ' ' : '') + fs + 'px ' + FONT_SANS, s) <= I.w - 20;
+    if (trailGoalStr(S) === 'stones+vents') {
+      // Reserve top forecast row first, then render labeled tufa & vent counts with matching marks above level & piece supply (W2-P-N04 / W6-S4-15).
+      const st = count(S.board, 7), vn = count(S.board, 8);
+      const tufaTxt = st > 0 ? st + ' tufa' : '0 tufa ✓';
+      const ventTxt = vn > 0 ? vn + (vn === 1 ? ' vent' : ' vents') : '0 vents ✓';
+      const sepTxt = ' · ';
+      const matY = sy + sh + (big ? 16 : 13);
+      let mfs = big ? 15 : 13;
+      const markR = big ? 5.5 : 5, iconSpan = markR * 2 + 5;
+      while (mfs > 12 && (iconSpan * 2 + measureW('700 ' + mfs + 'px ' + FONT_SANS, tufaTxt + sepTxt + ventTxt)) > I.w - 20) mfs--;
+      let x = I.x + 10;
+      drawMaterialMark('tufa', x + markR, matY, markR);
+      x += iconSpan;
+      text(tufaTxt, x, matY, mfs, st > 0 ? '#FFF7E0' : '#B8E6CD', 'left', 'sans', '700', false);
+      x += measureW('700 ' + mfs + 'px ' + FONT_SANS, tufaTxt);
+      text(sepTxt, x, matY, mfs, '#E2DDD0', 'left', 'sans', '700', false);
+      x += measureW('700 ' + mfs + 'px ' + FONT_SANS, sepTxt);
+      drawMaterialMark('vent', x + markR, matY, markR);
+      x += iconSpan;
+      text(ventTxt, x, matY, mfs, vn > 0 ? '#9FF2E4' : '#B8E6CD', 'left', 'sans', '700', false);
+
+      const supLines = [(lv ? lv.name + ' · ' : '') + supplyLeft, (lv ? lv.name + ' · ' : '') + supply, supplyLeft, supply];
+      const supLine = supLines.find(s => fits(s, 12)) || supply;
+      let sfs = big ? 15 : 13;
+      while (sfs > 12 && !fits(supLine, sfs)) sfs--;
+      text(supLine, I.x + 10, I.y + I.h - (big ? 13 : 12), sfs, '#E2DDD0', 'left', 'sans');
+    } else {
+      const lines = [infoLine(), (lv ? lv.name + ' · ' : '') + supply, supply];
+      const line = lines.find(s => fits(s, 12)) || supply;
+      let fs = big ? 16 : 14;
+      while (fs > 12 && !fits(line, fs)) fs--;
+      text(line, I.x + 10, I.y + I.h - (big ? 16 : 15), fs, '#E2DDD0', 'left', 'sans');
+    }
   }
 }
 function syncGauges(snap = false, opts = null) {
@@ -4655,7 +4732,7 @@ function drawInfo(now) {
     if (S.mode === 'springs') {
       const act = springsAct(S.springs || 0), actInfo = SPRINGS_ACTS[act];
       const rem = Math.max(0, 47 - Math.min(47, S.springs));
-      const actNote = act === 1 ? ' · Act II at 20' : act === 2 ? ' · Final 10 at 36' : rem > 0 ? ' · ' + rem + ' left' : ' · All flowing';
+      const actNote = act === 1 ? ' · ' + rem + ' left · Act II at 20' : act === 2 ? ' · ' + rem + ' left · Act III at 36' : rem > 0 ? ' · ' + rem + ' left' : ' · All flowing';
       const full = actInfo.name + ' · Act ' + ['', 'I', 'II', 'III'][act] + ' · ' + goalText() + actNote;
       const mid = 'Act ' + ['', 'I', 'II', 'III'][act] + ' · ' + goalText() + actNote;
       cands = LAY.short ? [mid, goalText() + actNote, goalText()] : [full, mid, goalText()];
@@ -6698,10 +6775,11 @@ function boardSummary() {
   let head = '';
   if (S.mode === 'trail') {
     const L = LEVELS.find(l => l.id === S.level);
-    head = (L ? L.name + '. ' : 'Spring Trail. ') + goalText() + '. Worth ' + trailStars(S.undosUsed) + ' stars.';
-    if (S.queue.length) head += ' Up next: ' + S.queue.map(trailPieceDesc).join('; ') + '.';
+    head = (L ? L.name + '. ' : 'Spring Trail. ') + goalText() + '. ' + trailStarStatus(S.undosUsed || 0);
+    head += S.queue.length ? ' Up next: ' + S.queue.map(trailPieceDesc).join('; ') + '.' : ' Last tray.';
   } else if (S.mode === 'springs') {
-    head = 'Springs: ' + S.springs + ' of 47 vents opened. Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
+    const spOpened = Math.min(47, S.springs || 0), spRem = Math.max(0, 47 - spOpened), spAct = springsAct(spOpened);
+    head = 'Springs, Act ' + ['', 'I', 'II', 'III'][spAct] + ': ' + spOpened + ' of 47 vents opened, ' + spRem + ' remaining. Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
   } else if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
     const tufaTxt = tufaLeft > 0 ? tufaLeft + (tufaLeft === 1 ? ' tufa stone left.' : ' tufa stones left.') : 'All 8 tufa stones cleared.';
@@ -6809,8 +6887,8 @@ function doPlace(slot, r, c) {
   } else if (S.mode === 'springs' && !S.won) {
     const actNow = springsAct(S.springs), actPrev = springsAct(snap.springs);
     if (actNow > actPrev) {
-      const info = SPRINGS_ACTS[actNow];
-      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Final 10 surge: vents rise faster across the valley.' : 'Valley pressure rises; two vents surface each round.', 4800);
+      const info = SPRINGS_ACTS[actNow], remNow = Math.max(0, 47 - Math.min(47, S.springs));
+      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): vents rise faster across the valley.' : 'Valley pressure rises; two vents surface each round.', 4800);
       sfx('heat', { tier: actNow + 2, at: 0.28 }); bgKey = ''; boardKey = ''; audioMood();
     }
   }
@@ -7395,6 +7473,7 @@ function fillOver() {
   if (UI.newBest && countDur > 0 && !redOver) ovNew.style.setProperty('--shine-delay', Math.round(countDur) + 'ms');
   else ovNew.style.removeProperty('--shine-delay');
   const rows = [['Groups cleared', S.groups], ['Pieces placed', S.placed]];
+  if (trail && !won) rows.unshift(['Remaining goal', goalText()]);
   if (!trail) {
     rows.push(['Hottest water', S.bestHeat >= 12 ? '143°F (boiling)' : tempF(S.bestHeat) + '°F']);
     if (S.mode === 'classic') rows.push(['Era reached', ERAS[S.era].name]);
@@ -7472,7 +7551,7 @@ function overTip() {
     if (S.placed < 8) return 'Early Springs losses come from crowded edges. Keep the center open to route lines through vents.';
     if (S.springs === 0) return 'Open vents by filling their whole row, column, or 3×3 pool — each opened vent adds +1 heat.';
     if (activeVents >= 4) return 'Too many vents piled up (' + activeVents + ' on board). Build lines straight across active vents to clear space and open them.';
-    if (left <= 10) return 'You reached the Final 10 surge (' + left + ' vent' + (left === 1 ? '' : 's') + ' left). Pair vents into one clear so the basin stays open.';
+    if (left <= 11) return 'You reached the Act III surge (' + left + ' vent' + (left === 1 ? '' : 's') + ' left). Pair vents into one clear so the basin stays open.';
     return 'Aim rows, columns, and 3×3 pools across active vents (' + left + ' left to 47) while keeping room for large pieces.';
   }
   if (S.mode === 'daily') {
@@ -7924,7 +8003,10 @@ function hudGoal() {
   if (S.mode === 'springs') return ['Vents', Math.min(47, S.springs) + '/47'];
   if (S.mode !== 'trail') return null;
   const goal = trailGoalStr(S);
-  if (goal === 'stones+vents') return ['Tufa ' + count(S.board, 7), count(S.board, 8), 'Vents ' + count(S.board, 8)];
+  if (goal === 'stones+vents') {
+    const st = count(S.board, 7), vn = count(S.board, 8);
+    return [st > 0 ? 'Tufa ' + st : 'Tufa 0 ✓', st + vn, vn > 0 ? 'Vents ' + vn : 'Vents 0 ✓'];
+  }
   if (goal === 'stones') return ['Tufa left', count(S.board, 7)];
   if (goal === 'vents') return ['Vents left', count(S.board, 8)];
   if (goal.startsWith('lines:')) return ['Groups', S.groups + '/' + goal.slice(6)];
@@ -7958,7 +8040,10 @@ function updateHud() {
   const gl = hudGoal(); $('h-goal').hidden = !gl; $('hud').classList.toggle('hasgoal', !!gl);
   $('hud').classList.toggle('long', Math.max(trail ? 0 : targetScoreTxt.length, $('h-best').textContent.length) > 5);
   $('hud').classList.toggle('extended', !trail && Math.max(targetScoreTxt.length, $('h-best').textContent.length) > 6);
-  $('hud').classList.toggle('mixed', !!(gl && gl[2]));
+  const mixedGoal = !!(gl && gl[2]);
+  $('hud').classList.toggle('mixed', mixedGoal);
+  $('h-goal-lbl').classList.toggle('done-part', mixedGoal && count(S.board, 7) === 0);
+  $('h-goal-num').classList.toggle('done-part', mixedGoal && count(S.board, 8) === 0);
   if (gl) { $('h-goal-lbl').textContent = gl[0]; $('h-goal-num').textContent = gl[2] || gl[1]; }
   $('b-clue').hidden = !trail;
   $('b-clue').disabled = !!S.over;
@@ -8001,7 +8086,13 @@ function updateHud() {
     }
   } else {
     $('b-undo').removeAttribute('aria-description');
-    $('b-undo').setAttribute('aria-label', S.mode === 'trail' ? 'Undo (this puzzle is worth ' + trailStars(S.undosUsed || 0) + ' stars; each undo may cost one)' : 'Undo (' + undoCount() + ' left this round)');
+    if (S.mode === 'trail') {
+      const u = S.undosUsed || 0, st = trailStars(u);
+      const cost = u === 0 ? 'next undo drops to 2 stars' : u === 1 ? '1 more undo keeps 2 stars' : u === 2 ? 'next undo drops to 1 star' : 'minimum 1 star';
+      $('b-undo').setAttribute('aria-label', 'Undo (this puzzle is worth ' + st + (st === 1 ? ' star' : ' stars') + '; ' + cost + ')');
+    } else {
+      $('b-undo').setAttribute('aria-label', 'Undo (' + undoCount() + ' left this round)');
+    }
     $('b-undo').title = S.mode === 'trail' ? '' : 'Undo (' + undoCount() + ' left this round; it refills with each new tray)';
   }
   if (!trail && S.placed && !S.undoStack.length && S.undoLeft) {
@@ -8918,8 +9009,14 @@ function wireDom() {
   $('s-tray').addEventListener('change', e => { audioInit(); setSetting('traySide', e.target.value); sfx('click', { dir: 1 }); });
 }
 function goalSentence() {
-  if (S.mode === 'trail') { const L = LEVELS.find(l => l.id === S.level); return 'Goal: ' + (L ? goalLabel(L.goal) : 'solve the puzzle') + '.' + (L && L.hint ? ' Hint: ' + L.hint : ''); }
-  if (S.mode === 'springs') return 'Goal: clear the row, column or pool of each vent to open it. Open all 47.';
+  if (S.mode === 'trail') {
+    const L = LEVELS.find(l => l.id === S.level);
+    return 'Goal: ' + (L ? goalLabel(L.goal) : 'solve the puzzle') + ' (' + goalText() + '). ' + trailStarStatus(S.undosUsed || 0) + (L && L.hint ? ' Hint: ' + L.hint : '');
+  }
+  if (S.mode === 'springs') {
+    const op = Math.min(47, S.springs || 0), rem = Math.max(0, 47 - op), act = springsAct(op);
+    return 'Goal: open all 47 vents (' + op + ' of 47 opened, ' + rem + ' remaining · ' + SPRINGS_ACTS[act].sub + '). Clear the row, column or pool of each vent to open it.';
+  }
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
     const tufaTxt = tufaLeft > 0 ? tufaLeft + ' of 8 tufa stones left.' : 'All 8 tufa stones cleared.';
