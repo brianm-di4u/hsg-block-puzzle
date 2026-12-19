@@ -425,8 +425,10 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #sc-lightbox .panel{width:min(860px,100%)}
 .lb-frame{background:#0B1A1E;border:1.5px solid #C9A23F;border-radius:10px;overflow:hidden;margin:0 0 10px;display:flex;align-items:center;justify-content:center;min-height:180px}
 .lb-frame img{display:block;width:100%;max-height:56vh;object-fit:contain}
-.lb-meta{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 4px}
+.lb-meta{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 4px}
 .lb-years{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-style:italic;font-size:.92em;letter-spacing:.06em;color:var(--color-muted)}
+.lb-badge{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:var(--color-surface);color:var(--color-text);border:1.5px solid var(--brass-ink);font-size:.76em;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.lb-badge[hidden]{display:none}
 .lb-pos{font-size:.82em;font-weight:700;color:var(--color-muted);font-variant-numeric:tabular-nums}
 .lb-cap{margin:4px 0 0;line-height:1.45}
 #sc-fact{z-index:25}
@@ -715,7 +717,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 <section class="screen overlay" id="sc-over" role="dialog" aria-modal="true" aria-labelledby="ov-title" aria-describedby="ov-score ov-new">
   <div class="panel" style="width:min(420px,100%)">
     <div class="panel-body">
-      <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>View postcard</span></button>
+      <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span id="ov-hero-txt">View postcard</span></span></button>
       <h2 id="ov-title">No room left</h2>
       <p class="muted" id="ov-sub" style="margin:0"></p>
       <p class="muted" id="ov-era" style="margin:6px 0 0"></p>
@@ -812,10 +814,10 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
     <div class="panel-head"><h2 id="lb-title">Era Postcard</h2><button class="btn-close" id="lb-close" type="button" aria-label="Close postcard" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
       <div class="lb-frame"><img id="lb-img" alt=""></div>
-      <div class="lb-meta"><span class="lb-years" id="lb-years"></span><span class="lb-pos" id="lb-pos"></span></div>
+      <div class="lb-meta"><span class="lb-years" id="lb-years"></span><span class="lb-badge" id="lb-badge" hidden>Preview</span><span class="lb-pos" id="lb-pos"></span></div>
       <p class="lb-cap" id="lb-cap"></p>
     </div>
-    <div class="row panel-foot"><button type="button" id="lb-prev">Previous era</button><button type="button" id="lb-next">Next era</button><button type="button" class="primary" id="lb-done">Close</button></div>
+    <div class="row panel-foot"><button type="button" id="lb-prev">Previous era</button><button type="button" id="lb-next">Next era</button><button type="button" id="lb-done">Close</button></div>
   </div>
 </section>
 
@@ -7780,9 +7782,16 @@ function fillOver() {
     if (!artReady(eraName)) loadArt(eraName, false);
     hero.style.backgroundImage = 'url("assets/' + eraName + '.webp")';
     hero.style.backgroundPosition = (ERA_CROP[curEraId] || ERA_CROP.ancient).hero;
-    const heroEra = ERAS.find(e => e.id === curEraId) || ERAS[0];
-    hero.dataset.era = String(ERAS.indexOf(heroEra));
-    hero.setAttribute('aria-label', 'View ' + heroEra.name + ' postcard full size');
+    const heroIdx = Math.max(0, ERAS.findIndex(e => e.id === curEraId));
+    const heroEra = ERAS[heroIdx] || ERAS[0];
+    const heroPreview = heroIdx > eraReached();
+    hero.dataset.era = String(heroIdx);
+    hero.dataset.preview = heroPreview ? '1' : '';
+    const tagTxt = $('ov-hero-txt');
+    if (tagTxt) tagTxt.textContent = heroPreview ? 'Preview painting' : 'View postcard';
+    hero.setAttribute('aria-label', heroPreview
+      ? 'Preview ' + heroEra.name + ' painting (unlocks at ' + heroEra.at.toLocaleString('en-US') + ' points in Classic)'
+      : 'View ' + heroEra.name + ' postcard full size');
   }
   const redOver = reducedMotion();
   const countDur = countUp($('ov-count'), S.score);
@@ -8052,21 +8061,43 @@ function showWinTrail() {
   bumpUiSettle(540);
 }
 
-// 0-KB focus-trapped full-bleed Era Postcard Lightbox (CD-WF2-01, W6-S2-03)
+// 0-KB focus-trapped full-bleed Era Postcard Lightbox (CD-WF2-01, W6-S2-03, W1-S1-02)
 function lightboxEraList(extraIdx = -1) {
   const max = eraReached(), out = [];
   for (let k = 0; k <= max && k < ERAS.length; k++) out.push(k);
   if (extraIdx >= 0 && extraIdx < ERAS.length && !out.includes(extraIdx)) { out.push(extraIdx); out.sort((a, b) => a - b); }
   return out.length ? out : [0];
 }
+function lightboxStatus(k) {
+  const e = ERAS[k] || ERAS[0];
+  const earnedMax = eraReached();
+  const earnedCount = Math.min(ERAS.length, earnedMax + 1);
+  const preview = k > earnedMax;
+  if (preview) {
+    const threshold = e.at.toLocaleString('en-US');
+    return {
+      e, preview: true, earnedCount,
+      posText: 'Preview · Reach ' + threshold + ' in Classic · ' + earnedCount + ' of ' + ERAS.length + ' unlocked',
+      spoken: e.name + ', preview painting. Reach ' + threshold + ' points in Classic to unlock. ' + earnedCount + ' of ' + ERAS.length + ' postcards unlocked.',
+    };
+  }
+  const earnedPos = k + 1;
+  return {
+    e, preview: false, earnedCount,
+    posText: earnedPos + ' of ' + earnedCount + ' unlocked',
+    spoken: e.name + ' postcard, ' + earnedPos + ' of ' + earnedCount + ' unlocked.',
+  };
+}
 function renderLightbox() {
   const lb = UI.lightbox; if (!lb) return;
-  const k = lb.list[lb.pos], e = ERAS[k] || ERAS[0];
+  const k = lb.list[lb.pos], st = lightboxStatus(k), e = st.e;
   const eraName = 'era-' + e.id;
   if (ART.on && !ART.failed.includes(eraName)) loadArt(eraName, false);
   $('lb-title').textContent = e.name;
   $('lb-years').textContent = e.years;
-  $('lb-pos').textContent = (lb.pos + 1) + ' of ' + lb.list.length + ' unlocked';
+  const badge = $('lb-badge');
+  if (badge) { badge.hidden = !st.preview; badge.textContent = 'Preview'; }
+  $('lb-pos').textContent = st.posText;
   $('lb-cap').textContent = e.cap;
   const img = $('lb-img');
   img.alt = e.name + ' (' + e.years + ') painted Hot Springs panorama.';
@@ -8081,12 +8112,13 @@ function renderLightbox() {
   const single = lb.list.length <= 1;
   $('lb-prev').disabled = single;
   $('lb-next').disabled = single;
+  return st;
 }
 function openLightbox(eraIdx, fromEl = null) {
   const list = lightboxEraList(eraIdx);
   const pos = Math.max(0, list.indexOf(eraIdx));
   UI.lightbox = { list, pos, from: fromEl || document.activeElement };
-  renderLightbox();
+  const st = renderLightbox();
   const sc = $('sc-lightbox');
   sc.classList.toggle('settled', reducedMotion());
   sc.classList.add('on');
@@ -8095,14 +8127,16 @@ function openLightbox(eraIdx, fromEl = null) {
   syncTickerTimer();
   bumpUiSettle(200);
   $('lb-close').focus({ preventScroll: true });
-  announce(ERAS[list[pos]].name + ' postcard opened.');
+  retireSpeech();
+  announce(st.spoken, { replace: true });
 }
 function stepLightbox(delta) {
   const lb = UI.lightbox; if (!lb || lb.list.length <= 1) return;
   lb.pos = (lb.pos + delta + lb.list.length) % lb.list.length;
-  renderLightbox();
+  const st = renderLightbox();
   sfx('click', { dir: delta > 0 ? 1 : -1 });
-  announce(ERAS[lb.list[lb.pos]].name + ', ' + (lb.pos + 1) + ' of ' + lb.list.length + '.');
+  retireSpeech();
+  announce(st.spoken, { replace: true });
 }
 function closeLightbox(restore = true) {
   const lb = UI.lightbox; if (!lb) return;
@@ -8942,7 +8976,7 @@ function waterCardEl(c) {
     const nb = document.createElement('span'); nb.className = 'card-new'; nb.textContent = 'New'; h.appendChild(nb);
   }
   const p = document.createElement('p'); p.style.margin = open ? '6px 0 0' : '0'; if (!open) p.className = 'muted';
-  p.textContent = open ? c.text : c.lines ? 'Clear ' + c.lines + ' groups in total, in any mode.' : 'Finish a Daily Soak ' + c.streak + ' days in a row.';
+  p.textContent = open ? c.text : c.lines ? 'Clear ' + c.lines + ' groups in total across finished Classic, Daily Soak and Springs games.' : 'Finish a Daily Soak ' + c.streak + ' days in a row.';
   el.appendChild(p);
   return el;
 }
@@ -9001,10 +9035,10 @@ function fillCards() {
   $('cards-era-sub').textContent = (eraReached() + 1) + ' of ' + ERAS.length + ' collected. Score in Classic to move the town forward; tap any collected postcard to inspect the full painting.';
   const wbox = $('cards-water'); wbox.innerHTML = '';
   WATER_CARDS.forEach(c => wbox.appendChild(waterCardEl(c)));
-  $('cards-water-sub').textContent = WATER_CARDS.filter(c => waterCardOpen(c)).length + ' of ' + WATER_CARDS.length + ' collected. Clear groups in any mode and keep a Daily Soak streak going.';
+  $('cards-water-sub').textContent = WATER_CARDS.filter(c => waterCardOpen(c)).length + ' of ' + WATER_CARDS.length + ' collected. Clear groups in finished Classic, Daily Soak and Springs games, or keep a Daily Soak streak going.';
   const box = $('cards'); box.innerHTML = '';
   const withCards = LEVELS.filter(l => CARDS[l.id]);
-  $('cards-sub').textContent = withCards.filter(l => SAVE.trail.done.includes(l.id)).length + ' of ' + withCards.length + ' collected. Solve Spring Trail puzzles to collect cards. Water cards, earned in any mode, follow below. Where the facts come from is on the Help screen.';
+  $('cards-sub').textContent = withCards.filter(l => SAVE.trail.done.includes(l.id)).length + ' of ' + withCards.length + ' collected. Solve Spring Trail puzzles to collect cards. Water cards, earned in finished Classic, Daily Soak and Springs games, follow below. Where the facts come from is on the Help screen.';
   withCards.forEach(L => box.appendChild(cardEl(L.id, !SAVE.trail.done.includes(L.id))));
   const cc = totalCardsUnlocked();
   if ($('ctab-all')) $('ctab-all').textContent = 'All (' + cc.max + ')';

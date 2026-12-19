@@ -428,14 +428,14 @@ export const tests = [
     },
   },
 
-  // ------------------------------------------------------------------ S3-15 fact cards from every mode
+  // ------------------------------------------------------------------ S3-15 fact cards from scoring modes
   {
-    name: 'S3-15 Water cards are collected by clearing groups and by Daily Soak streaks, in any mode',
+    name: 'S3-15 Water cards are collected by clearing groups in finished Classic, Daily Soak and Springs games and by Daily Soak streaks',
     async run(t) {
       await t.game('scene', 'cards');
       const open = () => t.page.evaluate(() => [...document.querySelectorAll('#cards-water .card')].map(c => !c.classList.contains('locked')));
       t.equal(await open(), new Array(8).fill(false), 'a new player has none, and sees what each one needs');
-      t.expect((await t.page.textContent('#cards-water')).includes('Clear 25 groups in total, in any mode.'), 'the condition is in plain words');
+      t.expect((await t.page.textContent('#cards-water')).includes('Clear 25 groups in total across finished Classic, Daily Soak and Springs games.'), 'the condition is in plain words');
       const save = await t.game('act', 'save');
       save.stats.lines = 120;
       save.daily = { ...save.daily, longest: 3 };
