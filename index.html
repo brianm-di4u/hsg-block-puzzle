@@ -210,13 +210,13 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 .btn-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;min-width:45px;min-height:45px;padding:0;border-radius:999px;border:2px solid var(--color-border);background:var(--color-surface);color:var(--color-text)}
 .btn-close:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .btn-close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
-.panel-body{position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:5px 6px 12px;scrollbar-width:thin;scrollbar-color:var(--brass-ink) transparent}
+.panel-body{position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:5px 6px 12px;scroll-padding-block:10px;scrollbar-width:thin;scrollbar-color:var(--brass-ink) transparent}
 .panel-body::-webkit-scrollbar{width:6px;height:6px}
 .panel-body::-webkit-scrollbar-thumb{background:var(--brass-ink);border-radius:999px}
 .panel-body::-webkit-scrollbar-track{background:transparent}
-.panel-body.can-scroll-bottom{box-shadow:inset 0 -16px 12px -12px rgba(8,24,28,.34)}
-.panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34)}
-.panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34),inset 0 -16px 12px -12px rgba(8,24,28,.34)}
+.panel-body.can-scroll-bottom{box-shadow:inset 0 -16px 12px -12px rgba(8,24,28,.34),inset 0 -2px 0 rgba(138,101,18,.32)}
+.panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34),inset 0 2px 0 rgba(138,101,18,.32)}
+.panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34),inset 0 -16px 12px -12px rgba(8,24,28,.34),inset 0 2px 0 rgba(138,101,18,.32),inset 0 -2px 0 rgba(138,101,18,.32)}
 :root.theme-dark .panel-body.can-scroll-bottom{box-shadow:inset 0 -16px 12px -12px rgba(0,0,0,.62),inset 0 -2px 0 rgba(232,201,116,.38)}
 :root.theme-dark .panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38)}
 :root.theme-dark .panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 -16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38),inset 0 -2px 0 rgba(232,201,116,.38)}
@@ -385,6 +385,24 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   #sc-over .ov-recovery{font-size:.8em}
   #sc-over .ov-hero{height:76px;margin:6px 0 4px}
 }
+@media (max-height:360px){
+  .screen{padding:max(6px,var(--ins-t,env(safe-area-inset-top))) max(12px,var(--ins-r,env(safe-area-inset-right))) max(6px,var(--ins-b,env(safe-area-inset-bottom))) max(12px,var(--ins-l,env(safe-area-inset-left)))}
+  .panel{padding:6px 12px}
+  .panel-head{margin:0 0 4px;padding-bottom:3px}
+  .panel h2{font-size:1.15em;margin:0 0 4px}
+  .panel-foot{margin-top:4px;padding-top:4px;gap:6px}
+  .panel-foot button{padding:4px 10px;font-size:.86em}
+  .cards-tabs{position:static;flex-wrap:nowrap;overflow-x:auto;margin:0 0 6px;padding:0 0 4px}
+  .cards-tabs button{flex:none;white-space:nowrap;padding:4px 10px}
+  #sc-over .panel,#sc-win .panel{padding:6px 12px}
+  #sc-over #ov-title,#sc-win #win-title{font-size:1.12em}
+  #sc-over #ov-sub{font-size:.82em;line-height:1.2}
+  #sc-over .big-score{font-size:1.75em;margin:0}
+  #sc-over .newbest{font-size:.82em;min-height:1.1em}
+  #sc-over .ov-recovery{font-size:.78em;margin:2px 0 0}
+  :root.big #sc-over #ov-title,:root.big #sc-win #win-title{font-size:1.05em}
+  :root.big #sc-over .big-score{font-size:1.5em}
+}
 .ov-hero.on{display:block}
 .ov-hero:hover{border-color:#F7CF62}
 .ov-hero:active:not(:disabled){transform:none}
@@ -393,7 +411,11 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #b-ovundo{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;border-color:var(--brass-ink);font-weight:700}
 #b-ovundo .undo-cost{font-size:.86em;font-weight:700;color:var(--color-highlight)}
 #b-ovundo svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.big-score{font-family:var(--font-display);font-size:3.6em;font-weight:900;text-align:center;margin:2px 0;line-height:1.05;font-variant-numeric:lining-nums tabular-nums}
+.big-score{font-family:var(--font-display);font-size:3.6em;font-weight:900;text-align:center;margin:2px 0;line-height:1.05;font-variant-numeric:lining-nums tabular-nums;max-width:100%}
+.big-score.long{font-size:2.45em}
+.big-score.extended{font-size:1.95em}
+:root.big .big-score.long{font-size:2.05em}
+:root.big .big-score.extended{font-size:1.68em}
 .newbest{text-align:center;color:var(--color-muted);font-weight:700;min-height:1.4em}
 .newbest.hit{position:relative;overflow:hidden;display:block;width:max-content;max-width:100%;box-sizing:border-box;margin:4px auto 6px;padding:6px 26px;color:#3A1A06;font-family:var(--font-display);font-weight:900;font-size:1.25em;letter-spacing:.02em;
   background:linear-gradient(#FFE79A,#E0A63A);
@@ -404,7 +426,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .grid2 dt{color:var(--color-muted);min-width:0;overflow-wrap:break-word;align-self:center}
 .grid2 dd{margin:0;min-width:0;font-weight:700;text-align:right;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:break-word;align-self:center}
 #ov-stats>dt,#ov-stats>dd{animation:rowIn var(--dur-panel) var(--ease-settle) both}
-.stat-link{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-height:44px;min-width:44px;padding:4px 10px;border:1.5px solid var(--color-primary);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-primary);font-weight:700;text-align:right;max-width:100%;overflow-wrap:break-word;white-space:normal}
+.stat-link{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-height:44px;min-width:44px;padding:4px 10px;border:1.5px solid var(--color-primary);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-primary);font-weight:700;text-align:right;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
 .stat-link:hover{background:var(--color-surface)}
 @media (max-width:360px){
   .grid2{grid-template-columns:minmax(0,1fr);gap:2px 0}
@@ -470,7 +492,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .winstars .star.lit{opacity:0;animation:starpop 260ms var(--ease-settle) both}
 .win-card-in{animation:rowIn 220ms var(--ease-settle) both}
 /* Lean 27-card Album: All (27) default sticky filter bar + frosted locked teasers + SVG crests (CD-WF1-07, CD-WF5-05, PREC-03) */
-.cards-tabs{flex:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--color-border)}
+.cards-tabs{position:sticky;top:-5px;z-index:2;background:var(--panel);flex:none;display:flex;flex-wrap:wrap;gap:6px;margin:-5px 0 10px;padding:5px 0 8px;border-bottom:1px solid var(--color-border)}
 .cards-tabs button{flex:1 1 auto;min-height:45px;min-width:45px;padding:6px 10px;font-size:.82em;font-weight:700;border-radius:999px;background:var(--color-bg);color:var(--color-text);border:2px solid var(--color-border)}
 .cards-tabs button[aria-pressed="true"]{background:var(--color-primary);color:var(--color-on-primary);border-color:var(--color-primary)}
 .cards-sec[hidden]{display:none}
@@ -847,13 +869,13 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 <section class="screen overlay" id="sc-cards" role="dialog" aria-modal="true" aria-labelledby="cards-title">
   <div class="panel" style="width:min(820px,100%)">
     <div class="panel-head"><h2 id="cards-title">Fact cards</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="cards-tabs" id="cards-tabs" role="group" aria-label="Filter fact cards">
-      <button type="button" data-cat="all" aria-pressed="true" id="ctab-all">All (27)</button>
-      <button type="button" data-cat="places" aria-pressed="false" id="ctab-places">Bathhouse Row</button>
-      <button type="button" data-cat="eras" aria-pressed="false" id="ctab-eras">Era Postcards</button>
-      <button type="button" data-cat="water" aria-pressed="false" id="ctab-water">Water Cards</button>
-    </div>
     <div class="panel-body">
+      <div class="cards-tabs" id="cards-tabs" role="group" aria-label="Filter fact cards">
+        <button type="button" data-cat="all" aria-pressed="true" id="ctab-all">All (27)</button>
+        <button type="button" data-cat="places" aria-pressed="false" id="ctab-places">Bathhouse Row</button>
+        <button type="button" data-cat="eras" aria-pressed="false" id="ctab-eras">Era Postcards</button>
+        <button type="button" data-cat="water" aria-pressed="false" id="ctab-water">Water Cards</button>
+      </div>
       <div class="cards-sec" id="sec-places">
         <p class="muted" style="margin-top:0" id="cards-sub"></p>
         <div class="cards" id="cards"></div>
@@ -8949,7 +8971,10 @@ function fillOver() {
     scoreWrap.hidden = false;
     ovNew.hidden = false;
     $('sc-over').setAttribute('aria-describedby', 'ov-score ov-new');
-    $('ov-score').textContent = S.score.toLocaleString('en-US');
+    const scoreStr = S.score.toLocaleString('en-US');
+    scoreWrap.classList.toggle('long', scoreStr.length >= 7);
+    scoreWrap.classList.toggle('extended', scoreStr.length >= 9);
+    $('ov-score').textContent = scoreStr;
     const countDur = countUp($('ov-count'), S.score);
     ovNew.textContent = UI.newBest ? 'New best!' : 'Best: ' + bestFor(S.mode).toLocaleString('en-US');
     ovNew.classList.toggle('hit', !!UI.newBest);
@@ -9346,7 +9371,7 @@ function openFactView(levelId, fromEl = null) {
   const sc = $('sc-fact');
   sc.classList.toggle('settled', reducedMotion());
   sc.classList.add('on');
-  const pb = sc.querySelector('.panel-body'); if (pb) pb.scrollTop = 0;
+  const pb = sc.querySelector('.panel-body'); if (pb) { pb.scrollTop = 0; syncScrollCue(pb); }
   syncInertness();
   syncTickerTimer();
   bumpUiSettle(200);
@@ -9779,6 +9804,8 @@ function showScene(name, restoreEl = null) {
   syncTickerTimer();
   resize();
   updateHud();
+  syncAllScrollCues();
+  requestAnimationFrame(syncAllScrollCues);
   const applyFocus = () => {
     if (UI.confirm || UI.lightbox || UI.factView || S.scene !== name) return;
     if (name === 'game') {
@@ -10462,7 +10489,7 @@ function setCardsFilter(cat = 'all') {
     if (sec) sec.hidden = UI.cardsCat !== 'all' && UI.cardsCat !== k;
   }
   const pb = $('sc-cards') && $('sc-cards').querySelector('.panel-body');
-  if (pb) pb.scrollTop = 0;
+  if (pb) { pb.scrollTop = 0; syncScrollCue(pb); }
 }
 function fillCards() {
   const ebox = $('cards-era'); ebox.innerHTML = '';
@@ -11675,6 +11702,28 @@ function cycleSel(dir) {
   const i = ks.indexOf(UI.sel);
   selectSlot(ks[(i < 0 ? (dir > 0 ? 0 : ks.length - 1) : (i + dir + ks.length) % ks.length)]);
 }
+function scrollModalBody(root, key) {
+  const pb = root && root.querySelector('.panel-body');
+  if (!pb || pb.scrollHeight <= pb.clientHeight + 2) return false;
+  const max = pb.scrollHeight - pb.clientHeight;
+  const step = Math.max(48, Math.round(pb.clientHeight * 0.8));
+  if (key === 'PageDown') pb.scrollTop = Math.min(max, pb.scrollTop + step);
+  else if (key === 'PageUp') pb.scrollTop = Math.max(0, pb.scrollTop - step);
+  else if (key === 'ArrowDown') pb.scrollTop = Math.min(max, pb.scrollTop + 48);
+  else if (key === 'ArrowUp') pb.scrollTop = Math.max(0, pb.scrollTop - 48);
+  else if (key === 'Home') pb.scrollTop = 0;
+  else if (key === 'End') pb.scrollTop = max;
+  else return false;
+  syncScrollCue(pb);
+  return true;
+}
+function modalFieldOwnsScrollKey(el) {
+  if (!el) return false;
+  const t = el.tagName;
+  if (t === 'SELECT' || t === 'TEXTAREA') return true;
+  if (t === 'INPUT' && el.type !== 'checkbox' && el.type !== 'button') return true;
+  return false;
+}
 window.addEventListener('keyup', e => {
   PORTAL.heldKeys.delete(e.code || e.key);
 });
@@ -11708,6 +11757,8 @@ window.addEventListener('keydown', e => {
         e.preventDefault();
         list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
       }
+    } else if (!hasMod && !modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-confirm'), k)) {
+      e.preventDefault();
     }
     return;
   }
@@ -11722,6 +11773,8 @@ window.addEventListener('keydown', e => {
         e.preventDefault();
         list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
       }
+    } else if (!hasMod && !modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-lightbox'), k)) {
+      e.preventDefault();
     }
     return;
   }
@@ -11734,22 +11787,30 @@ window.addEventListener('keydown', e => {
         e.preventDefault();
         list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
       }
+    } else if (!hasMod && !modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-fact'), k)) {
+      e.preventDefault();
     }
     return;
   }
-  // Tab trap inside all 8 non-confirm aria-modal="true" dialogs (W6-S5-04 / CD-WF6-04).
+  // Tab trap and keyboard body-scroll delegation inside all 8 non-confirm aria-modal="true" dialogs (W6-S5-04 / W2-S5-07 / CD-WF5-01).
   const activeScreenEl = SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
-  if (k === 'Tab' && !hasMod && activeScreenEl && activeScreenEl.getAttribute('aria-modal') === 'true') {
-    const list = padControls();
-    if (list.length) {
-      const idx = list.indexOf(document.activeElement);
-      if (e.shiftKey) {
-        if (idx <= 0) { e.preventDefault(); list[list.length - 1].focus({ preventScroll: true }); }
-      } else {
-        if (idx < 0 || idx === list.length - 1) { e.preventDefault(); list[0].focus({ preventScroll: true }); }
+  if (!hasMod && activeScreenEl && activeScreenEl.getAttribute('aria-modal') === 'true') {
+    if (k === 'Tab') {
+      const list = padControls();
+      if (list.length) {
+        const idx = list.indexOf(document.activeElement);
+        if (e.shiftKey) {
+          if (idx <= 0) { e.preventDefault(); list[list.length - 1].focus({ preventScroll: true }); }
+        } else {
+          if (idx < 0 || idx === list.length - 1) { e.preventDefault(); list[0].focus({ preventScroll: true }); }
+        }
       }
+      return;
     }
-    return;
+    if (!modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody(activeScreenEl, k)) {
+      e.preventDefault();
+      return;
+    }
   }
   if (k === 'Escape' && !hasMod) {
     e.preventDefault();
@@ -11866,8 +11927,8 @@ function padStep(dir) {
     }
   }
   if (!nextEl) nextEl = list[i < 0 ? 0 : (i + sign + list.length) % list.length];
-  // Prose modals (#sc-help, #sc-cards, #sc-records): scroll smoothly through long text before jumping across off-screen controls (wf-5 §5A.3)
-  if (!horizontal && pb && pb.scrollHeight > pb.clientHeight + 4 && (S.scene === 'help' || S.scene === 'cards' || S.scene === 'records')) {
+  // Scrollable modal bodies: scroll smoothly through long prose or stat lists before jumping across off-screen controls (wf-5 §5A.3 / W2-S5-07)
+  if (!horizontal && pb && pb.scrollHeight > pb.clientHeight + 4 && (UI.lightbox || UI.factView || ['over', 'win', 'help', 'cards', 'records', 'settings', 'trail'].includes(S.scene))) {
     const pbRect = pb.getBoundingClientRect();
     const nRect = nextEl.getBoundingClientRect();
     const stepPx = Math.round(pb.clientHeight * 0.65);
