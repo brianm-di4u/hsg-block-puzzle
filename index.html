@@ -805,7 +805,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
         <tr><td>Keyboard</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, or <kbd>Tab</kbd> pick a piece · arrows move · <kbd>Enter</kbd>/<kbd>Space</kbd> place · <kbd>V</kbd> next valid spot · <kbd>R</kbd> board summary · <kbd>U</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>H</kbd> hint (written Clue in Spring Trail) · <kbd>M</kbd> mute · <kbd>P</kbd> pause · <kbd>Esc</kbd> cancel or pause</td></tr>
         <tr><td>Gamepad</td><td>D-pad or left stick moves · <kbd>A</kbd> places · <kbd>B</kbd> cancels piece or undoes (back in menus) · <kbd>LB</kbd>/<kbd>RB</kbd> pick a piece · <kbd>Y</kbd> hint (written Clue in Spring Trail) · <kbd>Start</kbd> pauses</td></tr>
       </table>
-      <p class="muted">Undo: one per round by default in Classic and Springs (change it in Settings), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs.</p>
+      <p class="muted">Undo: one per round by default in Classic and Springs (change it in Settings), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs. In Daily Soak, using Hint or Undo forfeits the Pure Soak badge.</p>
       <div class="row"><button id="b-tips-help" type="button">Show tips again</button></div>
       <h3>Sources</h3>
       <p class="muted">The facts in the tickers, cards and Records come from National Park Service (NPS) pages (Maurice Historic Display Spring; History &amp; Culture; Hot Springs &amp; North Mountain Trails; Traditional Baths; Experience the Water; Superior Bathhouse; Ozark Bathhouse; a 1920 brochure), USGS tritium and carbon-14 dating, the Encyclopedia of Arkansas, Wikipedia (Bathhouse Row; Hot Springs National Park; Hot Springs, Arkansas), and the history pages of the Arlington Hotel and the Superior Bathhouse Brewery. Each card keeps its own source in the game files.</p>
@@ -1095,6 +1095,7 @@ const DAILY_GIANT_CAP_STEP = 5;   // deterministic board-independent <=1 giant (
 const DAILY_PAR = [{ name: 'Bronze', at: 2500 }, { name: 'Silver', at: 5500 }, { name: 'Gold', at: 9000 }];
 function dailyPressureStep(round) { let e = 0; for (let i = 0; i < DAILY_PRESSURE_ROUNDS.length; i++) if (round >= DAILY_PRESSURE_ROUNDS[i]) e = i; return e; }
 function dailyPar(score) { let best = null; for (const p of DAILY_PAR) if (score >= p.at) best = p; return best; }
+function dailyNextPar(score) { for (const p of DAILY_PAR) if (score < p.at) return p; return null; }
 function dateSeed(s) { return parseInt(String(s || '2026-01-01').replace(/-/g, ''), 10) >>> 0; }
 // Springs 3-Act geothermal surge (W6-S3-02 / CD-WF1-04): Act I (0-19) keeps baseline weights, Act II (20-35) rises mildly, Act III (36-47) surges.
 const SPRINGS_ACT_EASY = [1.0, 0.9, 0.52];
@@ -4340,6 +4341,21 @@ function classicFlowLabel(score) {
   if (score >= 5500) return 'High Flow';
   return '';
 }
+function dailyPureEligible(g = S) {
+  return !!(g && g.mode === 'daily' && (g.undosUsed || 0) === 0 && (g.hintsUsed || 0) === 0);
+}
+function dailyParShort(score) {
+  const par = dailyPar(score), next = dailyNextPar(score);
+  if (!par) return 'Bronze ' + next.at.toLocaleString('en-US');
+  if (next) return par.name + ' · ' + next.name + ' ' + next.at.toLocaleString('en-US');
+  return 'Gold reached';
+}
+function dailyParSentence(score) {
+  const par = dailyPar(score), next = dailyNextPar(score);
+  if (!par) return 'Daily par: none yet; next Bronze at ' + next.at.toLocaleString('en-US') + '.';
+  if (next) return 'Daily par: ' + par.name + ' (' + par.at.toLocaleString('en-US') + '+) earned; next ' + next.name + ' at ' + next.at.toLocaleString('en-US') + '.';
+  return 'Daily par: Gold (' + par.at.toLocaleString('en-US') + '+) reached.';
+}
 // The goal line of the phone's info strip (S2-05, CD-WF5-01, OQ-WF5-01).
 // The HUD hides #h-mode at <=640 px and shows #h-goal for Springs & Trail, so portrait infoLine() deduplicates Springs/Trail goals cleanly.
 function infoLine() {
@@ -4364,8 +4380,8 @@ function infoLine() {
   }
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
-    const par = dailyPar(S.score);
-    return base + (tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa' : par ? ' · ' + par.name + ' par' : ' · Tufa cleared');
+    const tufa = tufaLeft > 0 ? tufaLeft + ' tufa' : '0 tufa';
+    return base + ' · ' + tufa + ' · ' + dailyParShort(S.score);
   }
   return base;
 }
@@ -4604,12 +4620,28 @@ function drawInfo(now) {
       const mid = 'Act ' + ['', 'I', 'II', 'III'][act] + ' · ' + goalText() + actNote;
       cands = LAY.short ? [mid, goalText() + actNote, goalText()] : [full, mid, goalText()];
     } else if (S.mode === 'daily') {
-      const tufaLeft = count(S.board, 7), par = dailyPar(S.score);
-      const tufaNote = tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa left' : ' · Tufa cleared';
-      const parNote = par ? ' · ' + par.name + ' par' : ' · Bronze at 2,500';
-      const full = era.name + ' (Era of the Day) · ' + goalText() + tufaNote + parNote;
-      const mid = era.name + ' · ' + goalText() + (tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa' : '');
-      cands = LAY.short ? [mid, goalText() + (tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa' : ''), goalText()] : [full, mid, goalText()];
+      const tufaLeft = count(S.board, 7), par = dailyPar(S.score), next = dailyNextPar(S.score);
+      const tufaFull = tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa left' : ' · Tufa cleared';
+      const tufaShort = tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa' : ' · 0 tufa';
+      const parFull = !par ? ' · Bronze at ' + next.at.toLocaleString('en-US')
+        : next ? ' · ' + par.name + ' par · ' + next.name + ' at ' + next.at.toLocaleString('en-US')
+        : ' · Gold par reached';
+      const parShort = ' · ' + dailyParShort(S.score);
+      const parTiny = !par ? ' · Bronze ' + next.at.toLocaleString('en-US')
+        : next ? ' · ' + par.name + '→' + next.at.toLocaleString('en-US')
+        : ' · Gold reached';
+      const pureFull = dailyPureEligible() ? ' · Pure Soak (no Hint/Undo)' : '';
+      const pureShort = dailyPureEligible() ? ' · Pure Soak' : '';
+      const fullPure = era.name + ' (Era of the Day) · ' + goalText() + tufaFull + parFull + pureFull;
+      const full = era.name + ' (Era of the Day) · ' + goalText() + tufaFull + parFull;
+      const midPure = era.name + ' · ' + goalText() + tufaShort + parShort + pureShort;
+      const mid = era.name + ' · ' + goalText() + tufaShort + parShort;
+      const compact = goalText() + tufaShort + parShort;
+      const tight = dayLabel(S.daily) + tufaShort + parShort;
+      const tiny = dayLabel(S.daily) + ' · ' + tufaLeft + 't' + parTiny;
+      cands = LAY.short
+        ? [compact + pureShort, compact, tight, tiny]
+        : [fullPure, full, midPure, mid, compact, tight, tiny];
     } else {
       const nx = ERAS[S.era + 1];
       let nextNote = nx ? ' · next era at ' + nx.at.toLocaleString('en-US') : '';
@@ -4643,42 +4675,94 @@ function drawInfo(now) {
     const rx = I.x + I.w - 14;
     const identity = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : era.name;
     const tier = teachesHeat() && !boiling ? (heatWord(S.heat)||'Cool') : '';
-    const rightTitle = tier ? tier+' · '+identity : identity;
     const maxRightW = Math.max(48, rx - leftEnd);
     let rfs = big ? 16 : 14;
-    for (; rfs > 12; rfs--) { if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rightTitle) <= maxRightW) break; }
-    let rShown = rightTitle;
-    if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rShown) > maxRightW) {
-      const number = S.mode==='springs' ? 'Act '+springsAct(S.springs||0) : 'Era '+(S.era+1);
-      rShown = tier ? tier+' · '+number : number;
-      if (measureW('700 '+rfs+'px '+FONT_DISPLAY,rShown)>maxRightW) rShown=tier||number;
+    let rShown;
+    if (S.mode === 'daily' && dailyPureEligible() && !tier) {
+      const rCands = ['Pure Soak · ' + identity, 'Pure · ' + identity, 'Pure · Era ' + (S.era + 1), identity, 'Era ' + (S.era + 1)];
+      rShown = rCands[rCands.length - 1];
+      let foundR = false;
+      for (let ri = 0; ri < rCands.length && !foundR; ri++) {
+        for (let f = big ? 16 : 14; f >= 12; f--) {
+          if (measureW('700 ' + f + 'px ' + FONT_DISPLAY, rCands[ri]) <= maxRightW) {
+            rShown = rCands[ri]; rfs = f; foundR = true; break;
+          }
+        }
+      }
+      if (!foundR) rfs = 12;
+    } else {
+      const rightTitle = tier ? tier+' · '+identity : identity;
+      for (; rfs > 12; rfs--) { if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rightTitle) <= maxRightW) break; }
+      rShown = rightTitle;
+      if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rShown) > maxRightW) {
+        const number = S.mode==='springs' ? 'Act '+springsAct(S.springs||0) : 'Era '+(S.era+1);
+        rShown = tier ? tier+' · '+number : number;
+        if (measureW('700 '+rfs+'px '+FONT_DISPLAY,rShown)>maxRightW) rShown=tier||number;
+      }
     }
     text(rShown, rx, I.y + (big ? 15 : 13), rfs, '#FFFFFF', 'right', 'display', '700');
-    const line = infoLine(), row2Y = I.y + (big ? 38 : 33);
-    let ckpt = '';
-    if (S.mode === 'classic') {
-      const nx = ERAS[S.era + 1];
-      if (nx) ckpt = 'Next: ' + nx.at.toLocaleString('en-US');
-      else if (S.score < 5500) ckpt = 'High Flow: 5,500';
-      else if (S.score < 8000) ckpt = 'Peak Flow: 8,000';
-    }
+    const row2Y = I.y + (big ? 38 : 33);
     const maxRowW = I.w - 28;
-    let lfs = big ? 16 : 14, cfs = big ? 14 : 12;
-    if (ckpt) {
-      let cw = measureW('700 ' + cfs + 'px ' + FONT_SANS, ckpt);
-      if (measureW(lfs + 'px ' + FONT_SANS, line) + cw + 12 > maxRowW && cfs > 12) { cfs = 12; cw = measureW('700 12px ' + FONT_SANS, ckpt); }
-      for (; lfs > 12; lfs--) { if (measureW(lfs + 'px ' + FONT_SANS, line) + cw + 12 <= maxRowW) break; }
-      if (measureW(lfs + 'px ' + FONT_SANS, line) + cw + 12 > maxRowW) {
-        const tight = ckpt.replace('High Flow: ', 'High ').replace('Peak Flow: ', 'Peak ');
-        const tw = measureW('700 12px ' + FONT_SANS, tight);
-        if (measureW(lfs + 'px ' + FONT_SANS, line) + tw + 10 <= maxRowW) { ckpt = tight; cw = tw; }
-        else ckpt = '';
+    if (S.mode === 'daily') {
+      const tufaLeft = count(S.board, 7), day = dayLabel(S.daily);
+      const tufaFull = tufaLeft > 0 ? tufaLeft + ' tufa' : 'Tufa cleared';
+      const tufaShort = tufaLeft > 0 ? tufaLeft + ' tufa' : '0 tufa';
+      const leftCands = [
+        'Daily Soak · ' + day + ' · ' + tufaFull,
+        'Daily Soak · ' + day + ' · ' + tufaShort,
+        'Daily · ' + day + ' · ' + tufaShort,
+        day + ' · ' + tufaShort,
+      ];
+      const par = dailyPar(S.score), next = dailyNextPar(S.score);
+      const ckptCands = !par
+        ? ['Next: Bronze ' + next.at.toLocaleString('en-US'), 'Bronze ' + next.at.toLocaleString('en-US')]
+        : next
+          ? [par.name + ' · ' + next.name + ' ' + next.at.toLocaleString('en-US'), par.name + ' → ' + next.at.toLocaleString('en-US')]
+          : ['Gold par reached', 'Gold reached'];
+      let chosenL = leftCands[leftCands.length - 1], chosenC = ckptCands[ckptCands.length - 1];
+      let bestLfs = 12, bestCfs = 12;
+      const startL = big ? 16 : 14, startC = big ? 14 : 12;
+      outerDaily: for (let ci = 0; ci < ckptCands.length; ci++) {
+        for (let li = 0; li < leftCands.length; li++) {
+          for (let cf = startC; cf >= 12; cf--) {
+            const cw = measureW('700 ' + cf + 'px ' + FONT_SANS, ckptCands[ci]);
+            for (let lf = startL; lf >= 12; lf--) {
+              if (measureW(lf + 'px ' + FONT_SANS, leftCands[li]) + cw + 8 <= maxRowW) {
+                chosenL = leftCands[li]; chosenC = ckptCands[ci]; bestLfs = lf; bestCfs = cf;
+                break outerDaily;
+              }
+            }
+          }
+        }
       }
-      text(line, I.x + 14, row2Y, lfs, '#E2DDD0', 'left', 'sans');
-      if (ckpt) text(ckpt, rx, row2Y, cfs, '#F7CF62', 'right', 'sans', '700', false);
+      text(chosenL, I.x + 14, row2Y, bestLfs, '#E2DDD0', 'left', 'sans');
+      text(chosenC, rx, row2Y, bestCfs, '#F7CF62', 'right', 'sans', '700', false);
     } else {
-      for (; lfs > 12; lfs--) { if (measureW(lfs + 'px ' + FONT_SANS, line) <= maxRowW) break; }
-      text(line, I.x + 14, row2Y, lfs, '#E2DDD0', 'left', 'sans');
+      const line = infoLine();
+      let ckpt = '';
+      if (S.mode === 'classic') {
+        const nx = ERAS[S.era + 1];
+        if (nx) ckpt = 'Next: ' + nx.at.toLocaleString('en-US');
+        else if (S.score < 5500) ckpt = 'High Flow: 5,500';
+        else if (S.score < 8000) ckpt = 'Peak Flow: 8,000';
+      }
+      let lfs = big ? 16 : 14, cfs = big ? 14 : 12;
+      if (ckpt) {
+        let cw = measureW('700 ' + cfs + 'px ' + FONT_SANS, ckpt);
+        if (measureW(lfs + 'px ' + FONT_SANS, line) + cw + 12 > maxRowW && cfs > 12) { cfs = 12; cw = measureW('700 12px ' + FONT_SANS, ckpt); }
+        for (; lfs > 12; lfs--) { if (measureW(lfs + 'px ' + FONT_SANS, line) + cw + 12 <= maxRowW) break; }
+        if (measureW(lfs + 'px ' + FONT_SANS, line) + cw + 12 > maxRowW) {
+          const tight = ckpt.replace('High Flow: ', 'High ').replace('Peak Flow: ', 'Peak ');
+          const tw = measureW('700 12px ' + FONT_SANS, tight);
+          if (measureW(lfs + 'px ' + FONT_SANS, line) + tw + 10 <= maxRowW) { ckpt = tight; cw = tw; }
+          else ckpt = '';
+        }
+        text(line, I.x + 14, row2Y, lfs, '#E2DDD0', 'left', 'sans');
+        if (ckpt) text(ckpt, rx, row2Y, cfs, '#F7CF62', 'right', 'sans', '700', false);
+      } else {
+        for (; lfs > 12; lfs--) { if (measureW(lfs + 'px ' + FONT_SANS, line) <= maxRowW) break; }
+        text(line, I.x + 14, row2Y, lfs, '#E2DDD0', 'left', 'sans');
+      }
     }
   }
 }
@@ -6579,7 +6663,10 @@ function boardSummary() {
   } else if (S.mode === 'springs') {
     head = 'Springs: ' + S.springs + ' of 47 vents opened. Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
   } else if (S.mode === 'daily') {
-    head = 'Daily Soak: score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
+    const tufaLeft = count(S.board, 7);
+    const tufaTxt = tufaLeft > 0 ? tufaLeft + (tufaLeft === 1 ? ' tufa stone left.' : ' tufa stones left.') : 'All 8 tufa stones cleared.';
+    const pureTxt = dailyPureEligible() ? 'Pure Soak eligible (Hint or Undo forfeits it).' : 'Pure Soak forfeited.';
+    head = 'Daily Soak, ' + dayLabel(S.daily) + ': score ' + S.score.toLocaleString('en-US') + '. ' + dailyParSentence(S.score) + ' ' + tufaTxt + ' ' + pureTxt + ' Heat ' + tempF(S.heat) + ' degrees.';
   } else {
     head = 'Classic, ' + ERAS[S.era].name + ': score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
   }
@@ -6808,12 +6895,13 @@ function useHint() {
     return { ok: false, adviseUndo: true };
   }
   if (!h) { sfx('invalid', { src: 'hint' }); return { ok: false }; }
+  const wasPure = dailyPureEligible();
   h.t0 = performance.now();
   h.connectorDone = false;
   UI.hint = h; UI.inviteSlot = -1; S.hintRound = Math.max(currentHintRound(), S.round); S.hintsUsed = (S.hintsUsed | 0) + 1; UI.hintRound = S.hintRound; UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.lastInput = h.t0;
   scheduleHintConnectorExpire(h.t0);
   saveResume();
-  sfx('hint'); announce('Hint: piece ' + (h.slot + 1) + ', ' + PIECES[h.id].name + ', goes at ' + ghostDesc({ slot: h.slot, r: h.r, c: h.c, valid: true }));
+  sfx('hint'); announce('Hint: piece ' + (h.slot + 1) + ', ' + PIECES[h.id].name + ', goes at ' + ghostDesc({ slot: h.slot, r: h.r, c: h.c, valid: true }) + (wasPure ? ' Pure Soak badge forfeited.' : ''));
   updateHud(); dirty = true;
   return { ok: true, ...h };
 }
@@ -6863,6 +6951,7 @@ function doUndo() {
   hideToast();
   clearGoalToasts();
   if (teachesHeat()) dismissTip();
+  const wasPure = dailyPureEligible();
   S.undosUsed = used + 1;
   if (S.mode !== 'trail') { S.undoLeft = left - 1; S.undoSpent = true; if (hintOnce('undo')) toast('Undo used', 'Undo refills with each new tray.', 3500); }
   else {
@@ -6881,7 +6970,7 @@ function doUndo() {
     AU.kit.amb.set('heat', S.mode === 'trail' ? 0 : Math.max(spFloor, Math.min(1, S.heat / 12)));
   }
   syncGauges(false, { prevHeat });
-  announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + trailStars(S.undosUsed) + ' stars now. ' : 'Score ' + S.score + '. ') + trayDesc());
+  announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + trailStars(S.undosUsed) + ' stars now. ' : 'Score ' + S.score + '. ') + (wasPure ? 'Pure Soak badge forfeited. ' : '') + trayDesc());
   saveResume(); updateHud(); dirty = true;
   return { ok: true };
 }
@@ -7234,6 +7323,13 @@ function fillOver() {
     $('ov-era').textContent = 'You reached ' + era.name + ' (' + era.years + '). ' + era.cap;
   }
   $('b-ovundo').style.display = undoAvail() ? '' : 'none';
+  if (S.mode === 'daily' && undoAvail() && dailyPureEligible()) {
+    $('b-ovundo').setAttribute('aria-description', 'Using Undo forfeits today’s Pure Soak badge.');
+    $('b-ovundo').title = 'Undo last move (forfeits Pure Soak)';
+  } else {
+    $('b-ovundo').removeAttribute('aria-description');
+    $('b-ovundo').title = '';
+  }
   const ovTrailBtn = $('b-ov-trail');
   if (ovTrailBtn) ovTrailBtn.style.display = trail ? '' : 'none';
   $('b-again').textContent = trail ? 'Try again' : 'Play again';
@@ -7279,8 +7375,13 @@ function fillOver() {
     if (pb) rows.splice(3, 0, [S.mode === 'daily' && S.tufaSwept ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
   }
   if (S.mode === 'daily') {
-    const par = dailyPar(S.score);
-    rows.push(['Daily par', par ? par.name + ' (' + par.at.toLocaleString('en-US') + '+)' : 'Next: Bronze (2,500)']);
+    const par = dailyPar(S.score), next = dailyNextPar(S.score);
+    const tufaLeft = count(S.board, 7);
+    rows.push(['Tufa stones', tufaLeft > 0 ? tufaLeft + ' of 8 left' : 'All 8 cleared']);
+    const parVal = !par ? 'Next: ' + next.name + ' (' + next.at.toLocaleString('en-US') + ')'
+      : next ? par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Next: ' + next.name + ' (' + next.at.toLocaleString('en-US') + ')'
+      : par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Complete';
+    rows.push(['Daily par', parVal]);
     if ((S.undosUsed || 0) === 0 && (S.hintsUsed || 0) === 0 && S.placed > 0) rows.push(['Badge', 'Pure Soak (no undo or hint)']);
     rows.push(['Daily streak', dailyStreak(S.daily) + (dailyStreak(S.daily) === 1 ? ' day' : ' days')]);
   }
@@ -7826,14 +7927,43 @@ function updateHud() {
   if (trail) cv.removeAttribute('aria-description');
   else cv.setAttribute('aria-description',S.mode==='springs' ? SPRINGS_ACTS[springsAct(S.springs||0)].name : ERAS[S.era].name);
   $('b-pause').disabled = !!S.over;
+  const dailyMode = S.mode === 'daily', dailyPure = dailyPureEligible();
+  const hintSpentThisRound = currentHintRound() >= S.round && S.mode !== 'trail';
   $('b-hint').hidden = S.mode === 'trail';
   $('b-hint').disabled = !hintAvail();
-  $('b-hint').title = currentHintRound() >= S.round && S.mode !== 'trail' ? 'Hint used for this tray' : 'Hint (H): show one good move, once for each tray';
+  if (dailyMode) {
+    if (dailyPure) {
+      $('b-hint').setAttribute('aria-label', 'Hint (forfeits Pure Soak)');
+      $('b-hint').setAttribute('aria-description', 'Using Hint forfeits today’s Pure Soak badge.');
+      $('b-hint').title = 'Hint (H): show one good move, once for each tray. Using Hint forfeits Pure Soak.';
+    } else {
+      $('b-hint').setAttribute('aria-label', hintSpentThisRound ? 'Hint (used for this tray; Pure Soak forfeited)' : 'Hint (Pure Soak forfeited)');
+      $('b-hint').setAttribute('aria-description', 'Pure Soak badge already forfeited for this Daily Soak.');
+      $('b-hint').title = hintSpentThisRound ? 'Hint used for this tray (Pure Soak forfeited)' : 'Hint (H): show one good move, once for each tray (Pure Soak forfeited)';
+    }
+  } else {
+    $('b-hint').setAttribute('aria-label', 'Hint');
+    $('b-hint').removeAttribute('aria-description');
+    $('b-hint').title = hintSpentThisRound ? 'Hint used for this tray' : 'Hint (H): show one good move, once for each tray';
+  }
   $('h-undo').textContent = undoCount();
   $('b-undo').disabled = !canUndo();
   $('b-undo').classList.toggle('coach', S.scene === 'game' && !S.over && trayDoomed() && undoAvail());
-  $('b-undo').setAttribute('aria-label', S.mode === 'trail' ? 'Undo (this puzzle is worth ' + trailStars(S.undosUsed || 0) + ' stars; each undo may cost one)' : 'Undo (' + undoCount() + ' left this round)');
-  $('b-undo').title = S.mode === 'trail' ? '' : 'Undo (' + undoCount() + ' left this round; it refills with each new tray)';
+  if (dailyMode) {
+    if (dailyPure) {
+      $('b-undo').setAttribute('aria-label', 'Undo (' + undoCount() + ' left this round; forfeits Pure Soak)');
+      $('b-undo').setAttribute('aria-description', 'Using Undo forfeits today’s Pure Soak badge.');
+      $('b-undo').title = 'Undo (' + undoCount() + ' left this round; refills with each new tray. Using Undo forfeits Pure Soak.)';
+    } else {
+      $('b-undo').setAttribute('aria-label', 'Undo (' + undoCount() + ' left this round; Pure Soak forfeited)');
+      $('b-undo').setAttribute('aria-description', 'Pure Soak badge already forfeited for this Daily Soak.');
+      $('b-undo').title = 'Undo (' + undoCount() + ' left this round; refills with each new tray; Pure Soak forfeited)';
+    }
+  } else {
+    $('b-undo').removeAttribute('aria-description');
+    $('b-undo').setAttribute('aria-label', S.mode === 'trail' ? 'Undo (this puzzle is worth ' + trailStars(S.undosUsed || 0) + ' stars; each undo may cost one)' : 'Undo (' + undoCount() + ' left this round)');
+    $('b-undo').title = S.mode === 'trail' ? '' : 'Undo (' + undoCount() + ' left this round; it refills with each new tray)';
+  }
   if (!trail && S.placed && !S.undoStack.length && S.undoLeft) {
     $('b-undo').title = 'Undo unavailable. No saved move history. Place a piece to start new history.';
     $('b-undo').setAttribute('aria-label', $('b-undo').title);
@@ -8750,7 +8880,12 @@ function wireDom() {
 function goalSentence() {
   if (S.mode === 'trail') { const L = LEVELS.find(l => l.id === S.level); return 'Goal: ' + (L ? goalLabel(L.goal) : 'solve the puzzle') + '.' + (L && L.hint ? ' Hint: ' + L.hint : ''); }
   if (S.mode === 'springs') return 'Goal: clear the row, column or pool of each vent to open it. Open all 47.';
-  if (S.mode === 'daily') return 'Daily Soak · ' + dayLabel(S.daily) + '. Fill rows, columns and 3×3 pools until no piece fits.';
+  if (S.mode === 'daily') {
+    const tufaLeft = count(S.board, 7);
+    const tufaTxt = tufaLeft > 0 ? tufaLeft + ' of 8 tufa stones left.' : 'All 8 tufa stones cleared.';
+    const pureTxt = dailyPureEligible() ? 'Pure Soak active (Hint or Undo forfeits it).' : 'Pure Soak forfeited (Hint or Undo used).';
+    return 'Daily Soak · ' + dayLabel(S.daily) + '. ' + tufaTxt + ' ' + dailyParSentence(S.score) + ' ' + pureTxt + ' Fill rows, columns and 3×3 pools until no piece fits.';
+  }
   return 'Goal: fill a row, column or 3×3 pool to clear it, and keep going until no piece fits.';
 }
 // A small yes/no card for the two actions that throw a run away. The safe answer has the focus; Escape means no.
