@@ -2381,7 +2381,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -2708,6 +2708,7 @@ function tone(f, t, dur, type = 'sine', vol = 0.25, f2 = null, att = 0.005) {
   if (f2) o.frequency.exponentialRampToValueAtTime(f2 * JIT.f, t + dur);
   const endT = applyEnv(g.gain, t, dur, vol * JIT.g, att);
   o.connect(g); g.connect(cueDest()); o.start(t); o.stop(endT + 0.02);
+  if (CUE_BUS && Array.isArray(CUE_BUS._sources)) CUE_BUS._sources.push({ node: o, startAt: t });
 }
 function hiss(t, dur, vol, f1, f2, q = 1.2, type = 'bandpass', att = null) {
   const c = AU.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
@@ -2716,6 +2717,7 @@ function hiss(t, dur, vol, f1, f2, q = 1.2, type = 'bandpass', att = null) {
   const envAtt = att === null ? Math.min(0.03, dur / 3) : att;
   const endT = applyEnv(g.gain, t, dur, vol * JIT.g, envAtt);
   s.connect(f); f.connect(g); g.connect(cueDest()); s.start(t, JIT.o); s.stop(endT + 0.05);
+  if (CUE_BUS && Array.isArray(CUE_BUS._sources)) CUE_BUS._sources.push({ node: s, startAt: t });
 }
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const CUES = ['motif', 'click', 'pick', 'place', 'invalid', 'deal', 'undo', 'clear', 'vent', 'era', 'over', 'win', 'bonus', 'ach', 'heat', 'warn', 'best', 'card', 'pause', 'resume'];
@@ -2731,6 +2733,7 @@ function motif(t, base, vol) {   // three soft sine notes through a short feedba
   dry.connect(dest); dl.delayTime.value = MOTIF_ECHO.gap; fb.gain.value = MOTIF_ECHO.feedback; wet.gain.value = MOTIF_ECHO.wet;
   dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(dest);
   const prevBus = CUE_BUS;
+  if (prevBus && Array.isArray(prevBus._sources)) dry._sources = prevBus._sources;
   CUE_BUS = dry;   // tone() sends to the dry bus for these three notes, and the dry bus also feeds the echo
   try { MOTIF.forEach((st, k) => tone(semi(base, st), t + k * 0.22, 0.7, 'sine', vol)); } finally { CUE_BUS = prevBus; }
   dry.connect(dl);
@@ -2964,10 +2967,22 @@ function fadeGainNodes(list) {
   const nodes = list.splice(0);
   for (const g of nodes) {
     try {
+      const futureOnly = typeof g._startAt === 'number' && g._startAt > t;
       g.gain.cancelScheduledValues(t);
-      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
-      g.gain.linearRampToValueAtTime(0.0001, t + 0.025);
-      setTimeout(() => { try { g.disconnect(); } catch (_) {} }, 50);
+      if (futureOnly) {
+        g.gain.setValueAtTime(0.0001, t);
+        g.disconnect();
+      } else {
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+        g.gain.linearRampToValueAtTime(0.0001, t + 0.025);
+        setTimeout(() => { try { g.disconnect(); } catch (_) {} }, 50);
+      }
+      if (Array.isArray(g._sources)) {
+        for (const item of g._sources) {
+          try { item.node.stop(item.startAt > t ? t : t + 0.028); } catch (_) {}
+        }
+        g._sources.length = 0;
+      }
     } catch (_) {}
   }
 }
@@ -2991,8 +3006,10 @@ function cancelTurnTimers() {
   UI.turnTimers.length = 0;
   fadeGainNodes(AU.turnCues);
 }
-function makeCueBus(c, name, pan, out, revSend) {
+function makeCueBus(c, name, pan, out, revSend, startAt = null) {
   const g = c.createGain(); g.gain.value = 1;
+  g._sources = [];
+  g._startAt = startAt;
   let busOut = g;
   if (pan && c.createStereoPanner) {
     const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); busOut = p;
@@ -3025,10 +3042,11 @@ function sfx(name, o = {}) {
     const now = AU.ctx.currentTime;
     AU.lead = now < FIRST_CUE_CLOCK ? FIRST_CUE_LEAD : 0.01;
     const delaySec = o.at || 0;
-    const start = now + AU.lead + delaySec;
+    const baseStart = (typeof o.baseAt === 'number' && Number.isFinite(o.baseAt)) ? Math.max(now, o.baseAt) : (now + AU.lead);
+    const start = baseStart + delaySec;
     const isEnd = name === 'over' || name === 'win' || name === 'trailStar';
-    if ((name === 'over' || name === 'win') && delaySec > 0 && AU.duck) duckTails(now + AU.lead, start);
-    const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend);
+    if ((name === 'over' || name === 'win') && delaySec > 0 && AU.duck) duckTails(baseStart, start);
+    const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend, start);
     const trackList = isEnd ? AU.endCues : delaySec > 0 ? AU.turnCues : null;
     if (trackList) trackList.push(bus.inNode);
     const prevBus = CUE_BUS;
@@ -6489,7 +6507,7 @@ function failSafe() {
     if (UI.confirm) { UI.confirm = null; $('sc-confirm').classList.remove('on'); syncInertness(); }
     if (UI.tip) { clearTimeout(UI.tip.timer); UI.tip = null; tipRender(); }
     clearModePulse();
-    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; FX.length = 0;
+    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
     syncGauges(true);
     showScene('title');
@@ -6997,7 +7015,7 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
   clearHintExpireTimer();
-  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
+  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -7372,7 +7390,7 @@ function doUndo() {
   cancelCountUp();
   UI.hint = null;
   clearHintExpireTimer();
-  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0;
   syncPortalControls();
   const prevHeat = S.heat;
   const snap = S.undoStack.pop();
@@ -7675,7 +7693,7 @@ function replayTips() {
 function endGame(res) {
   disarmBackGuard(); // a finished game has nothing left to lose, so Back leaves at once (an Undo from the results re-arms on the next press)
   clearHintExpireTimer();
-  UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
+  UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0;
   SAVE_STORE.refreshAwards();
   const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
@@ -8047,6 +8065,14 @@ function cardEl(id, locked) {
 function showWinTrail() {
   const idx = LEVELS.findIndex(l => l.id === S.level);
   const w = UI.trailWin || { stars: trailStars(S.undosUsed || 0), prev: 0, undos: S.undosUsed || 0, first: false };
+  if (!UI.resultId) UI.resultId = nextRevision();
+  const playStars = UI.winStarsPlayedId !== UI.resultId;
+  if (playStars) UI.winStarsPlayedId = UI.resultId;
+  let starBase = null;
+  if (playStars && AU.ctx && AU.ctx.state === 'running') {
+    const tNow = AU.ctx.currentTime;
+    starBase = tNow + (tNow < FIRST_CUE_CLOCK ? FIRST_CUE_LEAD : 0.01);
+  }
   $('win-title').textContent = w.crown === 'all' ? 'Spring Trail complete' : w.crown === 'title' ? TRAIL_TITLE : LEVELS[idx].name + ': solved';
   const sb = $('win-stars'); sb.innerHTML = '';
   const stEl = document.createElement('span'); stEl.className = 'stars'; stEl.setAttribute('role', 'img'); stEl.setAttribute('aria-label', w.stars + ' of 3 stars');
@@ -8058,7 +8084,7 @@ function showWinTrail() {
     sp.textContent = k < w.stars ? '★' : '☆';
     if (k < w.stars) {
       sp.style.animationDelay = redSt ? '0ms' : (k * 120) + 'ms';
-      sfx('trailStar', { star: k, at: 0.16 + k * 0.12 });
+      if (playStars) sfx('trailStar', { star: k, at: 0.16 + k * 0.12, baseAt: starBase });
     }
     stEl.appendChild(sp);
   }
@@ -9665,6 +9691,10 @@ function applySettings(changedKey = null) {
   const s = SAVE.settings, root = document.documentElement;
   if (changedKey && AUDIO_SETTINGS.has(changedKey)) {
     if (changedKey === 'sound') { $('s-sound').checked = s.sound; updateHud(); }
+    if ((changedKey === 'sound' && !s.sound) || (changedKey === 'sfx' && !s.sfx)) {
+      fadeGainNodes(AU.endCues);
+      fadeGainNodes(AU.turnCues);
+    }
     syncAudioControlDim();
     applyVolume();
     return;
@@ -10158,7 +10188,7 @@ function resumeSaved(preferredMode = null) {
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
-  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0;
   UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
   syncGauges(true);
   FX.length = 0; WATER.clear(); bgKey = '';
@@ -10946,7 +10976,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     syncGauges(true);
     if (!S.over) { checkEnd(S); if (S.over) endGame(); }
     if (s.scene) showScene(s.scene);
