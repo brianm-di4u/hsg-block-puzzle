@@ -8216,12 +8216,12 @@ function saveResume() {
   }
   return 'unchanged';
 }
-// Hint (S2-12), Classic, Daily Soak and Springs: one per tray. A one-move search over every place each tray piece can go. It prefers a
-// move after which the pieces left can still all be placed, then one that clears the most (vents and tufa count extra), then one that
-// sits snug against the walls and other blocks without walling in an empty cell. The Trail has stars and puzzles with one answer, so
-// it has no hint. To change what a hint prefers, edit the weights in the score line.
+// Hint (S2-12 / W1-S4-02 / CD-WF1-06), Classic, Daily Soak and Springs: one per tray. Compares candidates lexicographically:
+// immediate goal victory, then current-tray winning prefix, then viable remaining-tray survival, then tactical score (clears,
+// vents/tufa, snugness, avoiding isolated holes) with deterministic slot/row/col tie order. Trail has no move-solver hint.
 function findHint(g) {
   const nb = (b, cells, r, c) => { const x = b.slice(); for (const [dr, dc] of cells) x[(r + dr) * 9 + c + dc] = 1; return x; };
+  const goal = g.mode === 'trail' ? trailGoalStr(g) : g.goal;
   let best = null;
   g.tray.forEach((tr, k) => {
     if (!tr) return;
@@ -8234,7 +8234,8 @@ function findHint(g) {
       gone.forEach(x => { if (g.board[x] === 8) vents++; else if (g.board[x] === 7) stones++; });
       const after = b.map((v, i) => (gone.has(i) ? 0 : v));
       const G = groups.length;
-      const wins = g.mode === 'springs' && (g.springs || 0) + vents >= 47;
+      const nextSp = (g.springs || 0) + vents, nextGr = (g.groups || 0) + G;
+      const wins = goalMetValues(after, g.mode, goal, nextSp, nextGr);
       let snug = 0, holes = 0;
       for (const [dr, dc] of p.cells) for (const [a, d] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const rr = r + dr + a, cc = c + dc + d;
@@ -8244,15 +8245,18 @@ function findHint(g) {
         const rr = Math.floor(i / 9), cc = i % 9;
         if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, d]) => { const x = rr + a, y = cc + d; return x < 0 || x > 8 || y < 0 || y > 8 || after[x * 9 + y]; })) holes++;
       }
-      const canWinAfter = !wins && rest.length > 0 && (g.mode === 'springs' || g.mode === 'trail') && trayCanWin(after, rest, g.mode, g.goal, (g.springs || 0) + vents, (g.groups || 0) + G);
-      const winBonus = wins ? 50000 : canWinAfter ? 25000 : 0;
-      const surviveBonus = (wins || canWinAfter || !rest.length || jointlyPlaceable(after, rest)) ? 1000 : 0;
+      const canWinAfter = !wins && rest.length > 0 && (g.mode === 'springs' || g.mode === 'trail') && trayCanWin(after, rest, g.mode, goal, nextSp, nextGr);
+      const survives = wins || canWinAfter || !rest.length || jointlyPlaceable(after, rest);
+      const rank = wins ? 3 : canWinAfter ? 2 : survives ? 1 : 0;
       const ventW = g.mode === 'springs' ? 140 : 40;
       const stoneW = g.mode === 'daily' ? 60 : 30;
       const clearSpring = G > 0 && after.every(v => !v) ? 400 : 0;
       const tufaSweep = g.mode === 'daily' && stones > 0 && !g.tufaSwept && count(after, 7) === 0 ? 150 : 0;
-      const score = winBonus + surviveBonus + G * G * 120 + gone.size + vents * ventW + stones * stoneW + clearSpring + tufaSweep + snug * 3 - holes * 25;
-      if (!best || score > best.score) best = { slot: k, id: p.id, r, c, score, wins };
+      const tactical = G * G * 120 + gone.size + vents * ventW + stones * stoneW + clearSpring + tufaSweep + snug * 3 - holes * 25;
+      const score = (wins ? 50000 : canWinAfter ? 25000 : 0) + (survives ? 1000 : 0) + tactical;
+      if (!best || rank > best.rank || (rank === best.rank && tactical > best.tactical)) {
+        best = { slot: k, id: p.id, r, c, score, tactical, wins, canWinAfter, survives, rank };
+      }
     }
   });
   return best;
@@ -8286,7 +8290,8 @@ function useHint() {
   if (S.mode === 'trail' || S.scene !== 'game' || S.over) return { ok: false };
   if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce((currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.') + (dailyPureEligible() ? ' Pure Soak still eligible.' : '')); return { ok: false }; }
   const h = findHint(S);
-  if (trayDoomed() && undoAvail() && !(h && h.wins)) {
+  const fit = trayFitState();
+  if (fit.doomed && !fit.canWin && undoAvail() && !(h && (h.wins || h.canWinAfter))) {
     sfx('warn');
     toast('Try Undo', 'These pieces won’t all fit — undo your last move to rethink.', 4200);
     announce('Not all of these pieces will fit. Use Undo to rethink your last move.' + (dailyPureEligible() ? ' Pure Soak is still eligible; using Undo forfeits it.' : ''));
