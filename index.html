@@ -5937,7 +5937,13 @@ function addFx(f) {
       for (let i = 0; i < FX.length; i++) {
         if (TERTIARY_FX.has(FX[i].type)) { victim = i; break; }
       }
-      if (victim >= 0) FX.splice(victim, 1);
+      if (victim < 0) {
+        for (let i = 0; i < FX.length; i++) {
+          if (!FX[i].keep) { victim = i; break; }
+        }
+      }
+      if (victim < 0) victim = 0;
+      FX.splice(victim, 1);
     }
   }
   FX.push(f);
@@ -5991,12 +5997,19 @@ function groupCenter(g) {
   for (const i of cells) { sx += i % 9; sy += Math.floor(i / 9); }
   return [sx / cells.length, sy / cells.length];
 }
+const MAX_CLEAR_DROPS = 18;
+const CLEAR_DROP_ALPHA = 0.62;
 function spawnClearFx(res) {
   const b = LAY.board, cell = b.cell, red = reducedMotion(), ef = ERA_FX[eraId()] || ERA_FX.ancient;
   // G=1 launches immediately (0 ms); G>=2 / Clear Spring! gets a purely visual 42 ms ceramic-gold lock-in anticipation beat (CD-WF4-01)
   const antic = (!red && (res.G >= 2 || res.bonus)) ? 42 : 0;
   const pc = res.at || [4, 4];
-  addFx({ type: 'flash', cells: res.cleared, groups: res.groups, antic, staticOnly: red, dur: red ? 160 : (620 + antic), delayOf: red ? null : (i => Math.min(0.25, (Math.abs(i % 9 - pc[1]) + Math.abs(Math.floor(i / 9) - pc[0])) * 0.03)) });
+  const delayOf = red ? null : (i => Math.min(0.25, (Math.abs(i % 9 - pc[1]) + Math.abs(Math.floor(i / 9) - pc[0])) * 0.03));
+  const localBreakMs = (i, code) => {
+    const d = delayOf ? delayOf(i) : 0;
+    return antic + Math.ceil((d + (code === 8 ? 0.22 : 0.14) * (1 - d)) * 620);
+  };
+  addFx({ type: 'flash', cells: res.cleared, groups: res.groups, antic, staticOnly: red, dur: red ? 160 : (620 + antic), delayOf });
   if (WATER.on) for (const g of res.groups) { const [gc, gr] = groupCenter(g); WATER.ripple((gc + 0.5) / 9, (gr + 0.5) / 9, red ? 0.4 : (res.G >= 4 || res.bonus ? 1 : res.G >= 2 ? 0.75 : 0.45)); }
   if (red) return;
   for (const g of res.groups) {
@@ -6004,21 +6017,42 @@ function spawnClearFx(res) {
     addFx({ type: 'beam', g, cells, dur: 420, delay: antic, tint: ef.beam });
     addFx({ type: 'ripple', g, cells, tint: ef.ripple, flicker: !!ef.flicker, x: b.gx + (gc + 0.5) * cell, y: b.gy + (gr + 0.5) * cell, dur: 820, delay: antic, r: cell * (g.type === 'box' ? 1.9 : 4.4) });
   }
-  const R = Math.random, lite = liteFx();
-  for (let ci = 0; ci < res.cleared.length; ci++) {
-    if (lite && (ci & 1)) continue; // deterministic stride scaling under liteFx()
-    const { i, code } = res.cleared[ci];
+  const R = Math.random, lite = liteFx(), clr = res.cleared, nClr = clr.length;
+  for (let ci = 0; ci < nClr; ci++) {
+    const { i, code } = clr[ci];
     const x = b.gx + (i % 9 + 0.5) * cell, y = b.gy + (Math.floor(i / 9) + 0.5) * cell;
-    if (code === 7) { // matte travertine crumble feedback on dissolved tufa stones (W6-S3-04)
-      for (let tci = 0; tci < 2; tci++) {
+    const breakMs = localBreakMs(i, code);
+    if (code === 7) { // matte travertine crumble on EVERY cleared tufa stone, including odd indices in Lite (W2-S1-03 / W6-S3-04)
+      const cnt = lite ? 1 : 2;
+      for (let tci = 0; tci < cnt; tci++) {
         const a = -Math.PI / 2 + (R() - 0.5) * 2.4, sp = cell * (1.2 + R() * 1.9);
-        addFx({ type: 'shard', code: 7, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 1.5, rot: R() * 6, vr: (R() - 0.5) * 8, s: cell * (0.17 + R() * 0.1), dur: 580 + R() * 220, delay: antic + 55, plank: false });
+        addFx({ type: 'shard', code: 7, cellIdx: i, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 1.5, rot: R() * 6, vr: (R() - 0.5) * 8, s: cell * (0.17 + R() * 0.1), dur: 580 + R() * 220, delay: breakMs, plank: false });
       }
-    } else if (R() < 0.35) { const a = -Math.PI / 2 + (R() - 0.5) * 2.2, sp = cell * (1.6 + R() * 2.4); // ceramic glaze chips (~70/30 Frontier timber splinters, CD-WF1-08)
-      addFx({ type: 'shard', code, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 2, rot: R() * 6, vr: (R() - 0.5) * 10, s: cell * (0.16 + R() * 0.1), dur: 600 + R() * 250, delay: antic + 60, plank: !!ef.plank && code <= 6 && R() < 0.3 }); }
-    for (let k = 0; k < 2; k++) { const a = -Math.PI / 2 + (R() - 0.5) * 1.8, sp = cell * (2.5 + R() * 3); // hot droplets
-      addFx({ type: 'drop', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: cell * (0.035 + R() * 0.04), dur: 520 + R() * 260, delay: antic + 40 }); }
-    if ((ci & 1) === 0) addFx({ type: 'steam', x, y, dur: 950 + R() * 650, h: cell * (1.4 + R() * 1.4), ph: R() * 6, w: cell * (0.48 + R() * 0.28), delay: antic + 100 + R() * 140 });
+      continue;
+    }
+    if (code === 8) { // dedicated vent steam plume on EVERY cleared spring vent, including odd indices in Lite (W2-S1-03)
+      addFx({ type: 'steam', vent: true, cellIdx: i, x, y, dur: (lite ? 820 : 1000) + R() * 480, h: cell * (1.35 + R() * 1.0), ph: R() * 6, w: cell * (0.52 + R() * 0.24), delay: breakMs + 10 });
+      continue;
+    }
+    if (lite && (ci & 1)) continue; // deterministic stride scaling for ceramic glaze/steam under liteFx()
+    if (R() < 0.35) { const a = -Math.PI / 2 + (R() - 0.5) * 2.2, sp = cell * (1.6 + R() * 2.4); // ceramic glaze chips (~70/30 Frontier timber splinters, CD-WF1-08)
+      addFx({ type: 'shard', code, cellIdx: i, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 2, rot: R() * 6, vr: (R() - 0.5) * 10, s: cell * (0.16 + R() * 0.1), dur: 600 + R() * 250, delay: breakMs, plank: !!ef.plank && code <= 6 && R() < 0.3 }); }
+    if ((ci & 1) === 0) addFx({ type: 'steam', cellIdx: i, x, y, dur: 950 + R() * 650, h: cell * (1.4 + R() * 1.4), ph: R() * 6, w: cell * (0.48 + R() * 0.28), delay: breakMs + 35 + R() * 110 });
+  }
+  // Bounded <=18 pale aqua droplets sampled evenly across the whole cleared union after each cell's local fracture onset (W2-S1-03)
+  if (nClr > 0) {
+    const dropTarget = lite ? Math.min(10, Math.max(2, Math.ceil(nClr * 0.6))) : Math.min(MAX_CLEAR_DROPS, Math.max(1, Math.ceil(nClr * 1.25)));
+    for (let k = 0; k < dropTarget; k++) {
+      const ci = Math.min(nClr - 1, Math.floor((k + 0.5) * nClr / dropTarget));
+      const { i, code } = clr[ci], cc = i % 9, cr = Math.floor(i / 9);
+      const x = b.gx + (cc + 0.5) * cell, y = b.gy + (cr + 0.5) * cell;
+      const a = -Math.PI / 2 + (R() - 0.5) * 1.8, sp = cell * (1.8 + R() * 2.1);
+      let vx = Math.cos(a) * sp, vy = Math.sin(a) * sp;
+      if (cr === 0 && vy < 0) vy *= 0.35;
+      if (cc === 0 && vx < 0) vx = -vx * 0.6;
+      else if (cc === 8 && vx > 0) vx = -vx * 0.6;
+      addFx({ type: 'drop', cellIdx: i, x, y, vx, vy, r: cell * (0.035 + R() * 0.038), alpha: CLEAR_DROP_ALPHA, dur: 480 + R() * 240, delay: localBreakMs(i, code) });
+    }
   }
   if (res.G >= 2 || res.bonus) addFx({ type: 'shake', dur: 300, amp: Math.min(9, 2 + res.G * 1.8) });
   else addFx({ type: 'shake', dur: SINGLE_SHAKE.dur, amp: SINGLE_SHAKE.amp });   // the common one-group clear lands with a small knock too (S1-11)
@@ -6333,14 +6367,21 @@ function drawFx(now) {
       }
       ctx.restore();
     } else if (f.type === 'drop') {
-      // Velocity-tapered ballistic droplet holding opacity high through peak arc (Q < 0.55, wf-4 §3C)
+      // Velocity-tapered pale aqua droplet capped at <=0.62 peak alpha and contained/faded inside board rim (W2-S1-03)
       const tt = Q * f.dur / 1000, x = f.x + f.vx * tt, y = f.y + f.vy * tt + cell * 16 * tt * tt;
       const vx = f.vx, vy = f.vy + cell * 32 * tt, spd = Math.hypot(vx, vy);
-      const a = Q < 0.55 ? 0.92 : 0.92 * (1 - (Q - 0.55) / 0.45);
       const stretch = Math.min(2.1, 1 + spd / Math.max(120, cell * 4.5));
+      const rx = f.r * stretch, ry = f.r * (0.95 - 0.15 * Q);
+      const pad = Math.max(rx, ry, 2);
+      const edgeDist = Math.min(x - (b.x + pad), (b.x + b.size - pad) - x, y - (b.y + pad), (b.y + b.size - pad) - y);
+      if (edgeDist <= 0) continue;
+      const rimFade = Math.min(1, edgeDist / Math.max(8, cell * 0.35));
+      const peakA = Math.min(CLEAR_DROP_ALPHA, f.alpha || CLEAR_DROP_ALPHA);
+      const a = (Q < 0.5 ? peakA : peakA * (1 - (Q - 0.5) / 0.5)) * rimFade;
+      if (a <= 0.008) continue;
       ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#DFFBF6';
       ctx.translate(x, y); ctx.rotate(Math.atan2(vy, vx));
-      ctx.beginPath(); ctx.ellipse(0, 0, f.r * stretch, f.r * (0.95 - 0.15 * Q), 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     } else if (f.type === 'steam') {
       const sp = getSteamSprite(), sz = f.w * (0.65 + easeOut(Q) * 1.15);
