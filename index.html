@@ -1394,34 +1394,102 @@ function goalMetValues(board, mode, goal, springs, groups) {
 function trayCanWin(board, ids, mode, goal, springs, groups) {
   if (mode !== 'springs' && mode !== 'trail') return false;
   if (!board || !ids || !ids.length) return false;
-  if (goalMetValues(board, mode, goal, springs | 0, groups | 0)) return true;
-  let budget = 2500;
-  const go = (b, left, sp, grCount) => {
+  const sp0 = springs | 0, gr0 = groups | 0;
+  if (goalMetValues(board, mode, goal, sp0, gr0)) return true;
+  const needGoal = (b, sp, remCells) => {
     if (mode === 'springs' && sp + count(b, 8) < 47) return false;
-    if (!left.length) return false;
+    let maxF = 0;
+    for (let i = 0; i < 9; i++) {
+      let rc = 0, cc = 0, bc = 0;
+      const br = Math.floor(i / 3) * 3, bc0 = (i % 3) * 3;
+      for (let k = 0; k < 9; k++) {
+        if (b[i * 9 + k]) rc++;
+        if (b[k * 9 + i]) cc++;
+        if (b[(br + Math.floor(k / 3)) * 9 + bc0 + (k % 3)]) bc++;
+      }
+      if (rc > maxF) maxF = rc; if (cc > maxF) maxF = cc; if (bc > maxF) maxF = bc;
+    }
+    return maxF + remCells >= 9;
+  };
+  const groupCounts = b => {
+    const rc = new Int8Array(9), cc = new Int8Array(9), bc = new Int8Array(9);
+    let preFull = false;
+    for (let r = 0; r < 9; r++) {
+      const br = Math.floor(r / 3) * 3;
+      for (let c = 0; c < 9; c++) {
+        if (b[r * 9 + c]) { rc[r]++; cc[c]++; bc[br + Math.floor(c / 3)]++; }
+      }
+    }
+    for (let i = 0; i < 9; i++) if (rc[i] === 9 || cc[i] === 9 || bc[i] === 9) preFull = true;
+    return { rc, cc, bc, preFull };
+  };
+  const couldClear = (p, r, c, gc) => {
+    if (gc.preFull) return true;
+    const cells = p.cells;
+    for (let j = 0; j < cells.length; j++) {
+      const rr = r + cells[j][0], cc = c + cells[j][1];
+      const bi = Math.floor(rr / 3) * 3 + Math.floor(cc / 3);
+      let dr = 0, dc = 0, db = 0;
+      for (let m = 0; m < cells.length; m++) {
+        const r2 = r + cells[m][0], c2 = c + cells[m][1];
+        if (r2 === rr) dr++;
+        if (c2 === cc) dc++;
+        if (Math.floor(r2 / 3) * 3 + Math.floor(c2 / 3) === bi) db++;
+      }
+      if (gc.rc[rr] + dr === 9 || gc.cc[cc] + dc === 9 || gc.bc[bi] + db === 9) return true;
+    }
+    return false;
+  };
+  const applyStep = (b, p, r, c, sp, grCount) => {
+    const nb = b.slice();
+    for (const [dr, dc] of p.cells) nb[(r + dr) * 9 + c + dc] = p.color;
+    const clears = findClears(nb);
+    let vents = 0;
+    if (clears.length) {
+      const gone = new Set();
+      for (const gr of clears) for (const x of gr.cells) gone.add(x);
+      gone.forEach(x => { if (nb[x] === 8) vents++; nb[x] = 0; });
+    }
+    return { nb, nextSp: sp + vents, nextGr: grCount + clears.length };
+  };
+  const ordered = ids.slice().sort((a, b) => (PIECES[b].n - PIECES[a].n) || (PIECES[b].h * PIECES[b].wd - PIECES[a].h * PIECES[a].wd));
+  const totalCells = ordered.reduce((s, id) => s + PIECES[id].n, 0);
+  if (!needGoal(board, sp0, totalCells)) return false;
+  let budget = 25000;
+  const search = (b, left, remCells, sp, grCount, depthLeft) => {
+    if (depthLeft <= 0 || !left.length) return false;
+    if (depthLeft === 1) {
+      const gc = groupCounts(b);
+      for (let i = 0; i < left.length; i++) {
+        if (left.indexOf(left[i]) < i) continue;
+        const p = PIECES[left[i]];
+        for (let r = 0; r <= 9 - p.h; r++) for (let c = 0; c <= 9 - p.wd; c++) {
+          if (!canPlace(b, p.id, r, c) || !couldClear(p, r, c, gc)) continue;
+          const step = applyStep(b, p, r, c, sp, grCount);
+          if (goalMetValues(step.nb, mode, goal, step.nextSp, step.nextGr)) return true;
+        }
+      }
+      return false;
+    }
+    if (!needGoal(b, sp, remCells)) return false;
     for (let i = 0; i < left.length; i++) {
       if (left.indexOf(left[i]) < i) continue;
       const p = PIECES[left[i]], rest = left.filter((_, j) => j !== i);
+      const nextRem = remCells - p.n;
       for (let r = 0; r <= 9 - p.h; r++) for (let c = 0; c <= 9 - p.wd; c++) {
         if (!canPlace(b, p.id, r, c)) continue;
         if (--budget < 0) return false;
-        const nb = b.slice();
-        for (const [dr, dc] of p.cells) nb[(r + dr) * 9 + c + dc] = p.color;
-        const clears = findClears(nb);
-        let vents = 0;
-        if (clears.length) {
-          const gone = new Set();
-          for (const gr of clears) for (const x of gr.cells) gone.add(x);
-          gone.forEach(x => { if (nb[x] === 8) vents++; nb[x] = 0; });
-        }
-        const nextSp = sp + vents, nextGr = grCount + clears.length;
-        if (goalMetValues(nb, mode, goal, nextSp, nextGr)) return true;
-        if (rest.length && go(nb, rest, nextSp, nextGr)) return true;
+        const step = applyStep(b, p, r, c, sp, grCount);
+        if (goalMetValues(step.nb, mode, goal, step.nextSp, step.nextGr)) return true;
+        if (search(step.nb, rest, nextRem, step.nextSp, step.nextGr, depthLeft - 1)) return true;
       }
     }
     return false;
   };
-  return go(board, ids, springs | 0, groups | 0);
+  for (let d = 1; d <= ordered.length; d++) {
+    if (search(board, ordered, totalCells, sp0, gr0, d)) return true;
+  }
+  return false;
 }
 function dealTray(g) {
   const biggest = () => { let slot = 0; g.tray.forEach((t, i) => { if (PIECES[t.id].n > PIECES[g.tray[slot].id].n) slot = i; }); return slot; };
@@ -2444,7 +2512,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -2487,7 +2555,7 @@ function eraId() {
 const AU = {
   ctx: null, master: null, sum: null, smooth: null, duck: null, noise: null, kit: null, limiter: null,
   reverb: null, reverbSend: null, reverbHP: null,
-  endCues: [], turnCues: [], runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
+  endCues: [], turnCues: [], warnCues: [], runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
   lastClearLock: -Infinity, lastStep: -Infinity,
 };
 // The master gain is Volume x MASTER_SCALE (1.25: default master is 0.875, so cues peak 0.2 to 0.45 and music 0.06 to 0.16).
@@ -3064,7 +3132,27 @@ function cancelEndCues() {
     } catch (_) {}
   }
 }
+function cancelWarn() {
+  if (UI.warnTimer) { clearTimeout(UI.warnTimer); UI.warnTimer = 0; }
+  fadeGainNodes(AU.warnCues);
+}
+function scheduleWarn(delayMs, turnId, tok, wasBlocked, wasDoomed) {
+  cancelWarn();
+  UI.warnTimer = setTimeout(() => {
+    UI.warnTimer = 0;
+    if (UI.turnSeq !== turnId || AU.runToken !== tok || S.scene !== 'game' || S.over || UI.pausedAt != null || document.hidden) return;
+    const fit = trayFitState();
+    UI.doomed = fit.doomed;
+    audioPressure();
+    if (fit.canWin) return;
+    const stillBlocked = wasBlocked && S.tray.some((x, k) => x && !fit.fits[k]);
+    const stillDoomed = wasDoomed && fit.doomed;
+    if (!stillBlocked && !stillDoomed) return;
+    sfx('warn');
+  }, delayMs);
+}
 function cancelTurnTimers() {
+  cancelWarn();
   for (let i = 0; i < UI.turnTimers.length; i++) clearTimeout(UI.turnTimers[i]);
   UI.turnTimers.length = 0;
   fadeGainNodes(AU.turnCues);
@@ -3110,7 +3198,7 @@ function sfx(name, o = {}) {
     const isEnd = name === 'over' || name === 'win' || name === 'trailStar' || name === 'best' || name === 'card' || (name === 'ach' && S.over);
     if ((name === 'over' || name === 'win') && delaySec > 0 && AU.duck) duckTails(baseStart, start);
     const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend, start);
-    const trackList = isEnd ? AU.endCues : delaySec > 0 ? AU.turnCues : null;
+    const trackList = isEnd ? AU.endCues : name === 'warn' ? AU.warnCues : delaySec > 0 ? AU.turnCues : null;
     if (trackList) trackList.push(bus.inNode);
     const prevBus = CUE_BUS;
     CUE_BUS = bus.inNode;
@@ -5401,7 +5489,7 @@ function slotPieceGeom(k, reserveBottom = slotReserve(k)) {
     (sl.h - LAY.trayPad) / rows, (availH - (reserveBottom ? Math.min(LAY.trayPad, 12) : LAY.trayPad)) / p.h);
   return { s, x: sl.x + (sl.w - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
 }
-let fitSigA = -1, fitSigB = -1, fitSigTray = '', fitSigOver = false, fitSigMeta = '', fitCache = [true, true, true], doomCache = false, canWinCache = false;
+let fitSigBoard = '', fitSigTray = '', fitSigOver = false, fitSigMeta = '', fitCache = [true, true, true], doomCache = false, canWinCache = false;
 function boardOccHash(b) {
   let h1 = 2166136261 >>> 0, h2 = 5381 >>> 0;
   if (b) {
@@ -5426,14 +5514,15 @@ function boardStateHash(b) {
 }
 function trayFitState() {
   const b = S.board;
-  const [h1, h2] = boardStateHash(b);
+  const bKey = b ? b.join('') : '';
   const t0 = S.tray[0] ? S.tray[0].id : '', t1 = S.tray[1] ? S.tray[1].id : '', t2 = S.tray[2] ? S.tray[2].id : '';
   const ts = t0 + '|' + t1 + '|' + t2, ov = !!S.over;
-  const meta = (S.mode || '') + '|' + (S.goal || '') + '|' + (S.springs | 0) + '|' + (S.groups | 0);
-  if (h1 === fitSigA && h2 === fitSigB && ts === fitSigTray && ov === fitSigOver && meta === fitSigMeta) {
+  const goal = S.mode === 'trail' ? trailGoalStr(S) : (S.goal || '');
+  const meta = (S.mode || '') + '|' + goal + '|' + (S.springs | 0) + '|' + (S.groups | 0) + '|' + (S.won ? 1 : 0);
+  if (bKey === fitSigBoard && ts === fitSigTray && ov === fitSigOver && meta === fitSigMeta) {
     return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
   }
-  fitSigA = h1; fitSigB = h2; fitSigTray = ts; fitSigOver = ov; fitSigMeta = meta;
+  fitSigBoard = bKey; fitSigTray = ts; fitSigOver = ov; fitSigMeta = meta;
   const f0 = t0 && b ? fitsAnywhere(b, t0) : true;
   const f1 = t1 && b ? fitsAnywhere(b, t1) : true;
   const f2 = t2 && b ? fitsAnywhere(b, t2) : true;
@@ -5448,11 +5537,11 @@ function trayFitState() {
     const allFit = f0 && f1 && f2;
     if (ids.length >= 2 && allFit) {
       if (!jointlyPlaceable(b, ids)) {
-        canWinCache = trayCanWin(b, ids, S.mode, S.goal, S.springs | 0, S.groups | 0);
+        canWinCache = trayCanWin(b, ids, S.mode, goal, S.springs | 0, S.groups | 0);
         doomCache = !canWinCache;
       }
     } else if (ids.length >= 1 && !allFit && (S.mode === 'springs' || S.mode === 'trail')) {
-      canWinCache = trayCanWin(b, ids, S.mode, S.goal, S.springs | 0, S.groups | 0);
+      canWinCache = trayCanWin(b, ids, S.mode, goal, S.springs | 0, S.groups | 0);
     }
   }
   return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
@@ -7403,6 +7492,8 @@ function failSafe() {
     clearModePulse();
     UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
+    UI.doomed = trayFitState().doomed;
+    audioPressure();
     syncGauges(true);
     showScene('title');
   } catch (e) { /* the loop keeps running regardless */ }
@@ -7938,7 +8029,7 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
   clearHintExpireTimer();
-  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -8076,9 +8167,11 @@ function doPlace(slot, r, c) {
   if (UI.drag) cancelDrag({ animate: false });
   UI.lastInput = performance.now();
   const snap = snapshot();
+  const wasDoomedBefore = trayFitState().doomed;
   const prevEra = S.era;
   const res = applyMove(S, slot, r, c);
   if (!res.ok) { sfx('invalid'); return res; }
+  cancelWarn();
   snap._move = { slot, id: res.id, r, c };
   S.undoStack.push(snap);
   UI.hint = null;
@@ -8167,9 +8260,11 @@ function doPlace(slot, r, c) {
   const deadNow = S.tray.filter(x => x && !fitsAnywhere(S.board, x.id)).length;
   const deadBefore = res.newRound ? 0 : snap.tray.filter((x, k) => x && k !== slot && !fitsAnywhere(snap.board, x.id)).length;
   const fitNow = trayFitState();
-  const newlyDoomed = !UI.doomed && fitNow.doomed;
+  const newlyDoomed = (!wasDoomedBefore || res.newRound) && fitNow.doomed;
   UI.doomed = fitNow.doomed;
-  if (!S.over && !fitNow.canWin && (deadNow > deadBefore || newlyDoomed)) sfx('warn', { at: res.G ? 0.62 : 0.16 });
+  if (!S.over && !fitNow.canWin && (deadNow > deadBefore || newlyDoomed)) {
+    scheduleWarn(res.G ? 620 : 160, turnId, AU.runToken, deadNow > deadBefore, newlyDoomed);
+  }
   if (S.mode !== 'trail' && !res.G && S.heat < snap.heat && hintOnce('cool')) toast('The water cooled', 'A piece that clears nothing cools the water, and cooler water scores less. Clear a group to heat it up.', 5000);
   goalsOnPlace(res);
   let msg = 'Placed. ';
@@ -8376,6 +8471,7 @@ function doUndo() {
     addFx({ type: 'undo-lift', slot: mv.slot, x: b.gx + mv.c * cell, y: b.gy + mv.r * cell, s: cell, dur: 160 });
   }
   bgKey = ''; boardKey = '';
+  UI.doomed = trayFitState().doomed;
   sfx('undo'); audioMood();
   if (AU.kit) {
     const spFloor = S.mode === 'springs' ? (springsAct(S.springs) === 3 ? 0.55 : springsAct(S.springs) === 2 ? 0.25 : 0) : 0;
@@ -8650,6 +8746,7 @@ function replayTips() {
 function endGame(res) {
   disarmBackGuard(); // a finished game has nothing left to lose, so Back leaves at once (an Undo from the results re-arms on the next press)
   clearHintExpireTimer();
+  cancelWarn();
   UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0;
   SAVE_STORE.refreshAwards();
   const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
@@ -9794,6 +9891,7 @@ function updateHud() {
   $('h-undo').textContent = undoCount();
   $('b-undo').disabled = !canUndo();
   $('b-undo').classList.toggle('coach', S.scene === 'game' && !S.over && trayDoomed() && undoAvail());
+  if (S.scene === 'game' && AU.kit) audioPressure();
   if (dailyMode) {
     if (dailyPure) {
       $('b-undo').setAttribute('aria-label', 'Undo (' + undoCount() + ' left this round; forfeits Pure Soak)');
@@ -10712,6 +10810,7 @@ function applySettings(changedKey = null) {
     if ((changedKey === 'sound' && !s.sound) || (changedKey === 'sfx' && !s.sfx)) {
       fadeGainNodes(AU.endCues);
       fadeGainNodes(AU.turnCues);
+      fadeGainNodes(AU.warnCues);
     }
     syncAudioControlDim();
     applyVolume();
@@ -11910,6 +12009,7 @@ document.addEventListener('visibilitychange', () => {
     if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
     settleCountUp();
     if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
+    cancelWarn();
     suspendNotices(false);
     if (S.scene === 'game') saveResume();
     suspendAudioCleanly(false);
@@ -12001,6 +12101,8 @@ window.__game = {
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
     UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.doomed = trayFitState().doomed;
+    audioPressure();
     syncGauges(true);
     if (!S.over) { checkEnd(S); if (S.over) endGame(); }
     if (s.scene) showScene(s.scene);
