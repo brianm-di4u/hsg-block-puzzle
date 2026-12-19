@@ -5122,6 +5122,47 @@ function forecastGroupPitch(ids, maxW, maxH, maxCell = 13) {
   }
   return Math.max(3, s);
 }
+function forecastGroupLayout(ids, boxW, boxH, maxCell, mode = 'auto', gapCap = null) {
+  const ps = [];
+  for (let i = 0; i < ids.length; i++) { const p = PIECES[ids[i]]; if (p) ps.push(p); }
+  if (!ps.length) return null;
+  const n = ps.length;
+  let sumW = 0, sumH = 0, maxW = 1, maxH = 1;
+  for (let i = 0; i < n; i++) {
+    sumW += ps[i].wd; sumH += ps[i].h;
+    if (ps[i].wd > maxW) maxW = ps[i].wd;
+    if (ps[i].h > maxH) maxH = ps[i].h;
+  }
+  const minGapV = n > 1 ? Math.min(8, Math.max(4, Math.floor(boxH * 0.07))) : 0;
+  const minGapH = n > 1 ? Math.min(6, Math.max(4, Math.floor(boxW * 0.05))) : 0;
+  const gpV = Math.max(3, Math.min(maxCell, boxW / maxW, Math.max(6, boxH - minGapV * (n - 1)) / sumH));
+  const gpH = Math.max(3, Math.min(maxCell, Math.max(6, boxW - minGapH * (n - 1)) / sumW, boxH / maxH));
+  const vertical = mode === 'v' || (mode === 'auto' && (n === 1 || gpV >= gpH));
+  const gp = vertical ? gpV : gpH;
+  const items = [];
+  if (vertical) {
+    const used = sumH * gp;
+    const cap = gapCap != null ? gapCap : 20;
+    const gap = n > 1 ? Math.min(cap, Math.max(minGapV, (boxH - used) / (n - 1))) : 0;
+    let cur = (boxH - (used + gap * (n - 1))) / 2;
+    for (let i = 0; i < n; i++) {
+      const p = ps[i], w = p.wd * gp, h = p.h * gp;
+      items.push({ id: p.id, ox: boxW / 2, oy: cur + h / 2, w, h, s: gp });
+      cur += h + gap;
+    }
+  } else {
+    const used = sumW * gp;
+    const cap = gapCap != null ? gapCap : 14;
+    const gap = n > 1 ? Math.min(cap, Math.max(minGapH, (boxW - used) / (n - 1))) : 0;
+    let cur = (boxW - (used + gap * (n - 1))) / 2;
+    for (let i = 0; i < n; i++) {
+      const p = ps[i], w = p.wd * gp, h = p.h * gp;
+      items.push({ id: p.id, ox: cur + w / 2, oy: boxH / 2, w, h, s: gp });
+      cur += w + gap;
+    }
+  }
+  return { vertical, gp, items };
+}
 function drawTrailInfo(lv) {
   const I = LAY.info, stars = trailStars(S.undosUsed || 0), undos = S.undosUsed || 0, big = !!SAVE.settings.bigText;
   const trays = [];
@@ -5157,14 +5198,14 @@ function drawTrailInfo(lv) {
         ctx.fillStyle = 'rgba(5,16,20,.65)'; rr(ctx, px, curY, pw, grpH, 9); ctx.fill();
         ctx.strokeStyle = 'rgba(240,207,117,.26)'; ctx.lineWidth = 1; rr(ctx, px + 0.5, curY + 0.5, pw - 1, grpH - 1, 8.5); ctx.stroke();
         ctx.save(); rr(ctx, px + 1, curY + 1, pw - 2, grpH - 2, 8); ctx.clip();
-        if (grpH >= 96 || tr.length === 1) {
-          const sh = (grpH - 12) / tr.length;
-          const gp = forecastGroupPitch(tr, pw - 14, sh - 8, 22);
-          tr.forEach((id, pi) => drawMiniPiece(id, cx, curY + 6 + sh * (pi + 0.5), pw - 14, sh - 8, gp));
-        } else {
-          const sw = (pw - 8) / tr.length;
-          const gp = forecastGroupPitch(tr, sw - 4, grpH - 12, 16);
-          tr.forEach((id, pi) => drawMiniPiece(id, px + 4 + sw * (pi + 0.5), curY + grpH / 2, sw - 4, grpH - 12, gp));
+        const padX = grpH < 64 ? 4 : (pw >= 92 ? 7 : 5);
+        const padY = grpH < 64 ? 4 : 6;
+        const lay = forecastGroupLayout(tr, pw - padX * 2, grpH - padY * 2, 22, 'auto');
+        if (lay) {
+          for (let pi = 0; pi < lay.items.length; pi++) {
+            const it = lay.items[pi];
+            drawMiniPiece(it.id, px + padX + it.ox, curY + padY + it.oy, it.w + 0.01, it.h + 0.01, it.s);
+          }
         }
         ctx.restore();
         curY += grpH + gap;
@@ -5189,20 +5230,32 @@ function drawTrailInfo(lv) {
     } else {
       const nextFs = big ? 14 : 12;
       text('Next', qx, topCy, nextFs, '#E9E2CF', 'left', 'sans', '700', false);
-      const ax = qx + (big ? 40 : 34), aw = Math.max(48, I.x + I.w - 12 - ax), divW = 8;
-      const cellW = Math.max(12, (aw - divW * (trays.length - 1)) / S.queue.length);
+      const ax = qx + (big ? 40 : 34), aw = Math.max(48, I.x + I.w - 12 - ax);
+      const multi = trays.length > 1, divW = multi ? 10 : 0, minInner = multi ? 4 : 7;
+      const grpMeta = trays.map(tr => {
+        let sumW = 0;
+        for (let i = 0; i < tr.length; i++) sumW += (PIECES[tr[i]] ? PIECES[tr[i]].wd : 1);
+        return { tr, sumW: Math.max(1, sumW), inner: minInner * Math.max(0, tr.length - 1) };
+      });
+      const totalUnits = grpMeta.reduce((acc, g) => acc + g.sumW, 0) || 1;
+      const totalInner = grpMeta.reduce((acc, g) => acc + g.inner, 0);
+      const availUnitsW = Math.max(24, aw - divW * Math.max(0, trays.length - 1) - totalInner);
       let curX = ax;
-      trays.forEach((tr, ti) => {
+      grpMeta.forEach((g, ti) => {
         if (ti > 0) {
-          ctx.strokeStyle = 'rgba(240,207,117,.4)'; ctx.lineWidth = 1;
+          ctx.strokeStyle = 'rgba(240,207,117,.45)'; ctx.lineWidth = 1;
           ctx.beginPath(); ctx.moveTo(curX + divW / 2, sy + 2); ctx.lineTo(curX + divW / 2, sy + sh - 2); ctx.stroke();
           curX += divW;
         }
-        const gp = forecastGroupPitch(tr, cellW - 4, sh - 2, 13);
-        for (const id of tr) {
-          drawMiniPiece(id, curX + cellW / 2, topCy, cellW - 4, sh - 2, gp);
-          curX += cellW;
+        const grpW = availUnitsW * (g.sumW / totalUnits) + g.inner;
+        const lay = forecastGroupLayout(g.tr, grpW, sh - 2, 13, 'h', multi ? 6 : 14);
+        if (lay) {
+          for (let pi = 0; pi < lay.items.length; pi++) {
+            const it = lay.items[pi];
+            drawMiniPiece(it.id, curX + it.ox, topCy, it.w + 0.01, it.h + 0.01, it.s);
+          }
         }
+        curX += grpW;
       });
     }
     const remaining = S.tray.filter(Boolean).length + S.queue.length;
@@ -8260,7 +8313,13 @@ function boardSummary() {
   if (S.mode === 'trail') {
     const L = LEVELS.find(l => l.id === S.level);
     head = (L ? L.name + '. ' : 'Spring Trail. ') + goalText() + '. ' + trailStarStatus(S.undosUsed || 0);
-    head += S.queue.length ? ' Up next: ' + S.queue.map(trailPieceDesc).join('; ') + '.' : ' Last tray.';
+    if (!S.queue.length) head += ' Last tray.';
+    else if (S.queue.length <= 3) head += ' Up next: ' + S.queue.map(trailPieceDesc).join('; ') + '.';
+    else {
+      const qTrays = [];
+      for (let i = 0; i < S.queue.length; i += 3) qTrays.push(S.queue.slice(i, i + 3));
+      head += ' Up next: ' + qTrays.map((tr, ti) => 'Tray ' + (ti + 1) + ': ' + tr.map(trailPieceDesc).join('; ')).join('. ') + '.';
+    }
   } else if (S.mode === 'springs') {
     const spOpened = Math.min(47, S.springs || 0), spRem = Math.max(0, 47 - spOpened), spAct = springsAct(spOpened);
     head = 'Springs, Act ' + ['', 'I', 'II', 'III'][spAct] + ': ' + spOpened + ' of 47 vents opened, ' + spRem + ' remaining. Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
