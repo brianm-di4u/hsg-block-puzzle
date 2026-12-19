@@ -1286,11 +1286,11 @@ function spawnVent(g, cap) {
 }
 function goalMet(g) {
   if (g.mode === 'springs') return g.springs >= 47;
-  if (g.mode !== 'trail' || !g.goal) return false;
+  if (g.mode !== 'trail' || typeof g.goal !== 'string' || !g.goal) return false;
   if (g.goal === 'stones') return count(g.board, 7) === 0;
   if (g.goal === 'vents') return count(g.board, 8) === 0;
   if (g.goal === 'stones+vents') return count(g.board, 7) === 0 && count(g.board, 8) === 0;
-  if (g.goal.startsWith('lines:')) return g.groups >= +g.goal.slice(6);
+  if (g.goal.startsWith('lines:')) { const n = +g.goal.slice(6); return Number.isInteger(n) && n > 0 && g.groups >= n; }
   return false;
 }
 function checkEnd(g) {
@@ -1798,7 +1798,43 @@ const SAVE_STORE = createSaveStore({ getItem: () => localStorage.getItem(STORE_K
   nextRevision, { save: 1, resume: RESUME_VERSION });
 let SAVE = SAVE_STORE.value;
 function loadSave() { SAVE = SAVE_STORE.load(); }
-// A stored run must have the shape the game reads; anything else is dropped instead of breaking the title or the board.
+function hasPlayableMove(board, tray) {
+  return Array.isArray(tray) && tray.some(t => t && fitsAnywhere(board, t.id));
+}
+function validModeBoard(mode, board) {
+  if (mode === 'classic') return board.every(c => c <= 6);
+  if (mode === 'springs') return board.every(c => c !== 7);
+  if (mode === 'daily') return board.every(c => c !== 8);
+  return true;
+}
+function resolveTrailGoal(r, L) {
+  if (!L) return null;
+  if (r.goal === L.goal) return L.goal;
+  // Recover the authored objective only when goal is absent or null, never on objects or contradictions.
+  if (r.goal === null || r.goal === undefined) return L.goal;
+  return null;
+}
+function validTrailBoard(L, board) {
+  const init = parseLevel(L);
+  for (let i = 0; i < 81; i++) {
+    if ((board[i] === 7 && init[i] !== 7) || (board[i] === 8 && init[i] !== 8)) return false;
+  }
+  return true;
+}
+function validTrailSupply(L, tray, queue) {
+  const N = L.pieces.length;
+  if (!Array.isArray(queue) || queue.length >= N) return false;
+  const consumed = N - queue.length;
+  if (queue.length > 0 && consumed % 3 !== 0) return false;
+  for (let i = 0; i < queue.length; i++) if (queue[i] !== L.pieces[consumed + i]) return false;
+  const batchStart = queue.length === 0 ? Math.floor((N - 1) / 3) * 3 : consumed - 3;
+  for (let k = 0; k < 3; k++) {
+    const exp = batchStart + k < N ? L.pieces[batchStart + k] : null;
+    if (tray[k] !== null && (!exp || tray[k].id !== exp)) return false;
+  }
+  return true;
+}
+// A stored run must have the shape and legal playability the mode requires; anything else is declined cleanly.
 function validResume(r, modes = ['classic', 'springs']) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
   if (r.v !== RESUME_VERSION) return false;
@@ -1824,7 +1860,24 @@ function validResume(r, modes = ['classic', 'springs']) {
   if (r.priorBest !== undefined && !count(r.priorBest)) return false;
   if (r.bestCommitted !== undefined && typeof r.bestCommitted !== 'boolean') return false;
   if (r.ledger !== undefined && (!r.ledger || typeof r.ledger !== 'object' || Array.isArray(r.ledger))) return false;
-  return r.over === false && r.won === false;
+  if (r.over !== false || r.won !== false) return false;
+  if (!hasPlayableMove(r.board, r.tray)) return false;
+  if (r.mode === 'classic') {
+    if (r.queue.length !== 0 || !validModeBoard('classic', r.board)) return false;
+  } else if (r.mode === 'springs') {
+    if (r.queue.length !== 0 || !validModeBoard('springs', r.board) || r.springs >= 47) return false;
+  } else if (r.mode === 'daily') {
+    if (r.queue.length !== 0 || !validModeBoard('daily', r.board)) return false;
+    if (typeof r.daily !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.daily) || addDays(r.daily, 0) !== r.daily) return false;
+  } else if (r.mode === 'trail') {
+    if (typeof r.level !== 'string') return false;
+    const L = LEVELS.find(l => l.id === r.level);
+    if (!L) return false;
+    const goal = resolveTrailGoal(r, L);
+    if (!goal || !validTrailBoard(L, r.board) || !validTrailSupply(L, r.tray, r.queue)) return false;
+    if (goalMet({ ...r, goal })) return false;
+  }
+  return true;
 }
 function normalizeLedger(raw) {
   const d = freshLedger();
@@ -1937,6 +1990,7 @@ function restoreScoredHistory(base, stack) {
     const snap = { ...run, board:Array.from(turn.board,Number), tray:turn.tray.map(id => id && {id}),
       tufaSwept:turn.tufaSwept, _move:{slot,id,r,c} };
     for (const k of TURN_COUNTS) snap[k] = turn[k];
+    if (!validModeBoard(run.mode, snap.board) || (run.mode === 'springs' && snap.springs >= 47)) break;
     const next = { ...snap, board:snap.board.slice(), tray:snap.tray.slice() };
     const result = applyMove(next,slot,r,c);
     if (!result.ok || next.over) break;
@@ -1961,39 +2015,49 @@ function compactTrailSnap(st) {
 }
 function expandTrailStack(base, rawStack) {
   if (!Array.isArray(rawStack)) return [];
+  const L = LEVELS.find(l => l.id === base.level);
+  if (!L) return [];
   const out = [];
-  const template = { ...base };
+  const baseRem = base.tray.filter(Boolean).length + base.queue.length;
+  const template = { ...base, goal: L.goal };
   delete template.scene; delete template.undoStack; delete template.provBest;
+  const int0 = (a, b, fb = 0) => {
+    const v = a !== undefined ? a : b;
+    if (v === undefined) return fb;
+    return Number.isInteger(v) && v >= 0 ? v : null;
+  };
   for (const c of rawStack.slice(-60)) {
-    if (!c || typeof c !== 'object') continue;
+    if (!c || typeof c !== 'object' || Array.isArray(c) || Object.hasOwn(c, 'undoStack')) continue;
     const board = Array.isArray(c.b) ? c.b : Array.isArray(c.board) ? c.board : null;
     const trayRaw = Array.isArray(c.t) ? c.t : Array.isArray(c.tray) ? c.tray : null;
     const queue = Array.isArray(c.q) ? c.q : Array.isArray(c.queue) ? c.queue : null;
     if (!board || board.length !== 81 || !board.every(v => Number.isInteger(v) && v >= 0 && v <= 8)) continue;
+    if (!validTrailBoard(L, board)) continue;
     if (!trayRaw || trayRaw.length !== 3) continue;
     const tray = trayRaw.map(x => (x === null ? null : typeof x === 'string' && Object.hasOwn(PIECES, x) ? { id: x } : (x && typeof x === 'object' && Object.hasOwn(PIECES, x.id) ? { id: x.id } : undefined)));
-    if (tray.includes(undefined)) continue;
+    if (tray.includes(undefined) || !tray.some(Boolean)) continue;
     if (!queue || !queue.every(id => Object.hasOwn(PIECES, id))) continue;
-    out.push({
+    if (!validTrailSupply(L, tray, queue)) continue;
+    if (tray.filter(Boolean).length + queue.length <= baseRem) continue;
+    if (!hasPlayableMove(board, tray)) continue;
+    const score = int0(c.sc, c.score, 0), heat = int0(c.h, c.heat, 0), bestHeat = int0(c.bh, c.bestHeat, 0);
+    const groups = int0(c.gr, c.groups, 0), placed = int0(c.pl, c.placed, 0), round = int0(c.rd, c.round, 1);
+    const springs = int0(c.sp, c.springs, 0), dry = int0(c.dr, c.dry, 0), cooled = int0(c.co, c.cooled, 0);
+    const ptsPlace = int0(c.pp, c.ptsPlace, 0), ptsClear = int0(c.pc, c.ptsClear, 0), ptsBonus = int0(c.pb, c.ptsBonus, 0);
+    if ([score, heat, bestHeat, groups, placed, round, springs, dry, cooled, ptsPlace, ptsClear, ptsBonus].includes(null)) continue;
+    if (heat > 12 || bestHeat > 12 || round < 1) continue;
+    const snap = {
       ...JSON.parse(JSON.stringify(template)),
       board: board.slice(),
       tray,
       queue: queue.slice(),
-      score: Number.isFinite(c.sc) ? c.sc : (Number.isFinite(c.score) ? c.score : 0),
-      heat: Number.isFinite(c.h) ? c.h : (Number.isFinite(c.heat) ? c.heat : 0),
-      bestHeat: Number.isFinite(c.bh) ? c.bh : (Number.isFinite(c.bestHeat) ? c.bestHeat : 0),
-      groups: Number.isFinite(c.gr) ? c.gr : (Number.isFinite(c.groups) ? c.groups : 0),
-      placed: Number.isFinite(c.pl) ? c.pl : (Number.isFinite(c.placed) ? c.placed : 0),
-      round: Number.isFinite(c.rd) ? c.rd : (Number.isFinite(c.round) ? c.round : 1),
-      springs: Number.isFinite(c.sp) ? c.sp : (Number.isFinite(c.springs) ? c.springs : 0),
-      dry: Number.isFinite(c.dr) ? c.dr : (Number.isFinite(c.dry) ? c.dry : 0),
-      cooled: Number.isFinite(c.co) ? c.co : (Number.isFinite(c.cooled) ? c.cooled : 0),
-      ptsPlace: Number.isFinite(c.pp) ? c.pp : (Number.isFinite(c.ptsPlace) ? c.ptsPlace : 0),
-      ptsClear: Number.isFinite(c.pc) ? c.pc : (Number.isFinite(c.ptsClear) ? c.ptsClear : 0),
-      ptsBonus: Number.isFinite(c.pb) ? c.pb : (Number.isFinite(c.ptsBonus) ? c.ptsBonus : 0),
+      score, heat, bestHeat, groups, placed, round, springs, dry, cooled, ptsPlace, ptsClear, ptsBonus,
+      goal: L.goal,
       over: false,
       won: false,
-    });
+    };
+    if (goalMet(snap)) continue;
+    out.push(snap);
   }
   return out;
 }
@@ -2050,6 +2114,14 @@ function saveRun(replace = null) {
     return 'saved';
   } catch { saveNotice('blocked'); return 'memory-only'; }
 }
+function validRunEntry(mode, entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !entry.state) return false;
+  const st = entry.state;
+  if (!validResume(st, [mode])) return false;
+  if (mode === 'trail') return typeof entry.key === 'string' && LEVELS.some(l => l.id === st.level) && st.level === entry.key;
+  if (mode === 'daily') return typeof entry.key === 'string' && st.daily === entry.key && /^\d{4}-\d{2}-\d{2}$/.test(entry.key) && addDays(entry.key, 0) === entry.key;
+  return mode === 'springs' && entry.key === 'springs';
+}
 function savedRunEntry(mode, key = mode === 'springs' ? 'springs' : null) {
   try {
     if (savesLocked() || !RUN_MODES.includes(mode)) return null;
@@ -2058,12 +2130,7 @@ function savedRunEntry(mode, key = mode === 'springs' ? 'springs' : null) {
     const entry = store[mode];
     if (!entry || !entry.state) return null;
     if (key != null && entry.key !== key) return null;
-    const st = entry.state;
-    const ok = validResume(st, [mode]) && !st.over &&
-      (mode === 'trail' ? LEVELS.some(l => l.id === st.level) && st.level === key
-        : mode === 'daily' ? st.daily === key && typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) && addDays(key,0) === key
-        : st.mode === 'springs');
-    if (!ok) return null;
+    if (!validRunEntry(mode, entry)) return null;
     return entry;
   } catch (e) { return null; }
 }
@@ -2072,12 +2139,72 @@ function savedRun(mode, key = mode === 'springs' ? 'springs' : null) {
   return entry ? entry.state : null;
 }
 function dropBadResume() {
-  if (SAVE.resume === null || validResume(SAVE.resume)) return false;
+  if (savesLocked() || SAVE.resume === null || validResume(SAVE.resume)) return false;
   SAVE.resume = null;
-  if (!savesLocked()) persist('clear');
+  persist('clear');
   return true;
 }
-function badResumeToast() { toast('Saved game discarded', 'It could not be read, so it was cleared. Start a new game.', 6000, { above: true }); }
+function dropBadRuns() {
+  if (savesLocked()) return [];
+  const dropped = [];
+  try {
+    const raw = localStorage.getItem(RUN_KEY);
+    if (!raw) return dropped;
+    const o = JSON.parse(raw);
+    if (!o || typeof o !== 'object' || Array.isArray(o) || newerRunStore(o)) return dropped;
+    if (o.rv !== RESUME_VERSION) return dropped;
+    const store = readRunStore();
+    if (!store) return dropped;
+    for (const m of RUN_MODES) {
+      const entry = store[m];
+      const rawEntry = o[m] !== undefined ? o[m] : (o.mode === m ? o : null);
+      if ((entry && !validRunEntry(m, entry)) || (!entry && rawEntry != null)) {
+        store[m] = null;
+        RUN_ACK[m] = null; RUN_WARNED[m] = false;
+        dropped.push(m);
+      }
+    }
+    if (dropped.length) {
+      if (RUN_MODES.every(m => !store[m])) localStorage.removeItem(RUN_KEY);
+      else localStorage.setItem(RUN_KEY, JSON.stringify(store));
+    }
+  } catch { /* storage unavailable or malformed JSON */ }
+  return dropped;
+}
+function dropBadRunSlot(mode, key = null) {
+  if (savesLocked() || !RUN_MODES.includes(mode)) return false;
+  try {
+    const raw = localStorage.getItem(RUN_KEY);
+    if (!raw) return false;
+    const o = JSON.parse(raw);
+    if (!o || typeof o !== 'object' || Array.isArray(o) || newerRunStore(o)) return false;
+    if (o.rv !== RESUME_VERSION) return false;
+    const store = readRunStore();
+    if (!store) return false;
+    const entry = store[mode];
+    const rawEntry = o[mode] !== undefined ? o[mode] : (o.mode === mode ? o : null);
+    if (!entry && rawEntry == null) return false;
+    if (entry && validRunEntry(mode, entry)) return false;
+    if (key != null && entry && entry.key != null && entry.key !== key) return false;
+    store[mode] = null;
+    if (RUN_MODES.every(m => !store[m])) localStorage.removeItem(RUN_KEY);
+    else localStorage.setItem(RUN_KEY, JSON.stringify(store));
+    RUN_ACK[mode] = null; RUN_WARNED[mode] = false;
+    return true;
+  } catch { return false; }
+}
+function badResumeToast(classic = true, modes = []) {
+  const names = [];
+  if (classic) names.push('Classic');
+  for (const m of modes) {
+    const label = { springs: 'Springs', daily: 'Daily Soak', trail: 'Spring Trail' }[m];
+    if (label && !names.includes(label)) names.push(label);
+  }
+  const what = names.length ? 'That saved ' + names.join(' / ') + ' board' : 'It';
+  const body = what + ' could not be read or had no legal move, so it was cleared. Other saves and records are intact.';
+  toast('Saved game discarded', body, 6000, { above: true });
+  announce('Saved game discarded. ' + body);
+}
 function persist(intent = 'none', opts = null) {
   if (savesLocked()) return intent === 'update' ? 'memory-only' : false;
   const before = JSON.parse(JSON.stringify(SAVE.settings)), result = SAVE_STORE.persist(intent, opts);
@@ -4174,15 +4301,21 @@ function text(t, x, y, size, col = W8.text, align = 'left', font = 'sans', weigh
   if (shadow) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillText(t, x + 1, y + 1.5); }
   ctx.fillStyle = col; ctx.fillText(t, x, y);
 }
+function trailGoalStr(g = S) {
+  if (typeof g?.goal === 'string' && g.goal) return g.goal;
+  return LEVELS.find(l => l.id === g?.level)?.goal || '';
+}
 function goalText() {
   if (S.mode === 'springs') return 'Springs opened ' + Math.min(47, S.springs) + ' / 47';
   if (S.mode === 'trail') {
     const left = S.tray.filter(Boolean).length + S.queue.length;
+    const goal = trailGoalStr(S);
     let g = '';
-    if (S.goal === 'stones') g = 'Clear the tufa: ' + count(S.board, 7) + ' left';
-    else if (S.goal === 'vents') g = 'Open the vents: ' + count(S.board, 8) + ' left';
-    else if (S.goal === 'stones+vents') g = 'Tufa ' + count(S.board, 7) + ' · vents ' + count(S.board, 8);
-    else g = 'Clear ' + S.goal.slice(6) + ' groups: ' + S.groups + ' done';
+    if (goal === 'stones') g = 'Clear the tufa: ' + count(S.board, 7) + ' left';
+    else if (goal === 'vents') g = 'Open the vents: ' + count(S.board, 8) + ' left';
+    else if (goal === 'stones+vents') g = 'Tufa ' + count(S.board, 7) + ' · vents ' + count(S.board, 8);
+    else if (goal.startsWith('lines:')) g = 'Clear ' + goal.slice(6) + ' groups: ' + S.groups + ' done';
+    else g = 'Solve the puzzle';
     return g + ' · ' + left + ' piece' + (left === 1 ? '' : 's');
   }
   if (S.mode === 'daily') return 'Daily Soak · ' + dayLabel(S.daily);
@@ -5835,6 +5968,7 @@ function liteFx() { return SAVE.settings.effects === 'lite' || PERF.autoLite; }
 let frameFails = 0, errorToasted = false;
 function failSafe() {
   try { dropBadResume(); } catch (e) { SAVE.resume = null; }
+  try { dropBadRuns(); } catch (e) { /* storage may be unavailable */ }
   try {
     cancelDrag({ animate: false });
     cancelEndCues();
@@ -6286,6 +6420,7 @@ function newGame(opts = {}) {
   const rKey = runKey(mode, opts.level, opts.date || todayStr());
   if (opts.replace && !offerCurrent(opts.replace)) { staleOffer(); return S; }
   const keptEntry = opts.resume && RUN_MODES.includes(mode) ? savedRunEntry(mode, rKey) : null;
+  const droppedBadRun = opts.resume && !keptEntry && RUN_MODES.includes(mode) ? dropBadRunSlot(mode, rKey) : false;
   if (opts.continueDaily && (!keptEntry || runToken(keptEntry) !== opts.continueDaily.token)) return dailyChanged();
   const kept = keptEntry ? keptEntry.state : null;
   let g;
@@ -6306,6 +6441,10 @@ function newGame(opts = {}) {
     if (!hasPriorBest) g.priorBest = bestForState(g);
     g.bestCommitted = false;
     g.provBest = null;
+    if (mode === 'trail') {
+      const L = LEVELS.find(l => l.id === g.level);
+      if (L) g.goal = L.goal;
+    }
     g.ledger = normalizeLedger(kept.ledger);
     g.undoStack = mode === 'trail' ? expandTrailStack(g, rawStack) : restoreScoredHistory(g, rawStack);
     RUN_ACK[mode] = runToken(keptEntry);
@@ -6364,6 +6503,7 @@ function newGame(opts = {}) {
     toast(L.name, L.hint, 5000);
   } else if (!kept && !UI.tip && mode === 'springs') toast('Springs', 'Open all 47 vents: complete a vent’s row, column or pool.', 4500);
   else if (!kept && !UI.tip && mode === 'daily') toast('Daily Soak', 'Today’s board on this device, ' + dayLabel(S.daily) + '. A new one comes at midnight here. One best score per day.', 4500);
+  if (droppedBadRun) badResumeToast(false, [mode]);
   announce('New ' + modeLabel() + ' game. ' + trayDesc() + (UI.tip && UI.tip.cur ? ' Tip: ' + tipText(UI.tip.cur) : ''));
   return S;
 }
@@ -7001,7 +7141,7 @@ function endGame(res) {
     st.bestCombo = Math.max(st.bestCombo, S.bestG || 0);
     st.longest = Math.max(st.longest, S.placed);
   } else if (S.won) {
-    const stars = trailStars(S.undosUsed || 0), prev = SAVE.trail.stars[S.level] || 0;
+    const stars = trailStars(S.undosUsed || 0), prev = trailStarsFor(S.level);
     const titled = !!trailTitle(), finished = trailAllDone();
     UI.trailWin = { stars, prev, undos: S.undosUsed || 0, first: !SAVE.trail.done.includes(S.level) };
     if (UI.trailWin.first) {
@@ -7634,10 +7774,12 @@ function back() {
 function hudGoal() {
   if (S.mode === 'springs') return ['Vents', Math.min(47, S.springs) + '/47'];
   if (S.mode !== 'trail') return null;
-  if (S.goal === 'stones+vents') return ['Tufa ' + count(S.board, 7), count(S.board, 8), 'Vents ' + count(S.board, 8)];
-  if (S.goal === 'stones') return ['Tufa left', count(S.board, 7)];
-  if (S.goal === 'vents') return ['Vents left', count(S.board, 8)];
-  return ['Groups', S.groups + '/' + S.goal.slice(6)];
+  const goal = trailGoalStr(S);
+  if (goal === 'stones+vents') return ['Tufa ' + count(S.board, 7), count(S.board, 8), 'Vents ' + count(S.board, 8)];
+  if (goal === 'stones') return ['Tufa left', count(S.board, 7)];
+  if (goal === 'vents') return ['Vents left', count(S.board, 8)];
+  if (goal.startsWith('lines:')) return ['Groups', S.groups + '/' + goal.slice(6)];
+  return ['Goal', S.groups];
 }
 function updateHud() {
   const trail = S.mode === 'trail';
@@ -7695,10 +7837,12 @@ function updateHud() {
 }
 let tickerI = 0;
 function savedClassicRun() {
+  if (savesLocked()) return null;
   const r = SAVE.resume;
   return r && validResume(r, ['classic', 'springs']) && !r.over && r.mode === 'classic' ? r : null;
 }
 function savedSpringsRun() {
+  if (savesLocked()) return null;
   const e = savedRunEntry('springs', 'springs');
   if (e) return { state: e.state, updatedAt: e.updatedAt || 0, source: 'run', rev: e.rev };
   const r = SAVE.resume;
@@ -7778,8 +7922,9 @@ function fillTitle() {
   const spSaved = savedSpringsRun();
   $('springs-sub').textContent = diffKey === 'standard' ? 'Open 47 hot-spring vents.' : 'Open 47 hot-spring vents · ' + diffName + '.';
   $('springs-mtag').textContent = spSaved && meaningfulRun(spSaved.state) ? 'Saved · ' + (spSaved.state.springs | 0) + '/47' : diffKey === 'standard' ? '47 vents' : '47 vents · ' + diffName;
-  $('trail-sub').textContent = (trailTitle() ? trailTitle() + ' · ' : '') + SAVE.trail.done.length + ' of ' + LEVELS.length + ' solved · ' + trailStarTotal() + ' stars.';
-  $('trail-mtag').textContent = SAVE.trail.done.length > 0 ? SAVE.trail.done.length + '/24 · ' + trailStarTotal() + '★' : '24 puzzles';
+  const trailDone = trailDoneCount();
+  $('trail-sub').textContent = (trailTitle() ? trailTitle() + ' · ' : '') + trailDone + ' of ' + LEVELS.length + ' solved · ' + trailStarTotal() + ' stars.';
+  $('trail-mtag').textContent = trailDone > 0 ? trailDone + '/24 · ' + trailStarTotal() + '★' : '24 puzzles';
   // Zero-height unlock tallies & unread antique-brass pips on Title utility links (W6-S2-03, CD-WF1-08)
   const cc = totalCardsUnlocked(), goalsGot = Object.keys(SAVE.ach).length;
   if (UI.seenCards < 0) UI.seenCards = cc.total;
@@ -7817,7 +7962,14 @@ function syncTickerTimer() {
     if (el) { el.textContent = TICKER[tickerI % TICKER.length]; el.classList.remove('swap'); }
   }
 }
-function trailStarTotal() { return Object.values(SAVE.trail.stars).reduce((a, n) => a + n, 0); }
+function trailSolved(id) { return LEVELS.some(l => l.id === id) && SAVE.trail.done.includes(id); }
+function trailDoneCount() { return LEVELS.filter(l => SAVE.trail.done.includes(l.id)).length; }
+function trailStarsFor(id) {
+  if (!trailSolved(id)) return 0;
+  const n = SAVE.trail.stars[id];
+  return Number.isInteger(n) && n >= 1 && n <= 3 ? n : 0;
+}
+function trailStarTotal() { return LEVELS.reduce((a, l) => a + trailStarsFor(l.id), 0); }
 function starText(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
 function starsEl(n) { const el = document.createElement('span'); el.className = 'stars'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', n + ' of 3 stars'); el.textContent = starText(n); return el; }
 function ring2Gate(i) { return LEVELS[i].ring === 2 && !(LEVELS[i - 1] && LEVELS[i - 1].ring === 2); }
@@ -7858,6 +8010,11 @@ function openTrail(level, fresh = false, expected = null) {
   const i = LEVELS.findIndex(l => l.id === level);
   if (expected && !offerCurrent(expected)) return changedTrailOffer();
   if (!unlocked(i)) return showScene('trail');
+  if (!fresh && !savesLocked() && dropBadRunSlot('trail', level)) {
+    if (S.scene === 'trail') fillTrail();
+    badResumeToast(false, ['trail']);
+    return S;
+  }
   const opts = { mode:'trail', level };
   if (!fresh) return newGame({ ...opts, resume:true });
 
@@ -7902,7 +8059,7 @@ function fillRowStrip() {
   ROW_ORDER.forEach(id => {
     const i = LEVELS.findIndex(l => l.id === id); if (i < 0) return;
     const b = document.createElement('button'), done = SAVE.trail.done.includes(id), open = unlocked(i);
-    const stars = SAVE.trail.stars[id] || 0;
+    const stars = trailStarsFor(id);
     b.type = 'button';
     b.dataset.num = '#' + (i + 1);
     const lbl = document.createElement('span');
@@ -7948,7 +8105,7 @@ function fillTrail() {
     }
     const b = document.createElement('button');
     b.type = 'button';
-    const done = SAVE.trail.done.includes(L.id), open = unlocked(i), stars = SAVE.trail.stars[L.id] || 0;
+    const done = SAVE.trail.done.includes(L.id), open = unlocked(i), stars = trailStarsFor(L.id);
     if (done) b.className = 'done';
     b.disabled = !open;
     const top = document.createElement('div'); top.className = 'lv-top';
@@ -7970,7 +8127,12 @@ const TRAIL_TITLE = 'Row Walker';
 const TRAIL_MASTER_TITLE = 'Trail Master';
 function trailAllDone() { return LEVELS.every(l => SAVE.trail.done.includes(l.id)); }
 function trailTitle() { return trailAllDone() ? TRAIL_MASTER_TITLE : LEVELS.every(l => l.ring || SAVE.trail.done.includes(l.id)) ? TRAIL_TITLE : ''; }
-function goalLabel(g) { return g === 'stones+vents' ? 'Clear tufa & vents' : g === 'stones' ? 'Clear the tufa' : g === 'vents' ? 'Open the vents' : 'Clear ' + g.slice(6) + ' groups'; }
+function goalLabel(g) {
+  if (g === 'stones+vents') return 'Clear tufa & vents';
+  if (g === 'stones') return 'Clear the tufa';
+  if (g === 'vents') return 'Open the vents';
+  return typeof g === 'string' && g.startsWith('lines:') ? 'Clear ' + g.slice(6) + ' groups' : 'Solve the puzzle';
+}
 function waterCardEl(c) {
   const open = waterCardOpen(c), el = document.createElement('article'); el.className = 'card' + (open ? '' : ' locked');
   const h = document.createElement('h4'); h.textContent = c.title; el.appendChild(h);
@@ -8071,7 +8233,7 @@ function fillRecords() {
     ? 'Water’s age: 4,400 years. Your spring has emerged! Most Hot Springs water is about 4,400 years old.'
     : 'Water’s age: ' + yrs.toLocaleString('en-US') + ' of 4,400 years underground (each group you clear counts 10 years). Most Hot Springs water is about 4,400 years old.';
   const rows = [['Classic best', SAVE.best.classic.toLocaleString('en-US')], ['Springs best', SAVE.best.springs.toLocaleString('en-US')],
-    ['Today’s Daily Soak', (SAVE.best.daily[todayStr()] || 0).toLocaleString('en-US')], ['Spring Trail', SAVE.trail.done.length + ' / ' + LEVELS.length + (trailTitle() ? ' · ' + trailTitle() : '')], ['Trail stars', trailStarTotal() + ' / ' + LEVELS.length * 3],
+    ['Today’s Daily Soak', (SAVE.best.daily[todayStr()] || 0).toLocaleString('en-US')], ['Spring Trail', trailDoneCount() + ' / ' + LEVELS.length + (trailTitle() ? ' · ' + trailTitle() : '')], ['Trail stars', trailStarTotal() + ' / ' + LEVELS.length * 3],
     ['Best Daily Soak', Math.max(0, ...Object.values(SAVE.best.daily)).toLocaleString('en-US')], ['Daily Soaks played', dailyDays().size],
     ...diffBestRows(),
     ['Games played', st.games], ['Longest game (pieces placed)', st.longest], ['Biggest clear (groups at once)', st.bestCombo], ['Groups cleared (lifetime)', st.lines.toLocaleString('en-US')], ['Hottest water', st.bestHeat >= 12 ? '143°F' : tempF(st.bestHeat) + '°F'],
@@ -8723,7 +8885,12 @@ function startMode(mode, button) {
   if (savesLocked()) return newGame({ mode });
   SAVE_STORE.readResume();
   const offer = savedOffer(mode), w = savedRunWorth(mode);
-  if (!w) return newGame({ mode });
+  if (!w) {
+    const dropped = mode === 'springs' ? dropBadRunSlot('springs', 'springs') : false;
+    newGame({ mode });
+    if (dropped) badResumeToast(false, ['springs']);
+    return;
+  }
   const name = { classic: 'Classic', springs: 'Springs' }[w.mode];
   askConfirm('Start a new game?', 'Your saved ' + name + ' run at ' + w.score.toLocaleString('en-US') + ' points will be replaced.',
     'Start new game', 'Keep my saved run', () => newGame({ mode, replace:offer }),
@@ -8769,19 +8936,23 @@ function resumeSaved(preferredMode = null) {
   cancelEndCues();
   cancelTurnTimers();
   cancelCountUp();
+  if (savesLocked()) { fillTitle(); return; }
   const mode = preferredMode || UI.continueMode || (bestContinueRun() && bestContinueRun().mode) || 'classic';
   let r = null;
   if (mode === 'springs') {
     const e = savedRunEntry('springs', 'springs');
     if (e) { r = e.state; RUN_ACK.springs = runToken(e); RUN_WARNED.springs = false; }
     else {
+      if (dropBadRunSlot('springs', 'springs')) { fillTitle(); badResumeToast(false, ['springs']); return; }
       const sr = SAVE_STORE.readResume(); SAVE = SAVE_STORE.value;
       if (sr && validResume(sr, ['springs']) && !sr.over) r = sr;
+      else if (sr && sr.mode === 'springs' && dropBadResume()) { fillTitle(); badResumeToast(false, ['springs']); return; }
     }
   } else {
     r = SAVE_STORE.readResume(); SAVE = SAVE_STORE.value;
     if (!r) { fillTitle(); return; }
-    if (dropBadResume()) { fillTitle(); badResumeToast(); return; }
+    const badMode = r.mode;
+    if (dropBadResume()) { fillTitle(); badResumeToast(badMode !== 'springs', badMode === 'springs' ? ['springs'] : []); return; }
   }
   if (!r || !validResume(r, ['classic', 'springs']) || r.over) { fillTitle(); return; }
   const hasPriorBest = Object.hasOwn(r, 'priorBest') && Number.isFinite(r.priorBest) && r.priorBest >= 0;
@@ -9628,7 +9799,10 @@ window.__game = {
 
 // ===================================================================== BOOT
 loadSave();
-const discardedResume = dropBadResume();
+const bootLocked = savesLocked();
+const badResumeMode = SAVE.resume?.mode;
+const discardedResume = bootLocked ? false : dropBadResume();
+const discardedRuns = bootLocked ? [] : dropBadRuns();
 wireDom();
 document.documentElement.classList.toggle('android', IS_ANDROID); // keeps controls out of the Back-gesture edge strips (CSS --edge-guard)
 checkPadConnected();
@@ -9636,8 +9810,12 @@ if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700
 loadArtFor('title');
 applySettings();
 showScene('title');
-if (discardedResume) badResumeToast();
-if (savesLocked()) saveNotice('newer');
+if (discardedResume || discardedRuns.length) {
+  const dropClassic = discardedResume && badResumeMode !== 'springs';
+  const dropModes = discardedResume && badResumeMode === 'springs' ? ['springs', ...discardedRuns] : discardedRuns;
+  badResumeToast(dropClassic, dropModes);
+}
+if (bootLocked) saveNotice('newer');
 requestAnimationFrame(loop);
 </script>
 </body>
