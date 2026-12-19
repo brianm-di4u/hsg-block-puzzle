@@ -3931,20 +3931,49 @@ function computeLayout() {
 let lastLaySig = '', lastSpriteSig = '', lastBoardSig = '';
 const GRAD_CACHE = {};
 function clearGradCache() { for (const k in GRAD_CACHE) delete GRAD_CACHE[k]; }
+function projectPopup(f, board) {
+  if (!board || !f) return;
+  if (f.sizeSpec) {
+    const sp = f.sizeSpec;
+    const big = sp.bigMul != null && SAVE.settings.bigText;
+    const mul = big ? sp.bigMul : sp.mul;
+    const min = big && sp.bigMin != null ? sp.bigMin : (sp.min || 12);
+    f.size = Math.max(min, Math.round(board.cell * mul + (sp.add || 0)));
+  }
+  const rawX = Number.isFinite(f.ac) ? board.gx + f.ac * board.cell : f.x;
+  const rawY = Number.isFinite(f.ar) ? board.gy + f.ar * board.cell : f.y;
+  ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY;
+  const half = ctx.measureText(f.text).width / 2 + 10;
+  const riseRoom = f.rise === false ? 0 : board.cell * 0.7;
+  f.x = half * 2 >= board.size ? board.x + board.size / 2 : Math.max(board.x + half, Math.min(board.x + board.size - half, rawX));
+  f.y = Math.max(board.y + f.size + riseRoom, Math.min(board.y + board.size - f.size, rawY));
+}
 function reprojectTurn(old, board) {
-  const ratio = board.cell / old.cell;
+  const ratio = board.cell / Math.max(1, old.cell);
   for (let i = FX.length - 1; i >= 0; i--) {
     const f = FX[i];
-    if (!Number.isFinite(f.x) || !Number.isFinite(f.y)) continue;
-    if (f.type !== 'popup' && f.type !== 'ripple') { FX.splice(i, 1); continue; }
-    f.x = board.gx + (f.x - old.gx) * ratio;
-    f.y = board.gy + (f.y - old.gy) * ratio;
-    if (f.type === 'ripple') { f.r *= ratio; continue; }
-    f.size = Math.max(12, Math.round(f.size * ratio));
-    ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY;
-    const half = ctx.measureText(f.text).width / 2 + 10;
-    f.x = half * 2 >= board.size ? board.x + board.size / 2 : Math.max(board.x + half, Math.min(board.x + board.size - half, f.x));
-    f.y = Math.max(board.y + f.size + (f.rise === false ? 0 : board.cell * .7), Math.min(board.y + board.size - f.size, f.y));
+    if (f.type === 'shard' || f.type === 'drop' || f.type === 'steam' || f.type === 'return' || f.type === 'undo-lift') {
+      FX.splice(i, 1);
+      continue;
+    }
+    if (f.type === 'ripple') {
+      if (Number.isFinite(f.ac) && Number.isFinite(f.ar)) {
+        f.x = board.gx + f.ac * board.cell;
+        f.y = board.gy + f.ar * board.cell;
+      } else if (Number.isFinite(f.x) && Number.isFinite(f.y)) {
+        f.x = board.gx + (f.x - old.gx) * ratio;
+        f.y = board.gy + (f.y - old.gy) * ratio;
+      }
+      f.r = f.g ? board.cell * (f.g.type === 'box' ? 1.9 : 4.4) : (f.r || 0) * ratio;
+      continue;
+    }
+    if (f.type === 'popup') {
+      if (!Number.isFinite(f.ac) && Number.isFinite(f.x)) f.ac = (f.x - old.gx) / Math.max(1, old.cell);
+      if (!Number.isFinite(f.ar) && Number.isFinite(f.y)) f.ar = (f.y - old.gy) / Math.max(1, old.cell);
+      if (!f.sizeSpec && Number.isFinite(f.size)) f.sizeSpec = { mul: f.size / Math.max(1, old.cell), add: 0, min: 12 };
+      projectPopup(f, board);
+      continue;
+    }
   }
 }
 function resize(force = false) {
@@ -3972,7 +4001,7 @@ function resize(force = false) {
     nextLay.cap ? nextLay.cap.h : 0, nextLay.trayScale.toFixed(2), SAVE.settings.bigText ? 1 : 0, SAVE.settings.traySide === 'left' ? 1 : 0, edgeGuard()].join('|');
   if (!force && laySig === lastLaySig && LAY) return;
   lastLaySig = laySig;
-  if (LAY && (LAY.board.size !== nextLay.board.size || LAY.board.x !== nextLay.board.x || LAY.board.y !== nextLay.board.y || LAY.land !== nextLay.land)) {
+  if (LAY && (LAY.board.size !== nextLay.board.size || LAY.board.x !== nextLay.board.x || LAY.board.y !== nextLay.board.y || LAY.board.gx !== nextLay.board.gx || LAY.board.gy !== nextLay.board.gy || LAY.land !== nextLay.land)) {
     if (UI.drag || (UI.sel >= 0 && !UI.kbd)) {
       cancelDrag({ animate:false });
       UI.sel = -1; UI.cur = null; UI.tabAim = null;
@@ -6232,7 +6261,7 @@ function spawnClearFx(res, turnId = UI.turnSeq) {
   for (const g of res.groups) {
     const [gc, gr] = groupCenter(g), cells = g.cells ? g.cells.slice() : groupCells(g.type, g.i);
     addFx({ type: 'beam', turn: turnId, retired: new Set(), g, cells, dur: 420, delay: antic, tint: ef.beam });
-    addFx({ type: 'ripple', turn: turnId, retired: new Set(), g, cells, tint: ef.ripple, flicker: !!ef.flicker, x: b.gx + (gc + 0.5) * cell, y: b.gy + (gr + 0.5) * cell, dur: 820, delay: antic, r: cell * (g.type === 'box' ? 1.9 : 4.4) });
+    addFx({ type: 'ripple', turn: turnId, retired: new Set(), g, cells, tint: ef.ripple, flicker: !!ef.flicker, ac: gc + 0.5, ar: gr + 0.5, x: b.gx + (gc + 0.5) * cell, y: b.gy + (gr + 0.5) * cell, dur: 820, delay: antic, r: cell * (g.type === 'box' ? 1.9 : 4.4) });
   }
   const R = Math.random, lite = liteFx(), clr = res.cleared, nClr = clr.length;
   for (let ci = 0; ci < nClr; ci++) {
@@ -6271,8 +6300,8 @@ function spawnClearFx(res, turnId = UI.turnSeq) {
       addFx({ type: 'drop', turn: turnId, cellIdx: i, x, y, vx, vy, r: cell * (0.035 + R() * 0.038), alpha: CLEAR_DROP_ALPHA, dur: 480 + R() * 240, delay: localBreakMs(i, code) });
     }
   }
-  if (res.G >= 2 || res.bonus) addFx({ type: 'shake', dur: 300, amp: Math.min(9, 2 + res.G * 1.8) });
-  else addFx({ type: 'shake', dur: SINGLE_SHAKE.dur, amp: SINGLE_SHAKE.amp });   // the common one-group clear lands with a small knock too (S1-11)
+  if (res.G >= 2 || res.bonus) addFx({ type: 'shake', turn: turnId, dur: 300, amp: Math.min(9, 2 + res.G * 1.8) });
+  else addFx({ type: 'shake', turn: turnId, dur: SINGLE_SHAKE.dur, amp: SINGLE_SHAKE.amp });   // the common one-group clear lands with a small knock too (S1-11)
 }
 // The clear's effects take the town's look in each era (S4-12, CD-WF3-06): 1920s marquee gold + Superior emerald in Roaring
 // (preserving flicker), ~70/30 ceramic + wooden-bathhouse splinters in Frontier; Ancient keeps its original thermal tints.
@@ -6288,13 +6317,14 @@ const ERA_FX = {
 const SINGLE_SHAKE = { dur: 120, amp: 1.5 };   // before S1-11 a single group did not shake at all
 function popup(textStr, x, y, col = '#FFFFFF', size = 22, opts = {}) {
   size = Math.max(12, Math.round(size));
-  const b = LAY.board; ctx.font = '800 ' + size + 'px ' + FONT_DISPLAY;
-  const half = ctx.measureText(textStr).width / 2 + 10;
-  const riseRoom = opts.rise === false ? 0 : b.cell * 0.7;
-  x = half * 2 >= b.size ? b.x + b.size / 2 : Math.max(b.x + half, Math.min(b.x + b.size - half, x));
-  y = Math.max(b.y + size + riseRoom, Math.min(b.y + b.size - size, y));
+  const b = LAY.board, cell = Math.max(1, b.cell);
+  const ac = Number.isFinite(opts.ac) ? opts.ac : (x - b.gx) / cell;
+  const ar = Number.isFinite(opts.ar) ? opts.ar : (y - b.gy) / cell;
+  const sizeSpec = opts.sizeSpec || { mul: size / cell, add: 0, min: 12 };
   const red = reducedMotion();
-  return addFx(Object.assign({ type: 'popup', text: textStr, x, y, col, size, staticOnly: red, dur: red ? 800 : 1150 }, opts));
+  const f = Object.assign({ type: 'popup', text: textStr, x, y, col, size, ac, ar, sizeSpec, staticOnly: red, dur: red ? 800 : 1150 }, opts);
+  projectPopup(f, b);
+  return addFx(f);
 }
 function pointParts(res) {
   return [[PIECES[res.id].n, 'placement'], [res.clearPts, 'groups'], [res.ventPts, 'vents'],
@@ -6304,13 +6334,14 @@ function pointParts(res) {
 // groups cleared at once and with the water's heat word (Warm, Hot, Steaming, Scalding, Boiling).
 // Place words, all already in the game (Daily Soak, the steam, the Thermal Water Cascade, the Spring Surge). The count of groups is in the line under it.
 const COMBO_WORDS = ['', '', 'Soak!', 'Steam!', 'Cascade!', 'Spring Surge!'];
-function clearFeedback(res, cx, cy, prevHeat) {
+function clearFeedback(res, cx, cy, prevHeat, turnId = UI.turnSeq) {
   const b = LAY.board, cell = b.cell;
+  const vAc = (cx - b.gx) / Math.max(1, cell), vAr = (cy - b.gy) / Math.max(1, cell) - 1.1;
   if (S.mode === 'trail') {
     for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner' || FX[i].material) FX.splice(i, 1);
     const head = COMBO_WORDS[Math.min(5, res.G)];
-    if (head) addFx({ type: 'banner', text: head, sub: res.G + ' groups', level: Math.min(5, res.G), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1200 });
-    if (res.vents) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { material: true, rise: false });
+    if (head) addFx({ type: 'banner', turn: turnId, text: head, sub: res.G + ' groups', level: Math.min(5, res.G), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1200 });
+    if (res.vents) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { turn: turnId, ac: vAc, ar: vAr, sizeSpec: { mul: 0.32, min: 12 }, material: true, rise: false });
     return;
   }
   const springsWin = S.mode === 'springs' && S.won;
@@ -6318,12 +6349,16 @@ function clearFeedback(res, cx, cy, prevHeat) {
   const head = COMBO_WORDS[Math.min(5, res.G)], banner = !springsWin && !!(head || rose || res.bonus);
   const mStr = res.mult.toFixed(2).replace(/0$/, '');
   const pts = '+' + res.points, psize = Math.max(12, Math.round(cell * 0.62 + res.G * 3));
-  let px = 0, py = 0; for (const { i } of res.cleared) { px += i % 9 + 0.5; py += Math.floor(i / 9) + 0.5; }
-  px = b.gx + px / res.cleared.length * cell; py = b.gy + py / res.cleared.length * cell;
-  if (banner || springsWin) { const by = b.y + b.size * 0.42, bs = bannerSize(Math.min(5, res.G)); if (Math.abs(py - by) < bs * 1.6) py = by + bs * 1.9; }
+  let ac = 0, ar = 0; for (const { i } of res.cleared) { ac += i % 9 + 0.5; ar += Math.floor(i / 9) + 0.5; }
+  ac /= res.cleared.length; ar /= res.cleared.length;
+  const px = b.gx + ac * cell, py = b.gy + ar * cell;
   for (let i = FX.length - 1; i >= 0; i--) if (FX[i].gain || FX[i].gainCaption || FX[i].type === 'banner' || FX[i].material) FX.splice(i, 1);
   const gain = pointParts(res);
   const label = popup(pts, px, py, '#FFFFFF', psize, {
+    turn: turnId,
+    ac,
+    ar,
+    sizeSpec: { mul: 0.62, add: res.G * 3, min: 12 },
     gain,
     meta: { G: res.G, mult: mStr, heat: S.heat, bonus: res.bonus },
     banner: banner || springsWin,
@@ -6332,17 +6367,17 @@ function clearFeedback(res, cx, cy, prevHeat) {
   });
   if (!banner && !springsWin) {
     const why = res.G + (res.G > 1 ? ' groups' : ' group') + ' · heat ×' + mStr;
-    label.caption = popup(why, px, py, '#E9F4F1', Math.max(12, Math.round(cell * 0.3)), { gainCaption: true, dur: label.dur });
+    label.caption = popup(why, px, py, '#E9F4F1', Math.max(12, Math.round(cell * 0.3)), { turn: turnId, ac, ar, sizeSpec: { mul: 0.3, min: 12 }, gainCaption: true, dur: label.dur });
   }
   if (banner) {
     const main = res.bonus ? 'Clear Spring!' : head || word + '!';
     const sub = res.bonus
       ? 'Empty bonus +' + res.bonus + ' · ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
       : (head ? res.G + ' groups · ' : '') + (head && word ? word + ' · ×' : '×') + mStr;
-    addFx({ type: 'banner', text: main, sub, level: Math.min(5, res.G + (S.heat >= 12 ? 1 : 0)), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1300 });
+    addFx({ type: 'banner', turn: turnId, text: main, sub, level: Math.min(5, res.G + (S.heat >= 12 ? 1 : 0)), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1300 });
   }
-  if (res.tufaSweep) popup('8-Tufa Cleared! +' + res.tufaSweep, b.x + b.size / 2, b.y + b.size * 0.25, '#F7CF62', Math.max(14, Math.round(cell * 0.42)), { material: true, rise: false, delay: reducedMotion() ? 0 : 160, dur: reducedMotion() ? 900 : 1400 });
-  if (res.vents && !springsWin) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { material: true, rise: false });
+  if (res.tufaSweep) popup('8-Tufa Cleared! +' + res.tufaSweep, b.x + b.size / 2, b.y + b.size * 0.25, '#F7CF62', Math.max(14, Math.round(cell * 0.42)), { turn: turnId, ac: 4.5, ar: 2.25, sizeSpec: { mul: 0.42, min: 14 }, material: true, rise: false, delay: reducedMotion() ? 0 : 160, dur: reducedMotion() ? 900 : 1400 });
+  if (res.vents && !springsWin) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { turn: turnId, ac: vAc, ar: vAr, sizeSpec: { mul: 0.32, min: 12 }, material: true, rise: false });
 }
 function bannerSize(level) { const b = LAY.board; return Math.min(b.size * 0.13, b.cell * (0.75 + level * 0.08)); }
 function landSpec(n) {
@@ -6363,7 +6398,7 @@ function landTransform(q, n) {
   const u = easeOut((Q - 0.68) / 0.32);
   return { sx: sp.rsx + (1 - sp.rsx) * u, sy: sp.rsy + (1 - sp.rsy) * u, dy: 0 };
 }
-function landFx(id, r, c, cleared = null) {
+function landFx(id, r, c, cleared = null, turnId = UI.turnSeq) {
   const p = PIECES[id]; if (!p) return;
   let clearedSet = null;
   if (cleared && cleared.length) { clearedSet = new Set(); for (let i = 0; i < cleared.length; i++) clearedSet.add(cleared[i].i); }
@@ -6374,7 +6409,7 @@ function landFx(id, r, c, cleared = null) {
   }
   if (!cells.length) return;
   const red = reducedMotion(), sp = landSpec(p.n);
-  addFx({ type: 'land', id, r, c, n: p.n, cells, dur: red ? 140 : sp.dur, staticOnly: red });
+  addFx({ type: 'land', turn: turnId, id, r, c, n: p.n, cells, dur: red ? 140 : sp.dur, staticOnly: red });
 }
 function drawFx(now) {
   const t = fxNow(now), b = LAY.board, cell = b.cell, red = reducedMotion();
@@ -6603,9 +6638,10 @@ function drawFx(now) {
           ctx.strokeStyle = 'rgba(' + tint + ',' + al + ')'; ctx.lineWidth = Math.max(2, cell * 0.13 * (1 - qq));
           rr(ctx, X0 + W / 2 - hw, Y0 + H / 2 - hh, hw * 2, hh * 2, Math.min(hw, hh, cell * 0.35)); ctx.stroke();
         } else if (f.g && f.g.type === 'row') {
+          const rx0 = Number.isFinite(f.ac) ? b.gx + f.ac * cell : f.x;
           const dist = W * 0.52 * p, bw = Math.max(cell * 0.7, cell * 1.4 * (1 - qq * 0.5));
           for (const dir of [-1, 1]) {
-            const cx = f.x + dir * dist;
+            const cx = rx0 + dir * dist;
             const sg = ctx.createLinearGradient(cx - bw, 0, cx + bw, 0);
             sg.addColorStop(0, 'rgba(' + tint + ',0)'); sg.addColorStop(0.5, 'rgba(' + tint + ',' + al + ')'); sg.addColorStop(1, 'rgba(' + tint + ',0)');
             ctx.fillStyle = sg; ctx.fillRect(cx - bw, Y0, bw * 2, H);
@@ -6613,9 +6649,10 @@ function drawFx(now) {
           ctx.strokeStyle = 'rgba(' + tint + ',' + (al * 0.55) + ')'; ctx.lineWidth = Math.max(1.5, cell * 0.06 * (1 - qq));
           ctx.strokeRect(X0 + 1, Y0 + 1, W - 2, H - 2);
         } else {
+          const ry0 = Number.isFinite(f.ar) ? b.gy + f.ar * cell : f.y;
           const dist = H * 0.52 * p, bh = Math.max(cell * 0.7, cell * 1.4 * (1 - qq * 0.5));
           for (const dir of [-1, 1]) {
-            const cy = f.y + dir * dist;
+            const cy = ry0 + dir * dist;
             const sg = ctx.createLinearGradient(0, cy - bh, 0, cy + bh);
             sg.addColorStop(0, 'rgba(' + tint + ',0)'); sg.addColorStop(0.5, 'rgba(' + tint + ',' + al + ')'); sg.addColorStop(1, 'rgba(' + tint + ',0)');
             ctx.fillStyle = sg; ctx.fillRect(X0, cy - bh, W, bh * 2);
@@ -6721,12 +6758,12 @@ function wrapOverlayLines(str, font, maxW) {
   }
   return lines;
 }
-function measureGain(f, b, aim, includeMeta = true) {
+function measureGain(f, b, aim, includeMeta = true, tight = false) {
   const big = SAVE.settings.bigText;
   const detail = Math.max(big ? 14 : 12, Math.round(b.cell * (big ? 0.34 : 0.28)));
-  const size = Math.max(big ? 20 : 17, Math.round(b.cell * (big ? 0.81 : 0.70)));
-  const line = detail + 3, fontD = '700 ' + detail + 'px ' + FONT_SANS;
-  const maxW = Math.max(76, b.size - 24);
+  const size = Math.max(tight ? (big ? 18 : 16) : (big ? 20 : 17), Math.round(b.cell * (tight ? (big ? 0.72 : 0.64) : (big ? 0.81 : 0.70))));
+  const line = detail + (tight ? 1 : 3), pad = tight ? 4 : 8, fontD = '700 ' + detail + 'px ' + FONT_SANS;
+  const maxW = Math.max(76, b.size - (tight ? 16 : 24));
   const parts = f.gain.map(([n, key]) => n + ' ' + ({
     placement: n === 1 ? 'tile' : 'tiles',
     groups: 'clear',
@@ -6741,14 +6778,14 @@ function measureGain(f, b, aim, includeMeta = true) {
     if (last && measureW(fontD, last + ' · ' + metaTxt) <= maxW) rows[rows.length - 1] = last + ' · ' + metaTxt;
     else rows.push(...wrapOverlayLines(metaTxt, fontD, maxW));
   }
-  const h = size + rows.length * line + 8;
+  const h = size + rows.length * line + pad;
   const w = Math.min(b.size - 6, 16 + Math.max(measureW('800 ' + size + 'px ' + FONT_DISPLAY, f.text), ...rows.map(s => measureW(fontD, s))));
-  return { size, detail, line, rows, h, w };
+  return { size, detail, line, pad, rows, h, w };
 }
 // The committed amount never scales in from zero. Anchor its explanation to
 // the opposite side of the board when a new footprint appears.
-function drawGain(f, b, q, aim, yOverride = null, now = performance.now()) {
-  let m = measureGain(f, b, aim, true);
+function drawGain(f, b, q, aim, yOverride = null, now = performance.now(), gmOverride = null) {
+  let m = gmOverride || measureGain(f, b, aim, true);
   let y;
   if (aim) {
     let tTop = null, tBot = null;
@@ -6757,27 +6794,31 @@ function drawGain(f, b, q, aim, yOverride = null, now = performance.now()) {
       const p = PIECES[S.tray[gh.slot].id];
       tTop = b.gy + gh.r * b.cell;
       tBot = b.gy + (gh.r + p.h) * b.cell;
-    } else if (UI.drag && UI.drag.moved && S.tray[UI.drag.slot]) {
+    }
+    if (UI.drag && UI.drag.moved && S.tray[UI.drag.slot]) {
       const db = dragBody(UI.drag, now);
       if (db) {
         const p = PIECES[db.id];
-        tTop = db.y;
-        tBot = db.y + p.h * db.s;
+        const visLift = (!UI.drag.touch && !reducedMotion()) ? -0.12 * b.cell : 0;
+        const dTop = db.y + visLift, dBot = dTop + p.h * db.s;
+        tTop = tTop == null ? dTop : Math.min(tTop, dTop);
+        tBot = tBot == null ? dBot : Math.max(tBot, dBot);
       }
     }
     const topSpace = tTop != null ? Math.max(0, tTop - (b.y + 4)) : 0;
     const botSpace = tBot != null ? Math.max(0, (b.y + b.size - 4) - tBot) : b.size;
     if (m.h > Math.max(topSpace, botSpace) - 2) m = measureGain(f, b, true, false);
+    if (m.h > Math.max(topSpace, botSpace) - 2) m = measureGain(f, b, true, false, true);
     const bottom = tTop == null || botSpace >= topSpace;
-    y = bottom ? b.y + b.size - m.h - 4 : b.y + 4;
+    y = bottom ? Math.max(b.y + 4, b.y + b.size - m.h - 4) : b.y + 4;
   } else {
     y = yOverride != null ? yOverride : Math.max(b.y + 4, Math.min(b.y + b.size - m.h - 4, f.y - m.h / 2));
   }
-  const cx = b.x + b.size / 2;
+  const cx = b.x + b.size / 2, topPad = Math.round((m.pad || 8) / 2);
   ctx.save(); ctx.globalAlpha = clamp01((1 - q) * 5);
   ctx.fillStyle = 'rgba(8,24,28,.94)'; rr(ctx, cx - m.w / 2, y, m.w, m.h, 10); ctx.fill();
-  text(f.text, cx, y + m.size / 2 + 4, m.size, '#FFFFFF', 'center', 'display', '800', false);
-  m.rows.forEach((s, i) => text(s, cx, y + m.size + 4 + m.line * (i + 0.5), m.detail, '#F4F2EC', 'center', 'sans', '700', false));
+  text(f.text, cx, y + m.size / 2 + topPad, m.size, '#FFFFFF', 'center', 'display', '800', false);
+  m.rows.forEach((s, i) => text(s, cx, y + m.size + topPad + m.line * (i + 0.5), m.detail, '#F4F2EC', 'center', 'sans', '700', false));
   ctx.restore();
 }
 function drawOverlayFx(now) { // popups and banners above everything on the board
@@ -6804,13 +6845,14 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
   for (let i = 0; i < otherPopups.length; i++) {
     const { f, Q } = otherPopups[i];
     const still = red || !!f.staticOnly;
-    const y = f.y - (still || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
+    const rawY = f.y - (still || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
+    const y = Math.max(b.y + f.size / 2 + 4, Math.min(b.y + b.size - f.size / 2 - 4, rawY));
     const sc = still ? 1 : (Q < 0.18 ? easeBack(Q / 0.18) : 1);
     ctx.save(); ctx.globalAlpha = Q < 0.7 ? 1 : 1 - (Q - 0.7) / 0.3;
     ctx.translate(f.x, y); ctx.scale(sc, sc);
     ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, f.size * 0.18); ctx.strokeStyle = 'rgba(10,28,32,.92)';
-    ctx.strokeText(f.text, 0, 0); ctx.fillStyle = f.col; ctx.fillText(f.text, 0, 0);
+    ctx.strokeText(f.text, 0, 0, b.size - 12); ctx.fillStyle = f.col; ctx.fillText(f.text, 0, 0, b.size - 12);
     ctx.restore();
   }
   if (aim) {
@@ -6868,6 +6910,37 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
           totalH -= shrink;
         }
       }
+      if (totalH > availH) {
+        gap = 2;
+        const tightMaxW = Math.max(76, b.size - 16);
+        for (let i = 0; i < stack.length; i++) {
+          const bl = stack[i];
+          if (bl.kind === 'gain') {
+            bl.gm = measureGain(bl.f, b, false, false, true);
+            bl.h = bl.gm.h;
+          } else if (bl.kind === 'mat') {
+            const mFont = '700 ' + bl.mSize + 'px ' + FONT_SANS;
+            bl.mLines = wrapOverlayLines(bl.f.text, mFont, tightMaxW);
+            bl.mLineH = bl.mSize + 1;
+            bl.h = bl.mLines.length * bl.mLineH + 4;
+            bl.w = Math.min(b.size - 6, 14 + Math.max(...bl.mLines.map(s => measureW(mFont, s))));
+          } else if (bl.kind === 'banner' && bl.subLines.length) {
+            const subFont = '700 ' + bl.subSize + 'px ' + FONT_SANS;
+            bl.subLines = wrapOverlayLines(bl.f.sub, subFont, tightMaxW);
+            bl.subLineH = bl.subSize + 1;
+            bl.subPillH = bl.subLines.length * bl.subLineH + 4;
+            bl.subPillW = Math.min(b.size - 6, 14 + Math.max(...bl.subLines.map(s => measureW(subFont, s))));
+            bl.h = bl.headH + 2 + bl.subPillH;
+          }
+        }
+        totalH = stack.reduce((s, bl) => s + bl.h, 0) + gap * (stack.length - 1);
+        if (totalH > availH && banBlock && banBlock.subLines.length && gainBlock) {
+          banBlock.subLines = [];
+          banBlock.subPillH = 0;
+          banBlock.h = banBlock.headH;
+          totalH = stack.reduce((s, bl) => s + bl.h, 0) + gap * (stack.length - 1);
+        }
+      }
       let curY = Math.max(b.y + 4, Math.min(b.y + b.size - 4 - totalH, b.y + (b.size - totalH) * 0.46));
       for (let i = 0; i < stack.length; i++) {
         const bl = stack[i];
@@ -6875,7 +6948,8 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
           const a = bl.Q < 0.72 ? 1 : 1 - (bl.Q - 0.72) / 0.28;
           ctx.save(); ctx.globalAlpha = a;
           ctx.fillStyle = 'rgba(8,24,28,.93)'; rr(ctx, cx - bl.w / 2, curY, bl.w, bl.h, 8); ctx.fill();
-          bl.mLines.forEach((s, li) => text(s, cx, curY + 3 + bl.mLineH * (li + 0.5), bl.mSize, bl.f.col, 'center', 'sans', '700', false));
+          const mPad = Math.max(2, Math.round((bl.h - bl.mLines.length * bl.mLineH) / 2));
+          bl.mLines.forEach((s, li) => text(s, cx, curY + mPad + bl.mLineH * (li + 0.5), bl.mSize, bl.f.col, 'center', 'sans', '700', false));
           ctx.restore();
         } else if (bl.kind === 'banner') {
           const { f, Q } = bl, still = red || !!f.staticOnly;
@@ -6902,14 +6976,15 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
           ctx.restore();
           // Subtitle rendered unscaled & unrotated inside a high-contrast dark pill >= 12px (>=14px bigText) with zero horizontal squishing
           if (bl.subLines.length) {
-            const sy = curY + bl.headH + 3;
+            const sy = curY + bl.headH + (bl.h - bl.headH - bl.subPillH);
+            const sPad = Math.max(2, Math.round((bl.subPillH - bl.subLines.length * bl.subLineH) / 2));
             ctx.save(); ctx.globalAlpha = a;
             ctx.fillStyle = 'rgba(8,24,28,.93)'; rr(ctx, cx - bl.subPillW / 2, sy, bl.subPillW, bl.subPillH, 8); ctx.fill();
-            bl.subLines.forEach((s, li) => text(s, cx, sy + 3 + bl.subLineH * (li + 0.5), bl.subSize, '#FFFFFF', 'center', 'sans', '700', false));
+            bl.subLines.forEach((s, li) => text(s, cx, sy + sPad + bl.subLineH * (li + 0.5), bl.subSize, '#FFFFFF', 'center', 'sans', '700', false));
             ctx.restore();
           }
         } else if (bl.kind === 'gain') {
-          drawGain(bl.f, b, bl.Q, false, curY, now);
+          drawGain(bl.f, b, bl.Q, false, curY, now, bl.gm);
         }
         curY += bl.h + gap;
       }
@@ -8023,7 +8098,7 @@ function doPlace(slot, r, c) {
   sfx('place', { n: pn.n, pan, clearingG: res.G });
   CLEAR_RUN.set(S, S.clearRun || 0);
   S.bestG = Math.max(S.bestG || 0, res.G);
-  landFx(res.id, r, c, res.cleared);
+  landFx(res.id, r, c, res.cleared, turnId);
   if (!res.G && WATER.on && !reducedMotion()) { // mass-scaled basin water ripple on non-clearing drop (wf-4 §1C)
     WATER.ripple((c + pn.wd / 2) / 9, (r + pn.h / 2) / 9, 0.14 + 0.02 * pn.n);
   }
@@ -8032,7 +8107,7 @@ function doPlace(slot, r, c) {
     spawnClearFx(res, turnId);
     const clearAt = (res.G >= 2 || res.bonus) ? 0.04 : 0;
     sfx('clear', { G: res.G, heat: S.mode === 'trail' ? 0 : S.heat, pan, run: CLEAR_RUN.get(S), at: clearAt, skipHaptic: true });
-    clearFeedback(res, cx, cy, snap.heat);
+    clearFeedback(res, cx, cy, snap.heat, turnId);
     if (res.vents) sfx('vent', { pan, at: 0.14 });
     if (res.stones) sfx('tufa', { pan, at: 0.14 });
     if (!S.over && S.mode !== 'trail' && heatTier(S.heat) > heatTier(snap.heat)) {
@@ -8652,7 +8727,7 @@ function winSteam() {
       addFx({ type: 'steam', keep: true, x: b.gx + (c + 0.2 + R() * 0.6) * cell, y: b.gy + (r + 0.2 + R() * 0.6) * cell, dur: 1100 + R() * 600, h: cell * (2 + R() * 2), ph: R() * 6, w: cell * (0.5 + R() * 0.3), delay: 250 + (k / n) * 1700 });
     }
   }
-  popup('Valley of Vapors', b.x + b.size / 2, b.y + b.size * 0.44, '#F7CF62', Math.max(18, Math.round(cell * 0.78)), { dur: red ? 900 : 2500, delay: red ? 0 : 200, rise: false });
+  popup('Valley of Vapors', b.x + b.size / 2, b.y + b.size * 0.44, '#F7CF62', Math.max(18, Math.round(cell * 0.78)), { ac: 4.5, ar: 4.0, sizeSpec: { mul: 0.78, min: 18 }, dur: red ? 900 : 2500, delay: red ? 0 : 200, rise: false });
 }
 function showEnd() {
   if (!S.over || S.scene !== 'game') return;
@@ -11944,7 +12019,7 @@ window.__game = {
       case 'fxTypes': return FX.map(f => f.type);
       case 'clearFx': return FX.filter(f => f.type === 'ripple' || f.type === 'beam' || f.type === 'shard').map(f => ({ type: f.type, tint: f.tint || '', flicker: !!f.flicker, plank: !!f.plank }));
       case 'shakes': return FX.filter(f => f.type === 'shake').map(f => ({ dur: f.dur, amp: f.amp }));
-      case 'fxList': return FX.filter(f => f.type === 'popup' || f.type === 'banner').map(f => ({ type: f.type, text: f.text, sub: f.sub || '', x: f.x || 0, size: f.size || 0, level: f.level || 0 }));
+      case 'fxList': return FX.filter(f => f.type === 'popup' || f.type === 'banner').map(f => ({ type: f.type, text: f.text, sub: f.sub || '', x: f.x || 0, y: f.y || 0, size: f.size || 0, level: f.level || 0, turn: f.turn ?? null, ac: f.ac ?? null, ar: f.ar ?? null }));
       case 'art': return { on: ART.on, files: ART_FILES, loaded: [...ART.decoded], residentBackdrops: Object.keys(ART.img).filter(k => !isTileArt(k) && ART.img[k] && ART.img[k].ok), residentBackdropCount: Object.keys(ART.img).filter(k => !isTileArt(k)).length, fallbackDraws: ART.fallbackDraws, failed: ART.failed, loading: ART.loading, water: WATER.on, gl: !!WATER.gl, software: !!WATER.software, autoLite: PERF.autoLite, ripples: WATER.ripples.length };
       case 'loadAllArt': ART_FILES.forEach(n => loadArt(n)); return ART.loading;
       case 'perf': return {
