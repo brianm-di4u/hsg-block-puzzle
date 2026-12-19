@@ -11071,37 +11071,8 @@ function setSetting(k, v) {
   return SAVE.settings;
 }
 
-// A fast canvas drag can suppress the browser's next compatibility click.
-// For Pause and the last-move rescue, deliver one stationary touch through
-// the ordinary button handler. Mouse, key and assistive clicks stay native.
-function wirePostDragTap(button) {
-  let start;
-  const cancel = () => { start = null; };
-  const near = t => start && t.identifier === start.id &&
-    Math.hypot(t.clientX - start.x, t.clientY - start.y) <= 12;
-  button.addEventListener('touchstart', e => {
-    const t = e.changedTouches[0];
-    start = !button.disabled && e.touches.length === 1 ?
-      { id:t.identifier, x:t.clientX, y:t.clientY, scene:S.scene } : null;
-  }, { passive:true });
-  button.addEventListener('touchmove', e => {
-    if (e.touches.length !== 1 || !near(e.touches[0])) cancel();
-  }, { passive:true });
-  button.addEventListener('touchcancel', cancel);
-  button.addEventListener('touchend', e => {
-    const t = e.changedTouches[0];
-    const tap = !e.touches.length && near(t) && start.scene === S.scene &&
-      button.contains(document.elementFromPoint(t.clientX, t.clientY));
-    cancel();
-    if (!tap || !e.cancelable || e.defaultPrevented || button.disabled) return;
-    e.preventDefault();
-    button.click();
-  }, { passive:false });
-}
 function wireDom() {
   document.querySelectorAll('.panel-body').forEach(pb => pb.addEventListener('scroll', () => syncScrollCue(pb), { passive: true }));
-  wirePostDragTap($('b-pause'));
-  wirePostDragTap($('b-ovundo'));
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
     audioInit(); sfx('click', { dir: 1 });
     const m = b.dataset.mode;
@@ -11149,7 +11120,7 @@ function wireDom() {
   $('b-again').addEventListener('click', () => { sfx('click', { dir: 1 }); restart(); });
   $('b-ov-trail').addEventListener('click', () => { audioInit(); sfx('click'); showScene('trail'); });
   $('b-menu1').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });
-  $('b-ovundo').addEventListener('click', () => { doUndo(); });
+  $('b-ovundo').addEventListener('click', () => { audioInit(); doUndo(); });
   $('b-rec-daily').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('daily',$('b-rec-daily')); });
   initPortalBridge();
   let tickerHover = false, tickerFocus = false;
@@ -11179,7 +11150,6 @@ function wireDom() {
   $('tip-skip').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); tipEnd(true); cv.focus({ preventScroll: true }); });
   $('tip').addEventListener('click', e => { if (e.target === $('tip-skip') || !UI.tip) return; audioInit(); sfx('click', { dir: -1 }); dismissTip(); });
   for (const el of [$('toast'),$('achtoast')]) {
-    wirePostDragTap(el);
     const dismiss = e => {
       if (!el.notice || !el.classList.contains('on') || UI.confirm || S.scene!=='game') return;
       e.stopPropagation();e.preventDefault();
@@ -11665,6 +11635,12 @@ for (const ev of ['pointerdown', 'pointermove', 'keydown']) window.addEventListe
   const kind = ev === 'keydown' ? 'key' : e.pointerType === 'touch' ? 'touch' : 'mouse';
   if (kind !== UI.input) { UI.input = kind; if (UI.tip) tipRender(); }
 }, { capture: true, passive: true });
+// Prevent the browser's touch gesture recognizer from entering a phantom fling on fast canvas drags,
+// which otherwise suppresses the next native compatibility click on #b-ovundo, #b-again, #b-pause,
+// #b-ov-share, and toasts while keeping two-finger zoom outside active drags untouched (W1-S2-05).
+cv.addEventListener('touchmove', e => {
+  if (S.scene === 'game' && (UI.drag || e.touches.length === 1) && e.cancelable) e.preventDefault();
+}, { passive: false });
 cv.addEventListener('pointerdown', e => {
   UI.tabAim = null;
   if (S.scene === 'game' && S.over && UI.overAt) { UI.skipEnd = true; return; }   // a tap skips the wait for the results card (S1-02)
@@ -12005,20 +11981,20 @@ window.addEventListener('keydown', e => {
     if ((k === 'p' || k === 'P') && S.scene === 'pause') { resumeGame(); return; }
     if ((k === 'p' || k === 'P') && S.scene === 'game' && !S.over) { pauseGame(); return; }
   }
-  // #sc-over Post-Loss Undo shortcut: U or (Ctrl|Cmd)+Z (without Alt) undoes whenever undoAvail() (W6-S5-04).
+  // #sc-over Post-Loss Undo shortcut: U or (Ctrl|Cmd)+Z (without Alt) undoes once per discrete press whenever undoAvail() (W6-S5-04, W1-S2-05).
   if (S.scene === 'over') {
-    if ((((k === 'u' || k === 'U') && !hasMod) || isCtrlZ) && !typing && canUndo()) { audioInit(); doUndo(); e.preventDefault(); }
+    if (!e.repeat && ((((k === 'u' || k === 'U') && !hasMod) || isCtrlZ) && !typing && canUndo())) { audioInit(); doUndo(); e.preventDefault(); }
     return;
   }
   if (S.scene === 'game' && S.over && UI.overAt) {   // the pause before the results card: U takes the last move back, Enter or Space moves on
-    if (((k === 'u' || k === 'U') && !hasMod) || isCtrlZ) { doUndo(); e.preventDefault(); }
-    else if ((k === 'Enter' || k === ' ') && !hasMod && tag !== 'BUTTON') { UI.skipEnd = true; e.preventDefault(); }
+    if (!e.repeat && (((k === 'u' || k === 'U') && !hasMod) || isCtrlZ)) { audioInit(); doUndo(); e.preventDefault(); }
+    else if (!e.repeat && (k === 'Enter' || k === ' ') && !hasMod && tag !== 'BUTTON') { UI.skipEnd = true; e.preventDefault(); }
     return;
   }
   if (S.scene !== 'game' || S.over) return;
   // Modifier-key guard (CD-WF5-07 / CD-WF6-06): pass Ctrl/Meta/Alt shortcuts to browser while preserving (Ctrl|Cmd)+Z Undo.
   if (hasMod) {
-    if (isCtrlZ) { audioInit(); if (!UI.kbd) { UI.kbd = true; dirty = true; } doUndo(); e.preventDefault(); }
+    if (isCtrlZ && !e.repeat) { audioInit(); if (!UI.kbd) { UI.kbd = true; dirty = true; } doUndo(); e.preventDefault(); }
     return;
   }
   if (tag === 'BUTTON' && (k === 'Enter' || k === ' ')) return;
@@ -12054,7 +12030,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'v' || k === 'V') { markKbd(); nextValidSpot(); e.preventDefault(); }
   else if (k === 'r' || k === 'R') { markKbd(); announce(boardSummary(), { replace: true }); e.preventDefault(); }
   else if (k === 'h' || k === 'H') { markKbd(); if (!e.repeat) { if (S.mode === 'trail') readClue(); else useHint(); } e.preventDefault(); }
-  else if (k === 'u' || k === 'U') { markKbd(); doUndo(); e.preventDefault(); }
+  else if (k === 'u' || k === 'U') { if (!e.repeat) { markKbd(); doUndo(); } e.preventDefault(); }
 });
 // Gamepad (S1-12): the pad drives the keyboard path the game already has, and nothing else. D-pad and left stick are the arrow keys
 // (held, they repeat), A is Enter, B is U on the board and Escape elsewhere, the shoulder buttons are Q and E, Y is H, Start is P.
