@@ -54,8 +54,8 @@
   :root:not(.theme-light) .play:hover,:root:not(.theme-light) .play-cont:hover{border-color:#7ADCC9}
   :root:not(.theme-light) .play:active:not(:disabled),:root:not(.theme-light) .play-cont:active:not(:disabled){box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 #705214}
   :root:not(.theme-light) .play svg,:root:not(.theme-light) .play-cont svg{fill:#131C1E!important}
-  :root:not(.theme-light) .cta-row.returning #b-classic{background-color:var(--color-surface);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
-  :root:not(.theme-light) .cta-row.returning #b-classic:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  :root:not(.theme-light) .cta-row.returning #b-classic,:root:not(.theme-light) .cta-row.returning .new-mode-btn{background-color:var(--color-surface);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
+  :root:not(.theme-light) .cta-row.returning #b-classic:hover,:root:not(.theme-light) .cta-row.returning .new-mode-btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
 }
 :root.theme-dark{
   --color-bg:#131C1E; --color-surface:#1B272A; --color-text:#EAE2D0; --color-muted:#A6B2AE;
@@ -72,8 +72,8 @@
 :root.theme-dark .play:hover,:root.theme-dark .play-cont:hover{border-color:#7ADCC9}
 :root.theme-dark .play:active:not(:disabled),:root.theme-dark .play-cont:active:not(:disabled){box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 #705214}
 :root.theme-dark .play svg,:root.theme-dark .play-cont svg{fill:#131C1E!important}
-:root.theme-dark .cta-row.returning #b-classic{background-color:var(--color-surface);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
-:root.theme-dark .cta-row.returning #b-classic:hover{border-color:var(--color-primary);color:var(--color-primary)}
+:root.theme-dark .cta-row.returning #b-classic,:root.theme-dark .cta-row.returning .new-mode-btn{background-color:var(--color-surface);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
+:root.theme-dark .cta-row.returning #b-classic:hover,:root.theme-dark .cta-row.returning .new-mode-btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);font-size:16px;-webkit-text-size-adjust:100%;overscroll-behavior:none}
 :root.big body{font-size:20px}
@@ -248,12 +248,19 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 .play b{font-family:var(--font-display);font-weight:900;font-size:1.45em;line-height:1.05}
 .play-cont b{font-family:var(--font-display);font-weight:900;font-size:1.08em;line-height:1.15;overflow-wrap:anywhere}
 .play .t span{font-size:.85em;opacity:1}
-.cta-row.returning #b-classic{justify-content:center;gap:0;padding:10px 8px;background-color:var(--color-surface);background-image:none;color:var(--color-text);border:2px solid var(--toggle-border);border-radius:14px;box-shadow:none}
-.cta-row.returning #b-classic:hover{border-color:var(--color-primary);color:var(--color-primary)}
-.cta-row.returning #b-classic:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+.cta-row.returning #b-classic,.cta-row.returning .new-mode-btn{justify-content:center;gap:0;padding:10px 8px;min-height:45px;background-color:var(--color-surface);background-image:none;color:var(--color-text);border:2px solid var(--toggle-border);border-radius:14px;box-shadow:none}
+.cta-row.returning #b-classic:hover,.cta-row.returning .new-mode-btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+.cta-row.returning #b-classic:active:not(:disabled),.cta-row.returning .new-mode-btn:active:not(:disabled){transform:translateY(1px);box-shadow:none}
 .cta-row.returning #b-classic svg,.cta-row.returning #b-classic #classic-sub{display:none}
 .cta-row.returning #b-classic .t{align-items:center;text-align:center}
-.cta-row.returning #b-classic b{font-size:1.05em}
+.cta-row.returning #b-classic b,.cta-row.returning .new-mode-btn b{font-family:var(--font-display);font-weight:900;font-size:1.05em;line-height:1.05}
+.cta-row.saved-other[hidden]{display:none}
+.play-other{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:45px;background-color:var(--color-bg);color:var(--color-text);border:2px solid var(--toggle-border);border-radius:14px;box-shadow:none}
+.play-other:hover{border-color:var(--color-primary);background-color:var(--color-surface)}
+.play-other:active:not(:disabled){transform:translateY(1px)}
+.play-other svg{width:22px!important;height:22px!important;fill:var(--color-primary)!important;stroke:none!important}
+.play-other .t{display:flex;flex-direction:column;text-align:left;min-width:0}
+.play-other b{font-family:var(--font-display);font-weight:800;font-size:1.02em;line-height:1.15;overflow-wrap:anywhere}
 button.big{width:100%;font-size:1.1em;padding:12px}
 .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .modes button{position:relative;display:grid;grid-template-rows:auto auto 1fr;justify-items:center;text-align:center;gap:3px;padding:10px 6px;border-radius:12px;min-width:0}
@@ -292,6 +299,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 @media (max-width:380px){
   .screen{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
   .panel{padding:16px}
+  .play-cont,.play-other{gap:7px;padding:8px 10px}
+  .play-cont svg,.play-other svg{width:18px!important;height:18px!important}
+  .play-cont b,.play-other b{font-size:.94em;line-height:1.15}
   table.keys td{overflow-wrap:anywhere}
   :root.big .logo{font-size:clamp(1.65em,10.5vw,2.6em)}
   :root.big .logo small{letter-spacing:.18em;padding:.4em .85em}
@@ -310,13 +320,17 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   :root.lay-land #sc-title{padding:max(10px,env(safe-area-inset-top)) max(clamp(16px,4vw,48px),env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(clamp(16px,4vw,48px),env(safe-area-inset-left))}
   :root.lay-land #sc-title .panel{padding:10px}
   :root.lay-land #sc-title .panel>*+*{margin-top:6px}
+  :root.lay-land #sc-title .panel>[hidden]+*{margin-top:6px}
+  :root.lay-land .play-cont,:root.lay-land .play-other{padding:7px 10px;gap:8px}
+  :root.lay-land .play-cont b,:root.lay-land .play-other b{font-size:.96em;line-height:1.12}
+  :root.lay-land .modes button{padding:7px 6px}
   :root.lay-land #sc-title .ticker{display:none}
   :root.lay-land.big #sc-title{padding:max(6px,env(safe-area-inset-top)) max(clamp(12px,3vw,36px),env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(clamp(12px,3vw,36px),env(safe-area-inset-left))}
   :root.lay-land.big .logo{font-size:clamp(1.75em,5.4vw,2.5em)}
   :root.lay-land.big #sc-title .panel{padding:8px 10px}
   :root.lay-land.big #sc-title .panel>*+*{margin-top:4px}
-  :root.lay-land.big .play,:root.lay-land.big .play-cont{padding:8px 12px}
-  :root.lay-land.big .play b,:root.lay-land.big .play-cont b{font-size:1.08em}
+  :root.lay-land.big .play,:root.lay-land.big .play-cont,:root.lay-land.big .play-other{padding:8px 12px}
+  :root.lay-land.big .play b,:root.lay-land.big .play-cont b,:root.lay-land.big .play-other b{font-size:1.02em}
   :root.lay-land.big .play .t span,:root.lay-land.big .modes span,:root.lay-land.big .links .lcnt{display:none}
   :root.lay-land.big .modes button{padding:6px 4px;font-size:.82em}
   :root.lay-land.big .links button{padding:5px 4px;font-size:.74em}
@@ -646,6 +660,10 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
     <div class="cta-row" id="cta-row">
       <button class="primary play-cont" id="b-continue" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="t"><b id="b-continue-txt">Continue game</b></span></button>
       <button class="play" id="b-classic" data-mode="classic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="t"><b id="b-classic-lbl">Play Classic</b><span id="classic-sub">Endless · Standard · 7 eras.</span></span></button>
+    </div>
+    <div class="cta-row returning saved-other" id="saved-other-row" hidden>
+      <button type="button" class="play-other" id="b-continue-other"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="t"><b id="b-continue-other-txt">Resume saved game</b></span></button>
+      <button type="button" class="new-mode-btn" id="b-new-springs" aria-label="Start new Springs game"><b>New</b></button>
     </div>
     <div class="modes">
       <button data-mode="daily"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><b>Daily Soak</b><span class="sub" id="daily-sub">Today’s board on this device.</span><span class="mtag" id="daily-mtag">8 tufa · daily</span></button>
@@ -2355,7 +2373,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -7006,6 +7024,11 @@ function newGame(opts = {}) {
 }
 // "· Relaxed" or "· Master" after the mode name; Standard says nothing, as before.
 function diffSuffix(g) { return (g.mode === 'classic' || g.mode === 'springs') && g.diff && g.diff !== 'standard' && DIFFICULTIES.includes(g.diff) ? ' · ' + g.diff[0].toUpperCase() + g.diff.slice(1) : ''; }
+function savedDiffSuffix(g, prefDiff) {
+  const s = diffSuffix(g);
+  if (s) return s;
+  return (g && (g.mode === 'classic' || g.mode === 'springs') && prefDiff && prefDiff !== 'standard') ? ' · Standard' : '';
+}
 function modeLabel() {
   return ({ classic: 'Classic', daily: 'Daily Soak', springs: 'Springs', trail: 'Spring Trail' }[S.mode] || S.mode) + diffSuffix(S);
 }
@@ -8573,22 +8596,54 @@ function advanceTicker(manual = false) {
     if (manual) announce(TICKER[tickerI]);
   }, 110);
 }
+function captureTitleOffer(mode) {
+  if (savesLocked()) return null;
+  try { localStorage.getItem(STORE_KEY); } catch { return null; }
+  const offer = savedOffer(mode);
+  return offerCurrent(offer) ? offer : null;
+}
 function fillTitle() {
+  const cSaved = savedClassicRun(), spSaved = savedSpringsRun();
   const cont = bestContinueRun(), r = cont ? cont.state : null;
+  const bothSaved = !!(cSaved && spSaved && cont);
+  const otherMode = bothSaved ? (cont.mode === 'classic' ? 'springs' : 'classic') : null;
+  const otherState = otherMode === 'classic' ? cSaved : otherMode === 'springs' ? spSaved.state : null;
   UI.continueMode = cont ? cont.mode : null;
+  UI.otherContinueMode = otherMode;
+  UI.titleOffers = {
+    classic: cSaved ? captureTitleOffer('classic') : null,
+    springs: spSaved ? captureTitleOffer('springs') : null,
+  };
   const returning = !!(r && !r.over);
-  const ctaRow = $('cta-row');
+  const diffKey = DIFFICULTIES.includes(SAVE.settings.difficulty) ? SAVE.settings.difficulty : 'standard';
+  const diffName = DIFF_LABEL[diffKey];
+  const ctaRow = $('cta-row'), otherRow = $('saved-other-row');
+  const bClassic = $('b-classic'), bNewSp = $('b-new-springs');
+  if (ctaRow && otherRow && bClassic && bNewSp) {
+    if (bothSaved && cont.mode === 'springs') {
+      if (bNewSp.parentNode !== ctaRow) ctaRow.appendChild(bNewSp);
+      if (bClassic.parentNode !== otherRow) otherRow.appendChild(bClassic);
+    } else {
+      if (bClassic.parentNode !== ctaRow) ctaRow.appendChild(bClassic);
+      if (bNewSp.parentNode !== otherRow) otherRow.appendChild(bNewSp);
+    }
+  }
   if (ctaRow) ctaRow.classList.toggle('returning', returning);
   $('b-continue').style.display = returning ? '' : 'none';
   if (returning) {
-    $('b-continue-txt').textContent = 'Continue ' + ({ classic: 'Classic', springs: 'Springs' }[r.mode] || '') + diffSuffix(r) + ' · ' + r.score.toLocaleString('en-US');
+    $('b-continue-txt').textContent = 'Continue ' + ({ classic: 'Classic', springs: 'Springs' }[r.mode] || '') + savedDiffSuffix(r, diffKey) + ' · ' + r.score.toLocaleString('en-US');
   }
-  const diffKey = DIFFICULTIES.includes(SAVE.settings.difficulty) ? SAVE.settings.difficulty : 'standard';
-  const diffName = DIFF_LABEL[diffKey];
-  const isClassicSaved = returning && cont.mode === 'classic';
+  if (otherRow) {
+    otherRow.hidden = !bothSaved;
+    if (bothSaved && otherState) {
+      $('b-continue-other-txt').textContent = 'Resume ' + ({ classic: 'Classic', springs: 'Springs' }[otherMode] || '') + savedDiffSuffix(otherState, diffKey) + ' · ' + otherState.score.toLocaleString('en-US');
+    }
+  }
+  const isClassicSaved = returning && (cont.mode === 'classic' || bothSaved);
   $('b-classic-lbl').textContent = returning ? (isClassicSaved ? 'New' : 'Classic') : 'Play Classic';
-  if (returning) $('b-classic').setAttribute('aria-label', isClassicSaved ? 'Start new Classic game' : 'Play Classic');
-  else $('b-classic').removeAttribute('aria-label');
+  if (returning) bClassic.setAttribute('aria-label', isClassicSaved ? 'Start new Classic game' : 'Play Classic');
+  else bClassic.removeAttribute('aria-label');
+  if (bNewSp) bNewSp.setAttribute('aria-label', 'Start new Springs game');
   $('classic-sub').textContent = 'Endless · ' + diffName + ' · 7 eras.';
   const dailyBtn = document.querySelector('#sc-title [data-mode="daily"]');
   const offer = bindDaily(dailyBtn);
@@ -8607,7 +8662,6 @@ function fillTitle() {
     if (dailyUnplayed) dailyBtn.setAttribute('aria-label', 'Daily Soak, new today. ' + $('daily-sub').textContent);
     else dailyBtn.removeAttribute('aria-label');
   }
-  const spSaved = savedSpringsRun();
   $('springs-sub').textContent = diffKey === 'standard' ? 'Open 47 hot-spring vents.' : 'Open 47 hot-spring vents · ' + diffName + '.';
   $('springs-mtag').textContent = spSaved && meaningfulRun(spSaved.state) ? 'Saved · ' + (spSaved.state.springs | 0) + '/47' : diffKey === 'standard' ? '47 vents' : '47 vents · ' + diffName;
   const trailDone = trailDoneCount();
@@ -9459,7 +9513,12 @@ function wirePostDragTap(button) {
 function wireDom() {
   wirePostDragTap($('b-pause'));
   wirePostDragTap($('b-ovundo'));
-  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode(b.dataset.mode,b); }));
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+    audioInit(); sfx('click', { dir: 1 });
+    const m = b.dataset.mode;
+    const exp = S.scene === 'title' && (m === 'classic' || m === 'springs') && UI.titleOffers ? UI.titleOffers[m] : null;
+    startMode(m, b, exp);
+  }));
   $('cf-yes').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeConfirm(true); });
   $('cf-other').addEventListener('click', () => {
     const other = UI.confirm?.other;
@@ -9490,7 +9549,9 @@ function wireDom() {
   $('fact-back').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeFactView(true); });
   $('ov-hero').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openLightbox(Number($('ov-hero').dataset.era) || 0, $('ov-hero')); });
   document.querySelectorAll('#cards-tabs [data-cat]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); setCardsFilter(b.dataset.cat); }));
-  $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeSaved(); });
+  $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.continueMode, $('b-continue')); });
+  $('b-continue-other').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.otherContinueMode, $('b-continue-other')); });
+  $('b-new-springs').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('springs', $('b-new-springs'), UI.titleOffers ? UI.titleOffers.springs : null); });
   $('b-pause').addEventListener('click', () => { audioInit(); pauseGame(); });
   $('b-resume').addEventListener('click', resumeGame);
   $('b-restart').addEventListener('click', () => { sfx('click'); askRestart($('b-restart')); });
@@ -9634,11 +9695,11 @@ function closeConfirm(yes) {
 function savedRunWorth(mode) {
   if (mode === 'classic') {
     const r = savedClassicRun();
-    return r && meaningfulRun(r) ? { mode: 'classic', score: r.score } : null;
+    return r && meaningfulRun(r) ? { mode: 'classic', score: r.score, diff: diffOf(r) } : null;
   }
   if (mode === 'springs') {
     const sp = savedSpringsRun();
-    return sp && meaningfulRun(sp.state) ? { mode: 'springs', score: sp.state.score } : null;
+    return sp && meaningfulRun(sp.state) ? { mode: 'springs', score: sp.state.score, diff: diffOf(sp.state) } : null;
   }
   return null;
 }
@@ -9654,7 +9715,7 @@ function offerCurrent(offer) {
   return offer.mode === 'classic' || runToken(readRunStore()?.[offer.mode]) === offer.token;
 }
 function staleOffer() {
-  if (S.scene === 'title' && !savesLocked()) { SAVE_STORE.readResume(); fillTitle(); }
+  if (S.scene === 'title' && !savesLocked()) { SAVE_STORE.readResume(); SAVE = SAVE_STORE.value; fillTitle(); }
   if (!savesLocked()) toast('Saved game changed in another tab', 'Check the saved position again before replacing it.', 6000, { above:true });
   resumeNotices();
   if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
@@ -9736,11 +9797,35 @@ function openDaily(button) {
       newGame({mode:'daily',date:today,replace:offer});
     }, offer.resume ? 'Continue ' + dayLabel(offer.key) : '', offer.resume ? resume : null);
 }
-function startMode(mode, button) {
+function resumeFromTitle(mode, button = null) {
+  if (savesLocked()) { fillTitle(); return; }
+  const targetMode = mode || UI.continueMode || (bestContinueRun() && bestContinueRun().mode) || 'classic';
+  const expected = UI.titleOffers && UI.titleOffers[targetMode];
+  if (expected && !offerCurrent(expected)) {
+    SAVE_STORE.readResume(); SAVE = SAVE_STORE.value;
+    fillTitle();
+    toast('Saved game changed in another tab', 'Check the updated saved run before resuming.', 6000, { above: true });
+    announce('Saved game changed in another tab. Updated title controls shown.', { replace: true });
+    const nextFocus = UI.continueMode === targetMode ? $('b-continue')
+      : UI.otherContinueMode === targetMode ? $('b-continue-other')
+      : (isVisibleControl($('b-continue')) ? $('b-continue') : $('b-classic'));
+    if (nextFocus && isVisibleControl(nextFocus)) nextFocus.focus({ preventScroll: true });
+    else if (button && isVisibleControl(button)) button.focus({ preventScroll: true });
+    return;
+  }
+  resumeSaved(targetMode);
+}
+function startMode(mode, button, expectedOffer = null) {
   if (mode === 'daily') return openDaily(button || (S.scene === 'records' ? $('b-rec-daily') : document.querySelector('[data-mode="daily"]')));
   if (mode !== 'classic' && mode !== 'springs') return newGame({ mode, resume:true });
   if (savesLocked()) return newGame({ mode });
-  SAVE_STORE.readResume();
+  const from = button || document.activeElement;
+  if (expectedOffer && !offerCurrent(expectedOffer)) {
+    staleOffer();
+    if (from && document.contains(from) && isVisibleControl(from)) from.focus({ preventScroll: true });
+    return;
+  }
+  SAVE_STORE.readResume(); SAVE = SAVE_STORE.value;
   const offer = savedOffer(mode), w = savedRunWorth(mode);
   if (!w) {
     const dropped = mode === 'springs' ? dropBadRunSlot('springs', 'springs') : false;
@@ -9749,9 +9834,10 @@ function startMode(mode, button) {
     return;
   }
   const name = { classic: 'Classic', springs: 'Springs' }[w.mode];
-  askConfirm('Start a new game?', 'Your saved ' + name + ' run at ' + w.score.toLocaleString('en-US') + ' points will be replaced.',
+  const diffNote = w.diff && w.diff !== 'standard' ? ' on ' + DIFF_LABEL[w.diff] : '';
+  askConfirm('Start a new game?', 'Your saved ' + name + ' run at ' + w.score.toLocaleString('en-US') + ' points' + diffNote + ' will be replaced.',
     'Start new game', 'Keep my saved run', () => newGame({ mode, replace:offer }),
-    'Resume ' + name, () => offerCurrent(offer) ? resumeSaved(mode) : staleOffer());
+    'Resume ' + name, () => offerCurrent(offer) ? resumeSaved(mode) : staleOffer(), from);
 }
 function askRestart(caller = document.activeElement) {
   if (S.mode === 'trail') return openTrail(S.level, true, null, caller);
