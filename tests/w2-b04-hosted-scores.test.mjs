@@ -1,0 +1,651 @@
+// W1-S2-06 (+ 17 merged findings, 52 checks):
+// Same-origin HTTP(S) /play/block-puzzle/ hsg-scores-v1 child adapter:
+// - Single listener & single hello targeting location.origin; strict validation of
+//   source, origin, channel, game, and type; idempotent ready; single-restore closed.
+// - Secondary High Scores in Records (open) and Share Score on eligible results (share).
+// - Mounted, paused, and inert while parent dialog is open; held keys/pad inert on close;
+//   restores exact invoking element and panel scrollTop once on valid closed.
+// - Exact four-board inventory with string dimensions, integer points 1..10,000,000
+//   (uncapping local play), solved Trail 1..3 current-solve stars, opaque per-finish
+//   runId surviving retaps & Cards detours, retired on Undo/restart/newGame.
+// - Standalone/file/unready/wrong-parent stay strictly local; direct production
+//   www.hsargames.com/g/block-puzzle/ exposes ONLY a user-activated /scores/?game=block-puzzle link.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, '..');
+const INVENTORY_PATH = 'C:/HSAR Games/_game_pipeline/runs/_portfolio-2026-12-12/boards/block-puzzle.json';
+const INVENTORY = JSON.parse(fs.readFileSync(INVENTORY_PATH, 'utf8'));
+const KEY = 'hs-thermal-blocks-v1';
+const CHANNEL = 'hsg-scores-v1';
+const GAME = 'block-puzzle';
+const SHARE_KEYS = ['board', 'channel', 'dimensions', 'game', 'runId', 'type', 'value'];
+
+function doomedBoard() {
+  return Array.from({ length: 81 }, (_, k) => (k % 2 ? 0 : (k % 6) + 1));
+}
+
+async function mountHostedParent(page, childUrl, parentPath = '/play/block-puzzle/') {
+  const origin = new URL(childUrl).origin;
+  const hostUrl = new URL(parentPath, origin).href;
+  await page.route(`**${parentPath}`, route => route.fulfill({
+    contentType: 'text/html; charset=utf-8',
+    body: `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{border:0;margin:0;box-sizing:border-box}html,body,iframe{width:100%;height:100%;display:block}</style></head><body><iframe id="game-frame" title="Game"></iframe><iframe id="sibling-frame" title="Sibling" src="about:blank"></iframe></body></html>`,
+  }));
+  await page.goto(hostUrl);
+  await page.evaluate(({ url, channel, game }) => {
+    window.__msgs = [];
+    window.__origPost = window.postMessage.bind(window);
+    const frame = document.getElementById('game-frame');
+    window.addEventListener('message', e => {
+      if (e.source === frame.contentWindow) {
+        window.__msgs.push({ origin: e.origin, data: e.data });
+      }
+    });
+    window.__send = (type, overrides = {}) => {
+      frame.contentWindow.postMessage({ channel, game, type, ...overrides }, location.origin);
+    };
+    frame.src = url;
+  }, { url: childUrl, channel: CHANNEL, game: GAME });
+  const frameHandle = await page.waitForSelector('#game-frame');
+  const f = await frameHandle.contentFrame();
+  await f.waitForFunction(() => !!window.__game, null, { timeout: 10000 });
+  await f.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return {
+    f,
+    msgs: () => page.evaluate(() => window.__msgs.slice()),
+    send: (type, overrides) => page.evaluate(([tp, ov]) => window.__send(tp, ov), [type, overrides || {}]),
+    settle: () => f.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))),
+  };
+}
+
+export const tests = [
+  {
+    name: 'W1-S2-06 handshake, validation, mounted/paused/inert dialog, held input guard, focus & scroll restore, wrong-parent isolation & multi-viewport geometry/contrast',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const baseUrl = p.url();
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      const externalReqs = [];
+      const reqListener = req => {
+        const u = req.url();
+        if (!u.startsWith('http://127.0.0.1') && !u.startsWith('data:') && !u.startsWith('about:') && !u.startsWith('blob:')) {
+          externalReqs.push(u);
+        }
+      };
+      p.on('request', reqListener);
+
+      try {
+        if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        const f = host.f;
+
+        // 1. Exactly one hello on boot, targeting location.origin, zero controls before ready.
+        const bootMsgs = await host.msgs();
+        t.equal(bootMsgs.length, 1, 'exactly 1 hello sent on hosted boot');
+        t.equal(bootMsgs[0]?.data, { channel: CHANNEL, game: GAME, type: 'hello' }, 'hello envelope matches contract');
+        t.equal(bootMsgs[0]?.origin, new URL(baseUrl).origin, 'hello origin matches location.origin');
+
+        await f.click('#b-records');
+        await host.settle();
+        t.equal(await f.isVisible('#b-rec-scores'), false, 'High Scores hidden before ready');
+        t.equal(await f.isVisible('#a-rec-scores'), false, 'direct scores link hidden in hosted frame');
+
+        // 2. Inject forged ready events (wrong origin, self source, sibling source, wrong game, wrong channel, unknown type).
+        await p.evaluate(({ channel, game }) => {
+          const gf = document.getElementById('game-frame').contentWindow;
+          const sf = document.getElementById('sibling-frame').contentWindow;
+          const okData = { channel, game, type: 'ready' };
+          gf.dispatchEvent(new MessageEvent('message', { data: okData, origin: 'https://wrong.invalid', source: window }));
+          gf.dispatchEvent(new MessageEvent('message', { data: okData, origin: location.origin, source: gf }));
+          gf.dispatchEvent(new MessageEvent('message', { data: okData, origin: location.origin, source: sf }));
+          gf.dispatchEvent(new MessageEvent('message', { data: { ...okData, game: 'other' }, origin: location.origin, source: window }));
+          gf.dispatchEvent(new MessageEvent('message', { data: { ...okData, channel: 'other' }, origin: location.origin, source: window }));
+          gf.dispatchEvent(new MessageEvent('message', { data: { ...okData, type: 'unknown' }, origin: location.origin, source: window }));
+        }, { channel: CHANNEL, game: GAME });
+        await host.settle();
+        t.equal(await f.isVisible('#b-rec-scores'), false, 'forged ready events never expose High Scores');
+
+        // 3. Valid ready sent TWICE -> idempotent single control, does NOT steal focus!
+        const focusBeforeReady = await f.evaluate(() => document.activeElement?.id || '');
+        await host.send('ready');
+        await host.send('ready');
+        await host.settle();
+        const readyAudit = await f.evaluate(() => {
+          const btns = [...document.querySelectorAll('#sc-records button, #sc-records a')].filter(e => /High Scores/i.test(e.textContent) && !e.hidden);
+          const btn = $('b-rec-scores');
+          const r = btn.getBoundingClientRect();
+          return {
+            count: btns.length,
+            visible: !btn.hidden && r.width >= 44 && r.height >= 44,
+            w: r.width, h: r.height,
+            focusAfter: document.activeElement?.id || '',
+          };
+        });
+        t.equal(readyAudit.count, 1, 'duplicate valid ready exposes exactly 1 High Scores control');
+        t.equal(readyAudit.visible, true, `High Scores >= 44x44 (${readyAudit.w?.toFixed(1)}x${readyAudit.h?.toFixed(1)})`);
+        t.equal(readyAudit.focusAfter, focusBeforeReady, 'ready does not move focus');
+        await t.shot('w2-b04-hosted-records');
+
+        // Scroll Records .panel-body slightly to verify scroll restoration, then open High Scores.
+        await f.evaluate(() => {
+          const pb = $('sc-records').querySelector('.panel-body');
+          pb.scrollTop = Math.min(48, Math.max(0, pb.scrollHeight - pb.clientHeight));
+        });
+        const scrollBefore = await f.evaluate(() => $('sc-records').querySelector('.panel-body').scrollTop);
+
+        if (mobile) await f.tap('#b-rec-scores');
+        else { await f.focus('#b-rec-scores'); await p.keyboard.press('Enter'); }
+        await host.settle();
+
+        const openMsgs = await host.msgs();
+        t.equal(openMsgs.length, 2, '1 activation sends exactly 1 open message');
+        t.equal(openMsgs[1].data, { channel: CHANNEL, game: GAME, type: 'open' }, 'open envelope matches contract');
+
+        // 4. While parent dialog is open: mounted, paused, inert; keys & pad & forged closed do nothing!
+        const whileOpen = await f.evaluate(() => ({
+          scene: S.scene,
+          recInert: $('sc-records').inert,
+          cvInert: cv.inert,
+          hudInert: $('hud').inert,
+          portalOpen: PORTAL.open,
+        }));
+        t.equal([whileOpen.scene, whileOpen.recInert, whileOpen.cvInert, whileOpen.hudInert, whileOpen.portalOpen],
+          ['records', true, true, true, true], 'game stays mounted, paused, and inert while parent dialog is open');
+
+        // Attempt keyboard Escape/Tab/Enter while open -> must stay on records & send zero extra messages.
+        await f.evaluate(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        });
+        t.equal(await f.evaluate(() => S.scene), 'records', 'Escape while parent open does not close Records');
+        t.equal((await host.msgs()).length, 2, 'Enter while parent open does not re-send open');
+
+        // Send forged closed messages -> must NOT clear inertness or move focus.
+        await p.evaluate(({ channel, game }) => {
+          const gf = document.getElementById('game-frame').contentWindow;
+          const sf = document.getElementById('sibling-frame').contentWindow;
+          const cl = { channel, game, type: 'closed' };
+          gf.dispatchEvent(new MessageEvent('message', { data: cl, origin: 'https://wrong.invalid', source: window }));
+          gf.dispatchEvent(new MessageEvent('message', { data: cl, origin: location.origin, source: sf }));
+          gf.dispatchEvent(new MessageEvent('message', { data: { ...cl, game: 'other' }, origin: location.origin, source: window }));
+          gf.dispatchEvent(new MessageEvent('message', { data: { ...cl, channel: 'other' }, origin: location.origin, source: window }));
+        }, { channel: CHANNEL, game: GAME });
+        await host.settle();
+        t.equal(await f.evaluate(() => PORTAL.open && $('sc-records').inert), true, 'forged closed messages ignored');
+
+        // Mock held gamepad button A across close -> must stay inert until neutral!
+        await f.evaluate(() => {
+          PAD.connected = true;
+          let pressed = true;
+          navigator.getGamepads = () => [{ connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === 0 && pressed })) }];
+          pollPad(performance.now());
+          window.__releasePad = () => { pressed = false; };
+        });
+
+        // Send valid closed TWICE -> first restores exact opener & scrollTop; second moves nothing!
+        await host.send('closed');
+        await host.settle();
+        const afterClose1 = await f.evaluate(() => {
+          pollPad(performance.now() + 50); // still held -> must NOT re-click #b-rec-scores
+          return {
+            portalOpen: PORTAL.open,
+            recInert: $('sc-records').inert,
+            activeId: document.activeElement?.id || '',
+            scrollTop: $('sc-records').querySelector('.panel-body').scrollTop,
+          };
+        });
+        t.equal([afterClose1.portalOpen, afterClose1.recInert, afterClose1.activeId],
+          [false, false, 'b-rec-scores'], 'first valid closed restores #b-rec-scores focus and clears inertness');
+        t.expect(Math.abs(afterClose1.scrollTop - scrollBefore) <= 2,
+          `scrollTop restored (${afterClose1.scrollTop} vs ${scrollBefore})`);
+        t.equal((await host.msgs()).length, 2, 'held gamepad A on close does NOT re-trigger open');
+
+        // Move focus away, then send duplicate closed -> must NOT steal focus back!
+        await f.evaluate(() => { $('sc-records').querySelector('[data-back]').focus(); });
+        await host.send('closed');
+        await host.settle();
+        t.equal(await f.evaluate(() => document.activeElement?.hasAttribute('data-back')), true,
+          'duplicate closed does not move focus');
+
+        // Release pad to neutral, then press focused pad A on #b-rec-scores -> opens cleanly once!
+        await f.evaluate(() => {
+          window.__releasePad();
+          pollPad(performance.now() + 100);
+          $('b-rec-scores').focus();
+          navigator.getGamepads = () => [{ connected: true, axes: [0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === 0 })) }];
+          pollPad(performance.now() + 150);
+        });
+        await host.settle();
+        t.equal((await host.msgs()).length, 3, 'fresh pad A after neutral opens High Scores cleanly');
+        await host.send('closed');
+        await host.settle();
+        await f.evaluate(() => { PAD.connected = false; navigator.getGamepads = () => []; });
+
+        // Desktop Space activation also opens High Scores cleanly once and restores focus on closed.
+        if (!mobile) {
+          await f.focus('#b-rec-scores');
+          await p.keyboard.press('Space');
+          await host.settle();
+          t.equal((await host.msgs()).length, 4, 'Space key opens High Scores cleanly once');
+          await host.send('closed');
+          await host.settle();
+          t.equal(await f.evaluate(() => document.activeElement?.id), 'b-rec-scores', 'Space open restores focus on closed');
+        }
+
+        // 5. Multi-viewport, theme, bigText, contrast & unclipped focus ring audit (ux-host-score-controls).
+        const checks = mobile
+          ? [[320, 480, 'light', false], [320, 568, 'dark', true], [863, 256, 'light', false]]
+          : [[1280, 800, 'light', false], [1280, 800, 'dark', true]];
+        for (const [w, h, theme, big] of checks) {
+          await p.setViewportSize({ width: w, height: h });
+          await f.evaluate(([th, bg]) => {
+            setSetting('theme', th);
+            setSetting('bigText', bg);
+            setSetting('motion', 'reduced');
+            setSetting('sound', false);
+            $('b-rec-scores').scrollIntoView({ block: 'center', behavior: 'auto' });
+            $('b-rec-scores').focus();
+          }, [theme, big]);
+          await host.settle();
+          const geom = await f.evaluate(() => {
+            const btn = $('b-rec-scores'), pb = $('sc-records').querySelector('.panel-body');
+            const br = btn.getBoundingClientRect(), pr = pb.getBoundingClientRect();
+            const color = s => s.match(/\d+/g).map(Number);
+            const lum = s => color(s).map(n => n / 255).map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4).reduce((a, n, i) => a + n * [0.2126, 0.7152, 0.0722][i], 0.05);
+            const ratio = (a, b) => Math.max(lum(a) / lum(b), lum(b) / lum(a));
+            const cs = getComputedStyle(btn);
+            return {
+              w: br.width, h: br.height,
+              ringClear: br.left >= pr.left + 4 && br.right <= pr.right - 4,
+              contrast: ratio(cs.color, cs.backgroundColor),
+            };
+          });
+          t.expect(geom.w >= 44 && geom.h >= 44, `${w}x${h} ${theme} big=${big}: >=44x44`);
+          t.expect(geom.ringClear, `${w}x${h} ${theme} big=${big}: focus ring unclipped inside panel-body`);
+          t.expect(geom.contrast >= 4.5, `${w}x${h} ${theme} big=${big}: contrast >= 4.5 (${geom.contrast.toFixed(2)})`);
+        }
+
+        // 6. Wrong parent path (/wrong/route/) -> zero hello, zero hosted controls!
+        if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+        else await p.setViewportSize({ width: 1280, height: 800 });
+        const wrongHost = await mountHostedParent(p, baseUrl, '/wrong/route/');
+        t.equal((await wrongHost.msgs()).length, 0, 'wrong parent path receives zero hello');
+        await wrongHost.send('ready');
+        await wrongHost.settle();
+        await wrongHost.f.click('#b-records');
+        await wrongHost.settle();
+        t.equal(await wrongHost.f.isVisible('#b-rec-scores'), false, 'wrong parent path never exposes High Scores');
+
+        t.equal(externalReqs, [], 'zero external network requests during hosted flow');
+      } finally {
+        p.off('request', reqListener);
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.unroute('**/wrong/route/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
+  {
+    name: 'W1-S2-06 all 4 boards, inventory parity (24 Trail slugs), actual run difficulty after preference change, Daily across midnight, lower-star Trail replay, Trail loss & point boundaries 0/1/10M/10M+1/fraction',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const baseUrl = p.url();
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+
+      try {
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        const f = host.f;
+        await f.evaluate(() => { setSetting('tipsSeen', true); setSetting('motion', 'reduced'); });
+        await host.send('ready');
+        await host.settle();
+
+        const shareAndInspect = async (btnSel) => {
+          const before = (await host.msgs()).length;
+          await f.locator(btnSel).scrollIntoViewIfNeeded();
+          if (mobile) await f.tap(btnSel);
+          else await f.click(btnSel);
+          await host.settle();
+          const all = await host.msgs();
+          t.equal(all.length, before + 1, `${btnSel}: sends 1 share message`);
+          await host.send('closed');
+          await host.settle();
+          const payload = all[all.length - 1].data;
+          t.equal(Object.keys(payload).sort(), SHARE_KEYS, 'share payload keys match strict allowlist');
+          t.equal([payload.channel, payload.game, payload.type], [CHANNEL, GAME, 'share'], 'share envelope header exact');
+          t.expect(typeof payload.runId === 'string' && /^[a-zA-Z0-9_-]{8,96}$/.test(payload.runId), 'valid opaque runId');
+          for (const v of Object.values(payload.dimensions)) t.equal(typeof v, 'string', 'dimension value is string');
+          return payload;
+        };
+
+        // 1. Classic & Springs across ALL 3 difficulties after changing menu preference mid-run!
+        for (const mode of ['classic', 'springs']) {
+          for (const diff of ['relaxed', 'standard', 'master']) {
+            const altPref = diff === 'master' ? 'relaxed' : 'master';
+            await f.evaluate(([m, d, ap, b]) => {
+              setSetting('difficulty', d);
+              newGame({ mode: m, seed: 700 });
+              setSetting('difficulty', ap); // change preference AFTER starting run!
+              window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 250, ptsPlace: 250, placed: 12, undoLeft: 1, over: false, won: false });
+              window.__game.act('place', 0, 0, 1);
+            }, [mode, diff, altPref, doomedBoard()]);
+            await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+            const msg = await shareAndInspect('#b-ov-share');
+            t.equal(msg.board, mode, `${mode}/${diff}: board exact`);
+            t.equal(msg.dimensions, { difficulty: diff }, `${mode}/${diff}: uses actual run difficulty (not changed menu pref ${altPref})`);
+            t.equal(msg.value, 251, `${mode}/${diff}: exact integer points`);
+            if (mode === 'classic' && diff === 'master') await t.shot('w2-b04-hosted-over-share');
+          }
+        }
+
+        // 2. Daily across local midnight -> retains original challenge YYYY-MM-DD!
+        await f.evaluate(b => {
+          newGame({ mode: 'daily', date: '2026-12-12', seed: 701 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 340, ptsPlace: 340, placed: 15, undoLeft: 1, over: false, won: false });
+          // Simulate local clock crossing midnight to 2026-12-13 before finishing.
+          const OrigDate = Date;
+          window.__OrigDate = OrigDate;
+          window.Date = class extends OrigDate {
+            constructor(...a) { super(...(a.length ? a : [2026, 11, 13, 0, 5, 0])); }
+            static now() { return new OrigDate(2026, 11, 13, 0, 5, 0).getTime(); }
+          };
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        const dailyMsg = await shareAndInspect('#b-ov-share');
+        t.equal(dailyMsg.board, 'daily', 'Daily board exact');
+        t.equal(dailyMsg.dimensions, { date: '2026-12-12' }, 'Daily keeps original local YYYY-MM-DD across midnight');
+        t.equal(dailyMsg.value, 341, 'Daily exact integer points');
+        await f.evaluate(() => { if (window.__OrigDate) { window.Date = window.__OrigDate; delete window.__OrigDate; } });
+
+        // 3. Trail solves (0, 1, 2, 3 undos -> 3, 2, 2, 1 stars), lower-star replay after 3★ best, Trail loss ineligible, & all 24 inventory slugs!
+        const invTrail = INVENTORY.find(b => b.id === 'trail').dimensions.level;
+        const levelSlugs = await f.evaluate(() => LEVELS.map(l => l.id));
+        t.equal(levelSlugs, invTrail, 'all 24 Trail level IDs match boards/block-puzzle.json inventory verbatim');
+
+        for (const [undos, wantStars] of [[0, 3], [1, 2], [2, 2], [3, 1]]) {
+          await f.evaluate(u => {
+            newGame({ mode: 'trail', level: 'display-spring' });
+            for (let i = 0; i < u; i++) {
+              window.__game.act('place', 1, 0, 0);
+              window.__game.act('undo');
+            }
+            window.__game.act('place', 0, 8, 3);
+          }, undos);
+          await f.waitForSelector('#sc-win.on', { timeout: 6000 });
+          const trailMsg = await shareAndInspect('#b-win-share');
+          t.equal(trailMsg.board, 'trail', `Trail ${undos} undos: board trail`);
+          t.equal(trailMsg.dimensions, { level: 'display-spring' }, `Trail ${undos} undos: level slug`);
+          t.equal(trailMsg.value, wantStars, `Trail ${undos} undos: sends THIS solve's ${wantStars}★ (saved best is 3★)`);
+          if (undos === 0) await t.shot('w2-b04-hosted-win-share');
+        }
+        // Verify saved best stayed 3★ even after 1★ replay!
+        t.equal(await f.evaluate(() => SAVE.trail.stars['display-spring']), 3, 'saved 3★ best preserved after lower-star replay');
+
+        // Verify Trail loss has NO Share Score button.
+        await f.evaluate(() => {
+          newGame({ mode: 'trail', level: 'display-spring' });
+          window.__game.act('place', 0, 0, 0);
+          window.__game.act('place', 1, 2, 0);
+          window.__game.act('place', 2, 4, 0);
+        });
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        t.equal(await f.isVisible('#b-ov-share'), false, 'Trail loss has NO Share Score button');
+
+        // 4. Points boundaries: 0 (ineligible), 1 (eligible), 10000000 (eligible), 10000001 (ineligible, local uncapped!), 123.5 (ineligible).
+        for (const [sc, eligible] of [[0, false], [1, true], [10000000, true], [10000001, false], [123.5, false]]) {
+          await f.evaluate(v => {
+            newGame({ mode: 'classic' });
+            window.__game.setState({ scene: 'over', score: v, placed: 5, over: true, won: false });
+          }, sc);
+          await host.settle();
+          const vis = await f.isVisible('#b-ov-share');
+          t.equal(vis, eligible, `points=${sc}: Share Score visibility is ${eligible}`);
+          if (sc === 10000001) {
+            t.equal(await f.textContent('#ov-score'), '10,000,001', 'points > 10,000,000 stays uncapped locally');
+          }
+          if (eligible) {
+            const m = await shareAndInspect('#b-ov-share');
+            t.equal(m.value, sc, `boundary score ${sc} shared verbatim`);
+          }
+        }
+      } finally {
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
+  {
+    name: 'W1-S2-06 runId lifetime across retaps & Cards detour, Undo retirement & re-finish/replay fresh IDs, plus two-tab Daily stronger-record survival across midnight',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const baseUrl = p.url();
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+
+      try {
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        const f = host.f;
+        await f.evaluate(k => {
+          localStorage.clear();
+          const sv = defaultSave();
+          sv.settings.tipsSeen = true;
+          sv.settings.motion = 'reduced';
+          localStorage.setItem(k, JSON.stringify(sv));
+        }, KEY);
+        await f.evaluate(() => loadSave());
+        await host.send('ready');
+        await host.settle();
+
+        const tapShare = async () => {
+          const before = (await host.msgs()).length;
+          await f.locator('#b-ov-share').scrollIntoViewIfNeeded();
+          if (mobile) await f.tap('#b-ov-share'); else await f.click('#b-ov-share');
+          await host.settle();
+          const all = await host.msgs();
+          t.equal(all.length, before + 1, 'Share Score sent 1 message');
+          await host.send('closed');
+          await host.settle();
+          return all[all.length - 1].data;
+        };
+
+        // Finish an eligible Classic loss with Undo left (score 480 before placing o1 -> 481; 40 placed -> 41) & trigger a stat-link card!
+        await f.evaluate(b => {
+          newGame({ mode: 'classic', seed: 723 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 480, ptsPlace: 480, heat: 3, placed: 40, undoLeft: 1, over: false, won: false });
+          UI.newEras = ['Roaring Spa Town'];
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+
+        // Tap twice -> same runId!
+        const m1 = await tapShare();
+        const m2 = await tapShare();
+        t.equal(m2.runId, m1.runId, 'repeated Share Score taps reuse exact same runId');
+        const ledgerId = await f.evaluate(() => S.ledger?.id || '');
+        t.expect(m1.runId !== ledgerId, 'public runId is distinct from private local ledger id');
+
+        // Visit Fact cards via stat-link and return to Over -> tap Share Score -> STILL same runId!
+        await f.click('#ov-stats button.stat-link');
+        await f.waitForSelector('#sc-cards.on');
+        await f.click('#sc-cards [data-back]');
+        await f.waitForSelector('#sc-over.on');
+        const m3 = await tapShare();
+        t.equal(m3.runId, m1.runId, 'runId persists across Fact cards detour back to same finish');
+
+        // Post-Loss Undo -> restores 480 & 40 placements, retires sharing, and keeps games count 1 on re-finish!
+        await f.click('#b-ovundo');
+        await host.settle();
+        const afterUndo = await f.evaluate(() => ({
+          scene: S.scene, score: S.score, placed: S.placed, over: S.over,
+          snap: UI.shareSnapshot, shareVis: !$('ov-share-row').hidden,
+        }));
+        t.equal([afterUndo.scene, afterUndo.score, afterUndo.placed, afterUndo.over, afterUndo.snap, afterUndo.shareVis],
+          ['game', 480, 40, false, null, false], 'Undo restores 480/40 and retires shareSnapshot');
+
+        // Re-finish same run -> fresh runId, local games count stays 1!
+        await f.evaluate(() => window.__game.act('place', 0, 0, 1));
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        const m4 = await tapShare();
+        t.expect(m4.runId !== m1.runId, 're-finish after Undo gets a fresh runId');
+        t.equal(await f.evaluate(() => SAVE.stats.games), 1, 'local games count remains 1 across Undo + re-finish');
+
+        // Play again & finish fresh run -> third distinct runId!
+        await f.click('#b-again');
+        await host.settle();
+        await f.evaluate(b => {
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 120, ptsPlace: 120, placed: 5, undoLeft: 0, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        const m5 = await tapShare();
+        t.expect(m5.runId !== m1.runId && m5.runId !== m4.runId, 'replay finish gets a distinct third runId');
+
+        // Two-tab competing Daily over midnight: stronger peer record (900) survives lower stale finish (300) & Undo!
+        await f.evaluate(([k, b]) => {
+          // Tab 1 starts Daily 2026-12-12.
+          newGame({ mode: 'daily', date: '2026-12-12', seed: 801 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 299, ptsPlace: 299, placed: 12, undoLeft: 1, over: false, won: false });
+          // Meanwhile Tab 2 finishes 2026-12-12 with 900 and saves to localStorage!
+          const stored = JSON.parse(localStorage.getItem(k));
+          stored.best.daily['2026-12-12'] = 900;
+          stored.daily.played = Array.from(new Set([...(stored.daily.played || []), '2026-12-12']));
+          localStorage.setItem(k, JSON.stringify(stored));
+          // Clock advances past local midnight to 2026-12-13.
+          const OrigDate = Date;
+          window.__OrigDate = OrigDate;
+          window.Date = class extends OrigDate {
+            constructor(...a) { super(...(a.length ? a : [2026, 11, 13, 0, 10, 0])); }
+            static now() { return new OrigDate(2026, 11, 13, 0, 10, 0).getTime(); }
+          };
+          window.__game.act('place', 0, 0, 1);
+        }, [KEY, doomedBoard()]);
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        const dm1 = await tapShare();
+        t.equal([dm1.board, dm1.dimensions.date, dm1.value], ['daily', '2026-12-12', 300], 'stale tab shares its actual 2026-12-12 attempt (300)');
+        await f.click('#b-ovundo');
+        await host.settle();
+        await f.evaluate(() => window.__game.act('place', 0, 0, 1));
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        const dm2 = await tapShare();
+        t.expect(dm2.runId !== dm1.runId, 're-finished stale Daily gets fresh runId');
+        const dailyStore = await f.evaluate(k => {
+          const sv = JSON.parse(localStorage.getItem(k));
+          return { best: sv.best.daily['2026-12-12'], playedCount: sv.daily.played.filter(d => d === '2026-12-12').length };
+        }, KEY);
+        t.equal(dailyStore, { best: 900, playedCount: 1 }, 'stronger peer Daily best (900) and single played-date credit survive');
+        await f.evaluate(() => { if (window.__OrigDate) { window.Date = window.__OrigDate; delete window.__OrigDate; } });
+      } finally {
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
+  {
+    name: 'W1-S2-06 standalone HTTP, file:// URL & direct https://www.hsargames.com/g/block-puzzle/ user-activated /scores/?game=block-puzzle link',
+    async run(t) {
+      const p = t.page;
+      const htmlBytes = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+
+      // 1. Ordinary standalone HTTP (127.0.0.1) -> zero hosted controls in DOM/focus/a11y, zero postMessage!
+      await p.evaluate(() => {
+        window.__posted = 0;
+        const orig = window.postMessage.bind(window);
+        window.postMessage = (...a) => { window.__posted++; return orig(...a); };
+      });
+      await p.click('#b-records');
+      await p.waitForSelector('#sc-records.on');
+      const standRec = await p.evaluate(() => ({
+        btnAbsent: !$('b-rec-scores'),
+        linkAbsent: !$('a-rec-scores'),
+        focusables: screenControls($('sc-records')).map(e => e.id || e.textContent.trim()),
+        posted: window.__posted,
+      }));
+      t.equal([standRec.btnAbsent, standRec.linkAbsent, standRec.posted], [true, true, 0],
+        'ordinary standalone HTTP mounts no hosted button or production link and sends zero postMessage');
+      t.expect(!standRec.focusables.some(x => /High Scores|rec-scores/i.test(x)), 'no hidden score focus stop in standalone');
+
+      await t.game('newGame', { mode: 'classic' });
+      await t.game('setState', { scene: 'over', score: 250, placed: 10, over: true, won: false });
+      t.equal(await p.isVisible('#b-ov-share'), false, 'ordinary standalone Over hides Share Score');
+
+      // 2. file:// URL -> zero hosted controls, playable locally!
+      const ctxFile = await p.context().browser().newContext();
+      const fp = await ctxFile.newPage();
+      try {
+        await fp.goto(pathToFileURL(path.join(REPO_ROOT, 'index.html')).href);
+        await fp.waitForFunction(() => !!window.__game);
+        await fp.click('#b-records');
+        await fp.waitForSelector('#sc-records.on');
+        const fileCheck = await fp.evaluate(() => ({
+          btnAbsent: !$('b-rec-scores'),
+          linkAbsent: !$('a-rec-scores'),
+          portalActive: PORTAL.active,
+        }));
+        t.equal(fileCheck, { btnAbsent: true, linkAbsent: true, portalActive: false }, 'file:// stays strictly local');
+      } finally {
+        await ctxFile.close();
+      }
+
+      // 3. Direct https://www.hsargames.com/g/block-puzzle/ (intercepted locally, zero real network!)
+      const ctxProd = await p.context().browser().newContext({ viewport: t.viewport === 'mobile' ? { width: 320, height: 568 } : { width: 1280, height: 800 } });
+      const pp = await ctxProd.newPage();
+      let navigatedTo = null;
+      await pp.route('**/*', route => {
+        const u = new URL(route.request().url());
+        if (u.hostname === 'www.hsargames.com' && (u.pathname === '/g/block-puzzle/' || u.pathname === '/g/block-puzzle')) {
+          return route.fulfill({ contentType: 'text/html; charset=utf-8', body: htmlBytes });
+        }
+        if (u.hostname === 'www.hsargames.com' && u.pathname === '/scores/' && u.search === '?game=block-puzzle') {
+          navigatedTo = u.pathname + u.search;
+          return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>Scores</title><h1>Scores</h1>' });
+        }
+        return route.abort();
+      });
+      try {
+        await pp.goto('https://www.hsargames.com/g/block-puzzle/', { waitUntil: 'domcontentloaded' });
+        await pp.waitForFunction(() => !!window.__game);
+        t.equal(navigatedTo, null, 'direct production route never auto-navigates');
+
+        // Result screen has NO Share Score button outside the hosted player.
+        await pp.evaluate(() => {
+          window.__game.newGame({ mode: 'classic' });
+          window.__game.setState({ scene: 'over', score: 300, placed: 8, over: true, won: false });
+        });
+        t.equal(await pp.isVisible('#b-ov-share'), false, 'direct production route hides Share Score');
+
+        // Records exposes ONLY the native user-activated link to /scores/?game=block-puzzle!
+        await pp.evaluate(() => window.__game.scene('records'));
+        await pp.waitForSelector('#sc-records.on');
+        const prodRec = await pp.evaluate(() => {
+          const a = $('a-rec-scores'), b = $('b-rec-scores');
+          const r = a.getBoundingClientRect();
+          return {
+            btnAbsent: !b,
+            linkHidden: a.hidden,
+            href: a.getAttribute('href'),
+            text: a.textContent.trim(),
+            w: r.width, h: r.height,
+          };
+        });
+        t.equal([prodRec.btnAbsent, prodRec.linkHidden, prodRec.href, prodRec.text],
+          [true, false, '/scores/?game=block-puzzle', 'High Scores'],
+          'direct production route shows native High Scores link to /scores/?game=block-puzzle');
+        t.expect(prodRec.w >= 44 && prodRec.h >= 44, 'direct production High Scores link >= 44x44');
+
+        // User-activated click navigates to /scores/?game=block-puzzle!
+        await Promise.all([pp.waitForNavigation({ waitUntil: 'domcontentloaded' }), pp.click('#a-rec-scores')]);
+        t.equal(navigatedTo, '/scores/?game=block-puzzle', 'activating direct link navigates to /scores/?game=block-puzzle');
+      } finally {
+        await ctxProd.close();
+      }
+    },
+  },
+];

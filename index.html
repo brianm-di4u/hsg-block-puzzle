@@ -210,7 +210,7 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 .btn-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;min-width:45px;min-height:45px;padding:0;border-radius:999px;border:2px solid var(--color-border);background:var(--color-surface);color:var(--color-text)}
 .btn-close:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .btn-close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
-.panel-body{flex:1 1 auto;min-height:0;overflow:auto;padding:2px 2px 4px}
+.panel-body{flex:1 1 auto;min-height:0;overflow:auto;padding:5px 5px 6px}
 .panel-foot{flex:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)}
 .panel h2{flex:none;font-family:var(--font-display);font-weight:900;margin:0 0 12px;font-size:1.75em;color:var(--color-primary);letter-spacing:.005em}
 .panel h3{font-family:var(--font-display);font-weight:700;font-size:1.25em;color:var(--color-primary);margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--color-border)}
@@ -593,9 +593,14 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 .aq-track{height:10px;border-radius:999px;background:var(--color-bg);border:1.5px solid var(--toggle-border);overflow:hidden}
 .aq-fill{height:100%;width:100%;background:linear-gradient(90deg,#2A9D8F,#C9A23F 65%,#DFB858);transform-origin:left center;transform:scaleX(0);transition:transform 260ms var(--ease-settle)}
 #rec-age{margin:0;font-size:.86em}
-.inline-cta{width:100%;margin:0 0 10px;min-height:45px;background:var(--color-bg);color:var(--color-primary);border:2px solid var(--color-primary);font-weight:700}
+.inline-cta{display:flex;align-items:center;justify-content:center;width:100%;margin:0 0 10px;min-height:45px;min-width:44px;padding:8px 14px;border-radius:var(--radius-md);background:var(--color-bg);color:var(--color-primary);border:2px solid var(--color-primary);font-weight:700;text-decoration:none;text-align:center;line-height:1.2;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform var(--dur-tap) var(--ease-press),border-color 120ms ease-out,background-color 120ms ease-out}
 .inline-cta:hover{background:var(--color-surface)}
+.inline-cta:active:not(:disabled){transform:translateY(1px)}
 .inline-cta[hidden]{display:none}
+.share-row{display:flex;justify-content:center;margin:8px 0 4px}
+.share-row[hidden]{display:none}
+.score-share{min-height:45px;min-width:140px;padding:8px 18px;border-radius:var(--radius-md);background:var(--color-bg);color:var(--color-primary);border:2px solid var(--color-primary);font-weight:700;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.score-share:hover{background:var(--color-surface)}
 .cal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:0 0 6px;padding:2px}
 @media (max-width:499px){.cal{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}}
 .cal button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;min-height:45px;padding:4px 2px;border-radius:6px;border:1.5px solid var(--color-border);background:var(--color-bg);color:var(--color-text);font-size:.78em;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
@@ -741,6 +746,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <p class="muted" id="ov-era" style="margin:6px 0 0"></p>
       <div class="big-score"><span id="ov-count" aria-hidden="true">0</span><span class="sr" id="ov-score">0</span></div>
       <div class="newbest" id="ov-new"></div>
+      <div class="share-row" id="ov-share-row" hidden></div>
       <p class="muted" id="ov-tip" style="margin:8px 0 0"></p>
       <dl class="grid2" id="ov-stats"></dl>
     </div>
@@ -754,6 +760,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
     <div class="panel-body">
       <div id="win-stars" class="winstars"></div>
       <p class="muted" id="win-sub" style="margin:0 0 8px"></p>
+      <div class="share-row" id="win-share-row" hidden></div>
       <div id="win-card"></div>
     </div>
     <div class="row panel-foot"><button class="primary" id="b-next">Next puzzle</button><button id="b-replay3" style="display:none">Replay for 3★</button><button id="b-trail2">Spring Trail</button><button id="b-win-cards" style="display:none">Fact cards</button><button id="b-menu2">Menu</button></div>
@@ -812,6 +819,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
         <div class="aq-track" id="rec-aq-bar" role="progressbar" aria-label="Water’s age toward 4,400 years" aria-valuemin="0" aria-valuemax="4400" aria-valuenow="0"><div class="aq-fill" id="rec-aq-fill"></div></div>
         <p class="muted" id="rec-age"></p>
       </div>
+      <div id="rec-scores-slot" hidden></div>
       <dl class="grid2" id="rec-stats"></dl>
       <h3>Recent games</h3>
       <ul class="recent-list" id="rec-recent"></ul>
@@ -2373,7 +2381,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -6988,7 +6996,7 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
   clearHintExpireTimer();
-  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
+  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -7363,7 +7371,8 @@ function doUndo() {
   cancelCountUp();
   UI.hint = null;
   clearHintExpireTimer();
-  UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
+  syncPortalControls();
   const prevHeat = S.heat;
   const snap = S.undoStack.pop();
   const mv = snap._move || null;
@@ -7723,6 +7732,7 @@ function endGame(res) {
     L.recentScore = S.score;
     L.recentIdx = SAVE.recentOwners?.[S.mode + ':' + op.diff]?.indexOf(L.id) ?? -1;
   }
+  UI.shareSnapshot = buildShareSnapshot(UI.resultId);
   UI.skipEnd = false;
   const red = reducedMotion();
   const waitMs = S.won && S.mode === 'springs' ? (red ? 900 : 2400) : red ? 350 : (res && !res.G && !S.won ? 450 : 1050);
@@ -7764,6 +7774,7 @@ function overResultSig() {
 }
 function fillOver() {
   if (!UI.resultId) UI.resultId = nextRevision();
+  if (!UI.shareSnapshot || UI.shareSnapshot.resultId !== UI.resultId) UI.shareSnapshot = buildShareSnapshot(UI.resultId);
   UI.overShownId = UI.resultId;
   UI.overShownSig = overResultSig();
   const won = S.won;
@@ -8080,7 +8091,10 @@ function showWinTrail() {
   if (rep3) rep3.style.display = w.stars < 3 ? '' : 'none';
   const winCards = $('b-win-cards');
   if (winCards) winCards.style.display = trailAllDone() ? '' : 'none';
+  if (!UI.resultId) UI.resultId = nextRevision();
+  if (!UI.shareSnapshot || UI.shareSnapshot.resultId !== UI.resultId) UI.shareSnapshot = buildShareSnapshot(UI.resultId);
   showScene('win');
+  syncPortalControls();
   bumpUiSettle(540);
 }
 
@@ -8217,6 +8231,229 @@ function closeFactView(restore = true) {
   }
 }
 
+// Same-origin HTTP(S) /play/block-puzzle/ hsg-scores-v1 hosted scores adapter (W1-S2-06).
+const SCORE_CHANNEL = 'hsg-scores-v1';
+const SCORE_GAME = 'block-puzzle';
+const SCORE_MAX_POINTS = 10000000;
+const SCORE_TRAIL_IDS = new Set(LEVELS.map(l => l.id));
+const PORTAL = {
+  active: false, ready: false, open: false, listenerBound: false,
+  from: null, scrollEl: null, scrollTop: 0, pausedBefore: null,
+  blockRepeatUntil: 0, heldKeys: new Set(),
+};
+function isHostedPlayerFrame() {
+  try {
+    if (window.parent === window) return false;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
+    if (!location.origin || location.origin === 'null') return false;
+    const pLoc = window.parent.location;
+    if (!pLoc || pLoc.origin !== location.origin) return false;
+    return /^\/play\/block-puzzle(?:\/(?:index\.html)?)?$/.test(pLoc.pathname);
+  } catch (_) {
+    return false;
+  }
+}
+function isDirectProductionRoute() {
+  try {
+    if (window.parent !== window) return false;
+    if (location.protocol !== 'https:' && location.protocol !== 'http:') return false;
+    return location.hostname === 'www.hsargames.com' && /^\/g\/block-puzzle(?:\/(?:index\.html)?)?$/.test(location.pathname);
+  } catch (_) {
+    return false;
+  }
+}
+function makeScoreRunId() {
+  try {
+    if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
+      return globalThis.crypto.randomUUID();
+    }
+  } catch (_) {}
+  const raw = 'r-' + Date.now().toString(36) + '-' + (++saveRevisionCounter).toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+}
+function buildShareSnapshot(resultId) {
+  if (!S || !S.over) return null;
+  const validPts = v => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= SCORE_MAX_POINTS;
+  if (S.mode === 'classic' || S.mode === 'springs') {
+    const diff = diffOf(S);
+    if (!DIFFICULTIES.includes(diff) || !validPts(S.score)) return null;
+    return Object.freeze({
+      resultId,
+      board: S.mode,
+      dimensions: Object.freeze({ difficulty: String(diff) }),
+      value: S.score,
+      runId: makeScoreRunId(),
+    });
+  }
+  if (S.mode === 'daily') {
+    const date = typeof S.daily === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(S.daily) ? S.daily : '';
+    if (!date || !validPts(S.score)) return null;
+    return Object.freeze({
+      resultId,
+      board: 'daily',
+      dimensions: Object.freeze({ date }),
+      value: S.score,
+      runId: makeScoreRunId(),
+    });
+  }
+  if (S.mode === 'trail') {
+    if (!S.won) return null;
+    const level = typeof S.level === 'string' && SCORE_TRAIL_IDS.has(S.level) ? S.level : '';
+    const stars = UI.trailWin && Number.isInteger(UI.trailWin.stars) ? UI.trailWin.stars : trailStars(S.undosUsed || 0);
+    if (!level || !Number.isInteger(stars) || stars < 1 || stars > 3) return null;
+    return Object.freeze({
+      resultId,
+      board: 'trail',
+      dimensions: Object.freeze({ level }),
+      value: stars,
+      runId: makeScoreRunId(),
+    });
+  }
+  return null;
+}
+function syncPortalControls() {
+  const recSlot = $('rec-scores-slot');
+  if (recSlot) {
+    if (PORTAL.ready) {
+      recSlot.hidden = false;
+      if (!$('b-rec-scores')) {
+        recSlot.innerHTML = '';
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'inline-cta score-cta'; btn.id = 'b-rec-scores'; btn.textContent = 'High Scores';
+        btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); portalOpenScores(btn); });
+        recSlot.appendChild(btn);
+      }
+    } else if (isDirectProductionRoute()) {
+      recSlot.hidden = false;
+      if (!$('a-rec-scores')) {
+        recSlot.innerHTML = '';
+        const link = document.createElement('a');
+        link.className = 'inline-cta score-cta'; link.id = 'a-rec-scores'; link.href = '/scores/?game=block-puzzle'; link.textContent = 'High Scores';
+        recSlot.appendChild(link);
+      }
+    } else {
+      recSlot.hidden = true;
+      if (recSlot.firstChild) recSlot.innerHTML = '';
+    }
+  }
+  const snap = S && S.over ? UI.shareSnapshot : null;
+  const wantOv = !!(PORTAL.ready && snap && S.mode !== 'trail');
+  const ovRow = $('ov-share-row');
+  if (ovRow) {
+    ovRow.hidden = !wantOv;
+    if (wantOv) {
+      if (!$('b-ov-share')) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'score-share'; btn.id = 'b-ov-share'; btn.textContent = 'Share Score';
+        btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); portalShareResult(btn); });
+        ovRow.appendChild(btn);
+      }
+    } else if (ovRow.firstChild) {
+      ovRow.innerHTML = '';
+    }
+  }
+  const wantWin = !!(PORTAL.ready && snap && S.mode === 'trail' && S.won);
+  const winRow = $('win-share-row');
+  if (winRow) {
+    winRow.hidden = !wantWin;
+    if (wantWin) {
+      if (!$('b-win-share')) {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'score-share'; btn.id = 'b-win-share'; btn.textContent = 'Share Score';
+        btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); portalShareResult(btn); });
+        winRow.appendChild(btn);
+      }
+    } else if (winRow.firstChild) {
+      winRow.innerHTML = '';
+    }
+  }
+}
+function beginPortalDialog(triggerEl, payload) {
+  if (!PORTAL.active || !PORTAL.ready || PORTAL.open) return false;
+  PORTAL.open = true;
+  PORTAL.from = triggerEl || document.activeElement;
+  PORTAL.scrollEl = PORTAL.from && PORTAL.from.closest ? PORTAL.from.closest('.panel-body') : null;
+  PORTAL.scrollTop = PORTAL.scrollEl ? PORTAL.scrollEl.scrollTop : 0;
+  PORTAL.pausedBefore = UI.pausedAt;
+  if (UI.pausedAt == null) UI.pausedAt = performance.now();
+  settleCountUp();
+  cancelEndCues();
+  suspendNotices(true);
+  suspendAudioCleanly(true);
+  syncInertness();
+  syncTickerTimer();
+  try {
+    window.parent.postMessage(payload, location.origin);
+    return true;
+  } catch (_) {
+    PORTAL.open = false; PORTAL.from = null; PORTAL.scrollEl = null; PORTAL.scrollTop = 0;
+    if (PORTAL.pausedBefore == null && S.scene !== 'pause') UI.pausedAt = null;
+    PORTAL.pausedBefore = null;
+    syncInertness();
+    syncTickerTimer();
+    restoreAudioOnVisible();
+    return false;
+  }
+}
+function portalOpenScores(triggerEl) {
+  return beginPortalDialog(triggerEl, { channel: SCORE_CHANNEL, game: SCORE_GAME, type: 'open' });
+}
+function portalShareResult(triggerEl) {
+  const snap = S && S.over ? UI.shareSnapshot : null;
+  if (!snap) return false;
+  return beginPortalDialog(triggerEl, {
+    channel: SCORE_CHANNEL,
+    game: SCORE_GAME,
+    type: 'share',
+    board: snap.board,
+    dimensions: { ...snap.dimensions },
+    value: snap.value,
+    runId: snap.runId,
+  });
+}
+function onPortalMessage(e) {
+  if (!PORTAL.active) return;
+  if (e.source !== window.parent || e.origin !== location.origin) return;
+  const d = e.data;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+  if (d.channel !== SCORE_CHANNEL || d.game !== SCORE_GAME) return;
+  if (d.type === 'ready') {
+    if (PORTAL.ready) return;
+    PORTAL.ready = true;
+    syncPortalControls();
+    return;
+  }
+  if (d.type === 'closed') {
+    if (!PORTAL.open) return;
+    const from = PORTAL.from, scrollEl = PORTAL.scrollEl, scrollTop = PORTAL.scrollTop, hadPause = PORTAL.pausedBefore;
+    PORTAL.open = false; PORTAL.from = null; PORTAL.scrollEl = null; PORTAL.scrollTop = 0; PORTAL.pausedBefore = null;
+    PAD.needNeutral = true; PAD.dir = '';
+    PORTAL.blockRepeatUntil = performance.now() + 350;
+    if (hadPause == null && S.scene !== 'pause') UI.pausedAt = null;
+    syncInertness();
+    syncTickerTimer();
+    restoreAudioOnVisible();
+    if (scrollEl && document.contains(scrollEl)) scrollEl.scrollTop = scrollTop;
+    if (from && from.focus && document.contains(from) && isVisibleControl(from)) from.focus({ preventScroll: true });
+    else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
+    if (scrollEl && document.contains(scrollEl)) scrollEl.scrollTop = scrollTop;
+  }
+}
+function initPortalBridge() {
+  if (PORTAL.listenerBound) return;
+  if (!isHostedPlayerFrame()) {
+    syncPortalControls();
+    return;
+  }
+  PORTAL.active = true;
+  PORTAL.listenerBound = true;
+  window.addEventListener('message', onPortalMessage);
+  try {
+    window.parent.postMessage({ channel: SCORE_CHANNEL, game: SCORE_GAME, type: 'hello' }, location.origin);
+  } catch (_) {}
+  syncPortalControls();
+}
+
 // ===================================================================== SCENES + DOM
 const SCREENS = { title: 'sc-title', pause: 'sc-pause', over: 'sc-over', win: 'sc-win', trail: 'sc-trail', cards: 'sc-cards', records: 'sc-records', help: 'sc-help', settings: 'sc-settings' };
 function resumePauseClocks() {
@@ -8246,8 +8483,8 @@ function primaryControl(root) {
   return [...root.querySelectorAll('button.primary, button.play')].find(isVisibleControl) || screenControls(root)[0] || null;
 }
 function syncInertness() {
-  // Unconditional non-game #cv & #hud inertness + tabIndex containment across 'title' and all modal dialogs including Lightbox (W6-P-N04 / W6-S5-04 / CD-WF6-04).
-  const modalLayer = !!(UI.confirm || UI.lightbox || UI.factView);
+  // Unconditional non-game #cv & #hud inertness + tabIndex containment across 'title' and all modal dialogs including Lightbox & hosted portal dialog (W6-P-N04 / W6-S5-04 / CD-WF6-04 / W1-S2-06).
+  const modalLayer = !!(UI.confirm || UI.lightbox || UI.factView || PORTAL.open);
   const inPlay = S.scene === 'game' && !modalLayer;
   const mainActive = (S.scene === 'game' || S.scene === 'title') && !modalLayer;
   const mainEl = $('main');
@@ -8276,20 +8513,21 @@ function syncInertness() {
   }
   const lb = $('sc-lightbox');
   if (lb) {
-    const lbActive = !!UI.lightbox && !UI.confirm;
+    const lbActive = !PORTAL.open && !!UI.lightbox && !UI.confirm;
     lb.inert = !lbActive;
     if (lbActive) lb.removeAttribute('aria-hidden'); else lb.setAttribute('aria-hidden', 'true');
   }
   const fv = $('sc-fact');
   if (fv) {
-    const fvActive = !!UI.factView && !UI.confirm && !UI.lightbox;
+    const fvActive = !PORTAL.open && !!UI.factView && !UI.confirm && !UI.lightbox;
     fv.inert = !fvActive;
     if (fvActive) fv.removeAttribute('aria-hidden'); else fv.setAttribute('aria-hidden', 'true');
   }
   const cf = $('sc-confirm');
   if (cf) {
-    cf.inert = !UI.confirm;
-    if (UI.confirm) cf.removeAttribute('aria-hidden'); else cf.setAttribute('aria-hidden', 'true');
+    const cfActive = !PORTAL.open && !!UI.confirm;
+    cf.inert = !cfActive;
+    if (cfActive) cf.removeAttribute('aria-hidden'); else cf.setAttribute('aria-hidden', 'true');
   }
 }
 function showScene(name, restoreEl = null) {
@@ -8394,6 +8632,7 @@ function showScene(name, restoreEl = null) {
   if (name === 'records') fillRecords();
   if (name === 'settings') fillSettings();
   if (name === 'over' && !returningOver) fillOver();
+  syncPortalControls();
   scheduleDayChange();
   syncInertness();
   syncTickerTimer();
@@ -8693,7 +8932,7 @@ function fillTitle() {
 let tickerSwapTimer = 0, tickerInterval = 0;
 function tickerShouldRun() {
   const el = $('ticker');
-  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !UI.factView && !reducedMotion() && !!(el && el.getClientRects().length > 0);
+  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !UI.factView && !PORTAL.open && !reducedMotion() && !!(el && el.getClientRects().length > 0);
 }
 function syncTickerTimer() {
   // Lifecycle-managed Title ticker (W6-S6-06): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered.
@@ -9562,6 +9801,7 @@ function wireDom() {
   $('b-menu1').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });
   $('b-ovundo').addEventListener('click', () => { doUndo(); });
   $('b-rec-daily').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('daily',$('b-rec-daily')); });
+  initPortalBridge();
   let tickerHover = false, tickerFocus = false;
   const syncTickerPause = () => { UI.tickerPaused = tickerHover || tickerFocus; syncTickerTimer(); };
   $('ticker').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1, soft: 0.5 }); advanceTicker(true); });
@@ -9917,7 +10157,7 @@ function resumeSaved(preferredMode = null) {
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
-  UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0;
   UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
   syncGauges(true);
   FX.length = 0; WATER.clear(); bgKey = '';
@@ -10282,7 +10522,20 @@ function cycleSel(dir) {
   const i = ks.indexOf(UI.sel);
   selectSlot(ks[(i < 0 ? (dir > 0 ? 0 : ks.length - 1) : (i + dir + ks.length) % ks.length)]);
 }
+window.addEventListener('keyup', e => {
+  PORTAL.heldKeys.delete(e.code || e.key);
+});
 window.addEventListener('keydown', e => {
+  if (PORTAL.open) {
+    PORTAL.heldKeys.add(e.code || e.key);
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  if (PORTAL.heldKeys.has(e.code || e.key) || (e.repeat && performance.now() < PORTAL.blockRepeatUntil)) {
+    e.preventDefault();
+    return;
+  }
   const k = e.key, tag = (document.activeElement && document.activeElement.tagName) || '';
   const hasMod = e.ctrlKey || e.metaKey || e.altKey;
   const isCtrlZ = (k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
@@ -10416,7 +10669,7 @@ window.addEventListener('keydown', e => {
 // Gamepad (S1-12): the pad drives the keyboard path the game already has, and nothing else. D-pad and left stick are the arrow keys
 // (held, they repeat), A is Enter, B is U on the board and Escape elsewhere, the shoulder buttons are Q and E, Y is H, Start is P.
 // On the menus the D-pad steps between controls as Tab does, and A presses the one in focus.
-const PAD = { dir: '', next: 0, prev: [], connected: false };
+const PAD = { dir: '', next: 0, prev: [], connected: false, needNeutral: false };
 function checkPadConnected() {
   try {
     const pads = navigator.getGamepads ? navigator.getGamepads() : null;
@@ -10429,6 +10682,7 @@ window.addEventListener('gamepadconnected', () => { PAD.connected = true; });
 window.addEventListener('gamepaddisconnected', checkPadConnected);
 const padKey = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 function padControls() {
+  if (PORTAL.open) return [];
   const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : UI.factView ? $('sc-fact') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
   return screenControls(root);
 }
@@ -10482,10 +10736,12 @@ function padSelect(el, sign) {
   el.selectedIndex = (el.selectedIndex + sign + n) % n; el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 function padDirection(dir) {
+  if (PORTAL.open) return;
   if (S.scene === 'game' && !UI.confirm && !UI.lightbox && !UI.factView) { if (!S.over) padKey('Arrow' + dir); return; }
   padStep(dir);
 }
 function padButton(name) {
+  if (PORTAL.open) return;
   if ($('clue-sheet').open) { if (['A','B','Y'].includes(name)) closeClue(); return; }
   if (UI.confirm || UI.lightbox || UI.factView || S.scene !== 'game') {
     if (name === 'A') { const el = document.activeElement; if (el && el.tagName === 'SELECT') padSelect(el, 1); else if (el && padControls().includes(el)) el.click(); else if (padControls()[0]) padControls()[0].focus({ preventScroll: true }); }
@@ -10532,6 +10788,23 @@ function pollPad(now) {
       dir = Math.abs(ax) >= Math.abs(ay) ? (ax < 0 ? 'Left' : 'Right') : (ay < 0 ? 'Up' : 'Down');
     }
   }
+  if (PORTAL.open) {
+    PAD.dir = dir;
+    PAD.needNeutral = true;
+    for (let b = 0; b < PAD_BTN_ENTRIES.length; b++) PAD.prev[PAD_BTN_ENTRIES[b][1]] = down(PAD_BTN_ENTRIES[b][1]);
+    return;
+  }
+  if (PAD.needNeutral) {
+    let anyDown = !!dir;
+    for (let b = 0; b < PAD_BTN_ENTRIES.length; b++) {
+      const i = PAD_BTN_ENTRIES[b][1], on = down(i);
+      PAD.prev[i] = on;
+      if (on) anyDown = true;
+    }
+    PAD.dir = dir;
+    if (!anyDown) PAD.needNeutral = false;
+    return;
+  }
   const repMs = Math.round(115 - 40 * clamp01((mag - 0.35) / 0.65));
   if (dir !== PAD.dir) { PAD.dir = dir; PAD.next = now + 240; if (dir) { audioInit(); padDirection(dir); } }
   else if (dir && now >= PAD.next) { PAD.next = now + repMs; padDirection(dir); }
@@ -10564,7 +10837,7 @@ function suspendAudioCleanly(immediate = false) {
 }
 function restoreAudioOnVisible() {
   clearTimeout(AU.suspendTimer); AU.suspendTimer = 0;
-  if (!AU.ctx || document.hidden) return;
+  if (!AU.ctx || document.hidden || PORTAL.open) return;
   // Pause-only tab-return audio hold (W6-S6-03 / CD-WF6-04 / wf-4:149):
   // keep Title, Settings, Game, Over & Win alive on tab/bfcache return, but never spuriously resume while paused.
   if (S.scene !== 'pause' && SAVE.settings.sound) {
@@ -10626,6 +10899,7 @@ function disarmBackGuard() {
 }
 for (const ev of ['pointerup', 'click', 'keydown']) document.addEventListener(ev, () => { if (BG.android && !BG.armed) setTimeout(armBackGuard, 0); }, { passive: true, capture: true }); // after the press's own handler, so Play on the title arms the game it opens
 window.addEventListener('popstate', () => {
+  if (PORTAL.open) return;
   const was = BG.armed;
   BG.armed = onGuardEntry();
   if (BG.skip) { BG.skip--; return; }
@@ -10671,10 +10945,11 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     syncGauges(true);
     if (!S.over) { checkEnd(S); if (S.over) endGame(); }
     if (s.scene) showScene(s.scene);
+    syncPortalControls();
     updateHud(); dirty = true; return true;
   },
   isIdle() { return UI.fxFrozen != null || (FX.length === 0 && !UI.drag && !UI.overAt && !UI.scoreAnim && !UI.heatAnim && ART.loading === 0 && !(performance.now() < (UI.countUntil || 0)) && !(performance.now() < (UI.uiSettleUntil || 0))); },
