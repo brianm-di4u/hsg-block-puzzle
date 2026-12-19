@@ -6672,6 +6672,81 @@ function landTransform(q, n) {
   const u = easeOut((Q - 0.68) / 0.32);
   return { sx: sp.rsx + (1 - sp.rsx) * u, sy: sp.rsy + (1 - sp.rsy) * u, dy: 0 };
 }
+const LAND_BODY_INSET = 0.02;  // canonical tile solid body spans [c+0.02, c+0.98] x [r+0.02, r+0.98] (0.96*cell)
+const LAND_EDGE_PAD = 0.006;   // minimum pre-clip solid clearance inside rim, neighbor, notch & cleared boundaries
+function boundedLandTransform(f, q, cell, board = S.board) {
+  const p = PIECES[f.id], n = f.n || (p ? p.n : 1);
+  const sp = landSpec(n), req = landTransform(q, n);
+  if (!p || !cell || cell <= 0) {
+    return { sx: 1, sy: 1, dy: 0, px: 0, py: 0, surv: [], survSet: null, req, kx: 1, ky: 1, kd: 1, excess: 0, comp: 0 };
+  }
+  // Preserve original full-mask centroid even on partial clears (CD-WF3-01 / W3-S5-06 / W4-S1-01).
+  let sumX = 0, sumY = 0;
+  for (let i = 0; i < p.cells.length; i++) {
+    sumX += f.c + p.cells[i][1] + 0.5;
+    sumY += f.r + p.cells[i][0] + 0.5;
+  }
+  const px = sumX / p.cells.length, py = sumY / p.cells.length;
+  const rawCells = f.cells || p.cells;
+  const surv = [], survSet = new Set();
+  for (let i = 0; i < rawCells.length; i++) {
+    const r = f.r + rawCells[i][0], c = f.c + rawCells[i][1];
+    if (r >= 0 && r < 9 && c >= 0 && c < 9 && (!board || board[r * 9 + c])) {
+      surv.push([r, c]);
+      survSet.add(r * 9 + c);
+    }
+  }
+  if (!surv.length) {
+    return { sx: 1, sy: 1, dy: 0, px, py, surv, survSet, req, kx: 0, ky: 0, kd: 0, excess: 0, comp: 0 };
+  }
+  const dsx = req.sx - 1, dsy = req.sy - 1, ddyc = req.dy / cell;
+  const room = Math.max(0.002, LAND_BODY_INSET - LAND_EDGE_PAD);
+  let kx = 1, ky = 1;
+  for (let i = 0; i < surv.length; i++) {
+    const r = surv[i][0], c = surv[i][1];
+    if (dsx !== 0) {
+      if (c === 0 || !survSet.has(r * 9 + (c - 1))) {
+        const move = (c + LAND_BODY_INSET - px) * dsx;
+        if (move < -1e-9) kx = Math.min(kx, room / (-move));
+      }
+      if (c === 8 || !survSet.has(r * 9 + (c + 1))) {
+        const move = (c + 1 - LAND_BODY_INSET - px) * dsx;
+        if (move > 1e-9) kx = Math.min(kx, room / move);
+      }
+    }
+    if (dsy !== 0) {
+      if (r === 0 || !survSet.has((r - 1) * 9 + c)) {
+        const move = (r + LAND_BODY_INSET - py) * dsy;
+        if (move < -1e-9) ky = Math.min(ky, room / (-move));
+      }
+      if (r === 8 || !survSet.has((r + 1) * 9 + c)) {
+        const move = (r + 1 - LAND_BODY_INSET - py) * dsy;
+        if (move > 1e-9) ky = Math.min(ky, room / move);
+      }
+    }
+  }
+  kx = clamp01(kx);
+  ky = clamp01(ky);
+  const sx = 1 + kx * dsx, sy = 1 + ky * dsy;
+  let maxDyCell = Math.abs(ddyc);
+  if (ddyc > 1e-9) {
+    for (let i = 0; i < surv.length; i++) {
+      const r = surv[i][0], c = surv[i][1];
+      if (r === 8 || !survSet.has((r + 1) * 9 + c)) {
+        const yBot = py + (r + 1 - LAND_BODY_INSET - py) * sy;
+        maxDyCell = Math.min(maxDyCell, Math.max(0, (r + 1 - LAND_EDGE_PAD) - yBot));
+      }
+    }
+  }
+  const dyCell = ddyc > 1e-9 ? Math.min(ddyc, maxDyCell) : 0;
+  const dy = dyCell * cell;
+  const kd = ddyc > 1e-9 ? clamp01(dyCell / ddyc) : 1;
+  const reqMag = Math.abs(dsx) + Math.abs(dsy) + Math.abs(ddyc);
+  const appMag = Math.abs(sx - 1) + Math.abs(sy - 1) + Math.abs(dyCell);
+  const excess = reqMag > 1e-4 ? clamp01((reqMag - appMag) / reqMag) : 0;
+  const comp = clamp01(Math.max(req.dy / Math.max(0.5, sp.dip), (req.sx - 1) / Math.max(0.01, sp.sx - 1)));
+  return { sx, sy, dy, px, py, surv, survSet, req, kx, ky, kd, excess, comp };
+}
 function landFx(id, r, c, cleared = null, turnId = UI.turnSeq) {
   const p = PIECES[id]; if (!p) return;
   let clearedSet = null;
@@ -6722,6 +6797,8 @@ function drawFx(now) {
       const excl = claimedSetFor(f, f.cells);
       if (red || f.staticOnly) {
         // Reduced-motion static confirmation: crisp gold group perimeter, stationary vent/tufa outlines & calm tile fade (CD-WF3-02, CD-WF4-03, CD-WF4-05)
+        ctx.save();
+        ctx.beginPath(); ctx.rect(b.gx, b.gy, cell * 9, cell * 9); ctx.clip();
         for (let ci = 0; ci < f.cells.length; ci++) {
           const { i, code } = f.cells[ci];
           if (cellClaimed(f, i)) continue;
@@ -6751,6 +6828,7 @@ function drawFx(now) {
             }
           }
         }
+        ctx.restore();
         if (f.groups && f.groups.length) {
           ctx.save();
           if (excl) clipExcludingCells(b, cell, excl);
@@ -6806,7 +6884,9 @@ function drawFx(now) {
         continue;
       }
       const waveDur = Math.max(1, f.dur - antic), Qw = clamp01((elapsed - antic) / waveDur);
-      // Pass 1 (source-over): per-actor clear motion over canonical LAY.board.cell sprites (0 offscreen allocations, CD-WF3-03)
+      // Pass 1 (source-over): per-actor clear motion over canonical LAY.board.cell sprites, clipped to basin so edge swells never cross the brass bezel (0 offscreen allocations, CD-WF3-03)
+      ctx.save();
+      ctx.beginPath(); ctx.rect(b.gx, b.gy, cell * 9, cell * 9); ctx.clip();
       for (let ci = 0; ci < f.cells.length; ci++) {
         const { i, code } = f.cells[ci];
         if (cellClaimed(f, i)) continue;
@@ -6899,6 +6979,7 @@ function drawFx(now) {
           }
         }
       }
+      ctx.restore();
       // Pass 2 (lighter): single composite-op switch for flash highlights, seated vent coronas & pow(1-u, 2.2) cell glows (clipped to basin)
       const glowSp = getGlowSprite();
       const staticVentRing = liteFx() || !WATER.on || !ART.on;
@@ -7588,10 +7669,12 @@ function draw(now) {
   if (activeLands) {
     landWeights = new Map();
     for (let li = 0; li < activeLands.length; li++) {
-      const { f, q } = activeLands[li], p = PIECES[f.id], cells = f.cells || p.cells, n = f.n || p.n;
-      const sp = landSpec(n), tr = landTransform(q, n);
-      const w = clamp01(tr.dy / Math.max(0.5, sp.dip)) * (0.55 + 0.45 * Math.min(1, n / 5));
-      if (w > 0.02) for (const [dr, dc] of cells) landWeights.set((f.r + dr) * 9 + (f.c + dc), w);
+      const entry = activeLands[li], f = entry.f, n = f.n || PIECES[f.id].n;
+      const tr = boundedLandTransform(f, entry.q, cell, S.board);
+      entry.tr = tr;
+      // Transfer full compression + arrested rim/neighbor excess into pre-face exposed-water darkening (W3-S5-06 / W4-S1-01).
+      const w = clamp01(tr.comp * (0.55 + 0.45 * Math.min(1, n / 5)) * (1 + 0.55 * tr.excess));
+      if (w > 0.02) for (let si = 0; si < tr.surv.length; si++) landWeights.set(tr.surv[si][0] * 9 + tr.surv[si][1], w);
     }
   }
   ctx.save();
@@ -7604,23 +7687,57 @@ function draw(now) {
     const v = code === 7 ? tufaVariant(r, c) : 0;
     drawTile(code, b.gx + c * cell, b.gy + r * cell, cell, 1, v);
   }
-  // Post-static-tiles mini-pass: mass-weighted anisotropic ceramic squash-and-stretch pivoted around piece Center of Gravity over canonical cached sprites (CD-WF3-03 / W6-S5-03)
+  // Post-static-tiles mini-pass: rim- and neighbor-bounded ceramic squash-and-stretch pivoted around original piece centroid,
+  // transferring arrested excess compression to seated contact shadow & upper-left glazed shoulder relief (CD-WF3-01 / W3-S5-06 / W6-S5-03).
   if (activeLands) {
     for (let li = 0; li < activeLands.length; li++) {
-      const { f, q } = activeLands[li], p = PIECES[f.id], cells = f.cells || p.cells;
-      let sumX = 0, sumY = 0;
-      for (const [dr, dc] of p.cells) { sumX += f.c + dc + 0.5; sumY += f.r + dr + 0.5; }
-      const cgx = b.gx + (sumX / p.cells.length) * cell, cgy = b.gy + (sumY / p.cells.length) * cell;
-      const tr = landTransform(q, f.n || p.n);
+      const { tr } = activeLands[li];
+      if (!tr || !tr.surv.length) continue;
+      const cgx = b.gx + tr.px * cell, cgy = b.gy + tr.py * cell;
       ctx.save();
+      // Exclude stationary occupied neighbors so baked tile drop shadows never paint over neighboring faces drawn earlier.
+      ctx.beginPath();
+      ctx.rect(b.gx, b.gy, W9, W9);
+      for (let oi = 0; oi < 81; oi++) {
+        if (S.board[oi] && !tr.survSet.has(oi)) {
+          ctx.rect(b.gx + (oi % 9) * cell, b.gy + Math.floor(oi / 9) * cell, cell, cell);
+        }
+      }
+      ctx.clip('evenodd');
+      if (tr.comp > 0.02) {
+        // Restrained local seated contact shadow tucked inside each surviving cell base
+        const shA = (0.14 + 0.18 * tr.excess) * tr.comp;
+        ctx.fillStyle = 'rgba(4,14,18,' + shA.toFixed(3) + ')';
+        const shH = Math.max(1.5, cell * 0.065);
+        for (let si = 0; si < tr.surv.length; si++) {
+          const r = tr.surv[si][0], c = tr.surv[si][1];
+          rr(ctx, b.gx + c * cell + cell * 0.05, b.gy + (r + 1) * cell - shH - cell * 0.01, cell * 0.90, shH, shH * 0.5);
+          ctx.fill();
+        }
+      }
       ctx.translate(cgx, cgy + tr.dy);
       ctx.scale(tr.sx, tr.sy);
       ctx.translate(-cgx, -cgy);
-      for (const [dr, dc] of cells) {
-        const r = f.r + dr, c = f.c + dc, code = S.board[r * 9 + c];
+      for (let si = 0; si < tr.surv.length; si++) {
+        const r = tr.surv[si][0], c = tr.surv[si][1], code = S.board[r * 9 + c];
         if (!code) continue;
         const v = code === 7 ? tufaVariant(r, c) : 0;
-        drawTile(code, b.gx + c * cell, b.gy + r * cell, cell, 1, v);
+        const tx = b.gx + c * cell, ty = b.gy + r * cell;
+        drawTile(code, tx, ty, cell, 1, v);
+        if (tr.comp > 0.02 && code >= 1 && code <= 6) {
+          // Per-face upper-left glazed shoulder compression sheen strictly inside tile bevel
+          const glA = (0.12 + 0.18 * tr.excess) * tr.comp;
+          ctx.strokeStyle = 'rgba(255,253,246,' + glA.toFixed(3) + ')';
+          ctx.lineWidth = Math.max(1.0, cell * 0.032);
+          ctx.lineCap = 'round';
+          const ins = cell * 0.075, rad = cell * 0.11;
+          ctx.beginPath();
+          ctx.moveTo(tx + ins, ty + cell * 0.58);
+          ctx.lineTo(tx + ins, ty + ins + rad);
+          ctx.quadraticCurveTo(tx + ins, ty + ins, tx + ins + rad, ty + ins);
+          ctx.lineTo(tx + cell * 0.68, ty + ins);
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
