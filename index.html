@@ -2444,7 +2444,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -5917,12 +5917,16 @@ function drawKbdRimIndices() {
   }
   ctx.restore();
 }
+function drawGhostPreview(now) {
+  const gh = UI.ghost; if (!gh || !gh.valid) return;
+  const t = S.tray[gh.slot]; if (!t) return;
+  drawClearPreview(t.id, gh.r, gh.c, now);
+}
 function drawGhost(now) {
   const gh = UI.ghost; if (!gh) return;
   const t = S.tray[gh.slot]; if (!t) return;
   const b = LAY.board, p = PIECES[t.id], cell = b.cell;
   if (gh.valid) {
-    drawClearPreview(t.id, gh.r, gh.c, now);
     drawPiece(t.id, b.gx + gh.c * cell, b.gy + gh.r * cell, cell, 0.44);
     // Warm-ivory snap footprint keyline over dark 1px outer keyline + subtle outer snap-lock corners (CD-WF2-05)
     ctx.save();
@@ -6062,9 +6066,46 @@ function groupCenter(g) {
   for (const i of cells) { sx += i % 9; sy += Math.floor(i / 9); }
   return [sx / cells.length, sy / cells.length];
 }
+function ghostCellSet() {
+  if (S.scene !== 'game' || !UI.ghost) return null;
+  const t = S.tray && S.tray[UI.ghost.slot];
+  if (!t) return null;
+  const p = PIECES[t.id], set = new Set();
+  for (const [dr, dc] of p.cells) {
+    const r = UI.ghost.r + dr, c = UI.ghost.c + dc;
+    if (r >= 0 && r < 9 && c >= 0 && c < 9) set.add(r * 9 + c);
+  }
+  return set.size ? set : null;
+}
+function retireClearCells(cellIndices, turnId, includeSameTurn = false) {
+  if (!cellIndices || !cellIndices.length) return;
+  for (let i = 0; i < FX.length; i++) {
+    const f = FX[i];
+    if (f.turn == null) continue;
+    if (includeSameTurn ? f.turn > turnId : f.turn >= turnId) continue;
+    if (f.type === 'flash' || f.type === 'beam' || f.type === 'ripple') {
+      if (!f.retired) f.retired = new Set();
+      for (let j = 0; j < cellIndices.length; j++) f.retired.add(cellIndices[j]);
+    } else if ((f.type === 'shard' || f.type === 'drop' || f.type === 'steam') && f.cellIdx != null) {
+      for (let j = 0; j < cellIndices.length; j++) {
+        if (f.cellIdx === cellIndices[j]) { f.retiredCell = true; break; }
+      }
+    }
+  }
+}
+function clipExcludingCells(b, cell, excludeSet) {
+  if (!excludeSet || !excludeSet.size) return false;
+  ctx.beginPath();
+  ctx.rect(b.x - 40, b.y - 40, b.size + 80, b.size + 80);
+  for (const idx of excludeSet) {
+    ctx.rect(b.gx + (idx % 9) * cell, b.gy + Math.floor(idx / 9) * cell, cell, cell);
+  }
+  ctx.clip('evenodd');
+  return true;
+}
 const MAX_CLEAR_DROPS = 18;
 const CLEAR_DROP_ALPHA = 0.62;
-function spawnClearFx(res) {
+function spawnClearFx(res, turnId = UI.turnSeq) {
   const b = LAY.board, cell = b.cell, red = reducedMotion(), ef = ERA_FX[eraId()] || ERA_FX.ancient;
   // G=1 launches immediately (0 ms); G>=2 / Clear Spring! gets a purely visual 42 ms ceramic-gold lock-in anticipation beat (CD-WF4-01)
   const antic = (!red && (res.G >= 2 || res.bonus)) ? 42 : 0;
@@ -6074,13 +6115,13 @@ function spawnClearFx(res) {
     const d = delayOf ? delayOf(i) : 0;
     return antic + Math.ceil((d + (code === 8 ? 0.22 : 0.14) * (1 - d)) * 620);
   };
-  addFx({ type: 'flash', cells: res.cleared, groups: res.groups, antic, staticOnly: red, dur: red ? 160 : (620 + antic), delayOf });
+  addFx({ type: 'flash', turn: turnId, retired: new Set(), cells: res.cleared, groups: res.groups, antic, staticOnly: red, dur: red ? 160 : (620 + antic), delayOf });
   if (WATER.on) for (const g of res.groups) { const [gc, gr] = groupCenter(g); WATER.ripple((gc + 0.5) / 9, (gr + 0.5) / 9, red ? 0.4 : (res.G >= 4 || res.bonus ? 1 : res.G >= 2 ? 0.75 : 0.45)); }
   if (red) return;
   for (const g of res.groups) {
     const [gc, gr] = groupCenter(g), cells = g.cells ? g.cells.slice() : groupCells(g.type, g.i);
-    addFx({ type: 'beam', g, cells, dur: 420, delay: antic, tint: ef.beam });
-    addFx({ type: 'ripple', g, cells, tint: ef.ripple, flicker: !!ef.flicker, x: b.gx + (gc + 0.5) * cell, y: b.gy + (gr + 0.5) * cell, dur: 820, delay: antic, r: cell * (g.type === 'box' ? 1.9 : 4.4) });
+    addFx({ type: 'beam', turn: turnId, retired: new Set(), g, cells, dur: 420, delay: antic, tint: ef.beam });
+    addFx({ type: 'ripple', turn: turnId, retired: new Set(), g, cells, tint: ef.ripple, flicker: !!ef.flicker, x: b.gx + (gc + 0.5) * cell, y: b.gy + (gr + 0.5) * cell, dur: 820, delay: antic, r: cell * (g.type === 'box' ? 1.9 : 4.4) });
   }
   const R = Math.random, lite = liteFx(), clr = res.cleared, nClr = clr.length;
   for (let ci = 0; ci < nClr; ci++) {
@@ -6091,18 +6132,18 @@ function spawnClearFx(res) {
       const cnt = lite ? 1 : 2;
       for (let tci = 0; tci < cnt; tci++) {
         const a = -Math.PI / 2 + (R() - 0.5) * 2.4, sp = cell * (1.2 + R() * 1.9);
-        addFx({ type: 'shard', code: 7, cellIdx: i, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 1.5, rot: R() * 6, vr: (R() - 0.5) * 8, s: cell * (0.17 + R() * 0.1), dur: 580 + R() * 220, delay: breakMs, plank: false });
+        addFx({ type: 'shard', turn: turnId, code: 7, cellIdx: i, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 1.5, rot: R() * 6, vr: (R() - 0.5) * 8, s: cell * (0.17 + R() * 0.1), dur: 580 + R() * 220, delay: breakMs, plank: false });
       }
       continue;
     }
     if (code === 8) { // dedicated vent steam plume on EVERY cleared spring vent, including odd indices in Lite (W2-S1-03)
-      addFx({ type: 'steam', vent: true, cellIdx: i, x, y, dur: (lite ? 820 : 1000) + R() * 480, h: cell * (1.35 + R() * 1.0), ph: R() * 6, w: cell * (0.52 + R() * 0.24), delay: breakMs + 10 });
+      addFx({ type: 'steam', turn: turnId, vent: true, cellIdx: i, x, y, dur: (lite ? 820 : 1000) + R() * 480, h: cell * (1.35 + R() * 1.0), ph: R() * 6, w: cell * (0.52 + R() * 0.24), delay: breakMs + 10 });
       continue;
     }
     if (lite && (ci & 1)) continue; // deterministic stride scaling for ceramic glaze/steam under liteFx()
     if (R() < 0.35) { const a = -Math.PI / 2 + (R() - 0.5) * 2.2, sp = cell * (1.6 + R() * 2.4); // ceramic glaze chips (~70/30 Frontier timber splinters, CD-WF1-08)
-      addFx({ type: 'shard', code, cellIdx: i, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 2, rot: R() * 6, vr: (R() - 0.5) * 10, s: cell * (0.16 + R() * 0.1), dur: 600 + R() * 250, delay: breakMs, plank: !!ef.plank && code <= 6 && R() < 0.3 }); }
-    if ((ci & 1) === 0) addFx({ type: 'steam', cellIdx: i, x, y, dur: 950 + R() * 650, h: cell * (1.4 + R() * 1.4), ph: R() * 6, w: cell * (0.48 + R() * 0.28), delay: breakMs + 35 + R() * 110 });
+      addFx({ type: 'shard', turn: turnId, code, cellIdx: i, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 2, rot: R() * 6, vr: (R() - 0.5) * 10, s: cell * (0.16 + R() * 0.1), dur: 600 + R() * 250, delay: breakMs, plank: !!ef.plank && code <= 6 && R() < 0.3 }); }
+    if ((ci & 1) === 0) addFx({ type: 'steam', turn: turnId, cellIdx: i, x, y, dur: 950 + R() * 650, h: cell * (1.4 + R() * 1.4), ph: R() * 6, w: cell * (0.48 + R() * 0.28), delay: breakMs + 35 + R() * 110 });
   }
   // Bounded <=18 pale aqua droplets sampled evenly across the whole cleared union after each cell's local fracture onset (W2-S1-03)
   if (nClr > 0) {
@@ -6116,7 +6157,7 @@ function spawnClearFx(res) {
       if (cr === 0 && vy < 0) vy *= 0.35;
       if (cc === 0 && vx < 0) vx = -vx * 0.6;
       else if (cc === 8 && vx > 0) vx = -vx * 0.6;
-      addFx({ type: 'drop', cellIdx: i, x, y, vx, vy, r: cell * (0.035 + R() * 0.038), alpha: CLEAR_DROP_ALPHA, dur: 480 + R() * 240, delay: localBreakMs(i, code) });
+      addFx({ type: 'drop', turn: turnId, cellIdx: i, x, y, vx, vy, r: cell * (0.035 + R() * 0.038), alpha: CLEAR_DROP_ALPHA, dur: 480 + R() * 240, delay: localBreakMs(i, code) });
     }
   }
   if (res.G >= 2 || res.bonus) addFx({ type: 'shake', dur: 300, amp: Math.min(9, 2 + res.G * 1.8) });
@@ -6219,16 +6260,45 @@ function landFx(id, r, c, cleared = null) {
 }
 function drawFx(now) {
   const t = fxNow(now), b = LAY.board, cell = b.cell, red = reducedMotion();
-  for (let k = FX.length - 1; k >= 0; k--) {
+  const aimCells = ghostCellSet();
+  const cellClaimed = (f, idx) => !!(
+    (f.retired && f.retired.has(idx)) ||
+    (aimCells && aimCells.has(idx)) ||
+    S.board[idx] !== 0
+  );
+  const claimedSetFor = (f, list) => {
+    let out = null;
+    for (let j = 0; j < list.length; j++) {
+      const idx = typeof list[j] === 'number' ? list[j] : list[j].i;
+      if (cellClaimed(f, idx)) { if (!out) out = new Set(); out.add(idx); }
+    }
+    return out;
+  };
+  const debrisMasked = (f, px, py) => {
+    if (f.turn == null) return false;
+    if (f.retiredCell) return true;
+    const pcc = Math.floor((px - b.gx) / cell), pcr = Math.floor((py - b.gy) / cell);
+    if (pcc >= 0 && pcc < 9 && pcr >= 0 && pcr < 9) {
+      const pidx = pcr * 9 + pcc;
+      if ((aimCells && aimCells.has(pidx)) || (f.turn < UI.turnSeq && S.board[pidx] !== 0) || S.board[pidx] === 8) return true;
+    }
+    return false;
+  };
+  // Oldest-to-newest traversal so newer placements, vents, and overlapping clears always paint on top (W2-P-N03)
+  for (let k = 0; k < FX.length; ) {
     const f = FX[k], q = (t - f.t0) / f.dur;
     if (q >= 1 && UI.fxFrozen == null) { FX.splice(k, 1); continue; }
+    k++;
     if (q < 0 || f.type === 'banner') continue;
     const Q = clamp01(q);
     if (f.type === 'flash') {
+      const excl = claimedSetFor(f, f.cells);
       if (red || f.staticOnly) {
         // Reduced-motion static confirmation: crisp gold group perimeter, stationary vent/tufa outlines & calm tile fade (CD-WF3-02, CD-WF4-03, CD-WF4-05)
         for (let ci = 0; ci < f.cells.length; ci++) {
-          const { i, code } = f.cells[ci], cr = Math.floor(i / 9), cc = i % 9;
+          const { i, code } = f.cells[ci];
+          if (cellClaimed(f, i)) continue;
+          const cr = Math.floor(i / 9), cc = i % 9;
           const gx = b.gx + cc * cell, gy = b.gy + cr * cell;
           const v = code === 7 ? tufaVariant(cr, cc) : 0;
           drawTile(code, gx, gy, cell, 1 - Q, v);
@@ -6250,6 +6320,7 @@ function drawFx(now) {
         }
         if (f.groups && f.groups.length) {
           ctx.save();
+          if (excl) clipExcludingCells(b, cell, excl);
           ctx.fillStyle = 'rgba(247,207,98,' + (0.16 * (1 - Q)) + ')';
           ctx.strokeStyle = 'rgba(247,207,98,' + (0.90 * (1 - Q)) + ')';
           ctx.lineWidth = 2.5;
@@ -6269,17 +6340,23 @@ function drawFx(now) {
         // Purely visual 42 ms ceramic-gold lock-in anticipation beat for G>=2 / Clear Spring! (CD-WF4-01)
         const aq = easeOut(clamp01(elapsed / antic)), asc = 1 + 0.03 * aq;
         for (let ci = 0; ci < f.cells.length; ci++) {
-          const { i, code } = f.cells[ci], cr = Math.floor(i / 9), cc = i % 9;
+          const { i, code } = f.cells[ci];
+          if (cellClaimed(f, i)) continue;
+          const cr = Math.floor(i / 9), cc = i % 9;
           const gx = b.gx + cc * cell, gy = b.gy + cr * cell, cx = gx + cell / 2, cy = gy + cell / 2;
           const v = code === 7 ? tufaVariant(cr, cc) : 0;
           ctx.save(); ctx.translate(cx, cy); ctx.scale(asc, asc); ctx.translate(-cx, -cy);
           drawTile(code, gx, gy, cell, 1, v);
           ctx.restore();
         }
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.save();
+        if (excl) clipExcludingCells(b, cell, excl);
+        ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = 'rgba(255,240,185,' + (0.48 * aq) + ')';
         for (let ci = 0; ci < f.cells.length; ci++) {
-          const { i } = f.cells[ci], gx = b.gx + (i % 9) * cell, gy = b.gy + Math.floor(i / 9) * cell;
+          const { i } = f.cells[ci];
+          if (cellClaimed(f, i)) continue;
+          const gx = b.gx + (i % 9) * cell, gy = b.gy + Math.floor(i / 9) * cell;
           rr(ctx, gx + 2, gy + 2, cell - 4, cell - 4, cell * 0.14); ctx.fill();
         }
         ctx.restore();
@@ -6288,7 +6365,9 @@ function drawFx(now) {
       const waveDur = Math.max(1, f.dur - antic), Qw = clamp01((elapsed - antic) / waveDur);
       // Pass 1 (source-over): per-actor clear motion over canonical LAY.board.cell sprites (0 offscreen allocations, CD-WF3-03)
       for (let ci = 0; ci < f.cells.length; ci++) {
-        const { i, code } = f.cells[ci], cr = Math.floor(i / 9), cc = i % 9;
+        const { i, code } = f.cells[ci];
+        if (cellClaimed(f, i)) continue;
+        const cr = Math.floor(i / 9), cc = i % 9;
         const gx = b.gx + cc * cell, gy = b.gy + cr * cell, cx = gx + cell / 2, cy = gy + cell / 2;
         const v = code === 7 ? tufaVariant(cr, cc) : 0;
         const d = f.delayOf ? f.delayOf(i) : 0;
@@ -6339,9 +6418,13 @@ function drawFx(now) {
       }
       // Pass 2 (lighter): single composite-op switch for flash highlights, vent surge coronas & pow(1-u, 2.2) cell glows
       const glowSp = getGlowSprite();
+      ctx.save();
+      if (excl) clipExcludingCells(b, cell, excl);
       ctx.globalCompositeOperation = 'lighter';
       for (let ci = 0; ci < f.cells.length; ci++) {
-        const { i, code } = f.cells[ci], x = b.gx + (i % 9) * cell, y = b.gy + Math.floor(i / 9) * cell;
+        const { i, code } = f.cells[ci];
+        if (cellClaimed(f, i)) continue;
+        const x = b.gx + (i % 9) * cell, y = b.gy + Math.floor(i / 9) * cell;
         const d = f.delayOf ? f.delayOf(i) : 0;
         if (Qw < d) continue;
         const QQ = clamp01((Qw - d) / Math.max(0.01, 1 - d));
@@ -6365,13 +6448,16 @@ function drawFx(now) {
         const a = QQ < 0.14 ? QQ / 0.14 : Math.pow(clamp01(1 - (QQ - 0.14) / 0.86), 2.2);
         if (a > 0.01) { ctx.globalAlpha = a * 0.8; ctx.drawImage(glowSp, x - cell * 0.2, y - cell * 0.2, cell * 1.4, cell * 1.4); }
       }
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.restore();
     } else if (f.type === 'beam') { // a bright band sweeps along the cleared row, column or pool
       const cells = f.cells || groupCells(f.g.type, f.g.i), a = Math.sin(Math.PI * Q);
+      const excl = claimedSetFor(f, cells);
       let x0 = 9, y0 = 9, x1 = 0, y1 = 0; for (const i of cells) { x0 = Math.min(x0, i % 9); x1 = Math.max(x1, i % 9 + 1); y0 = Math.min(y0, Math.floor(i / 9)); y1 = Math.max(y1, Math.floor(i / 9) + 1); }
       const X0 = b.gx + x0 * cell, Y0 = b.gy + y0 * cell, W = (x1 - x0) * cell, H = (y1 - y0) * cell, horiz = W >= H;
       const p = easeOut(Q), gx = horiz ? X0 - W * 0.3 + p * W * 1.6 : X0 + W / 2, gy = horiz ? Y0 + H / 2 : Y0 - H * 0.3 + p * H * 1.6;
-      ctx.save(); ctx.beginPath(); ctx.rect(X0, Y0, W, H); ctx.clip(); ctx.globalCompositeOperation = 'lighter';
+      ctx.save(); ctx.beginPath(); ctx.rect(X0, Y0, W, H); ctx.clip();
+      if (excl) clipExcludingCells(b, cell, excl);
+      ctx.globalCompositeOperation = 'lighter';
       const bt = f.tint || '255,236,170';
       ctx.fillStyle = 'rgba(' + bt + ',' + 0.22 * a + ')'; ctx.fillRect(X0, Y0, W, H);
       const lg = horiz ? ctx.createLinearGradient(gx - cell * 2, 0, gx + cell * 2, 0) : ctx.createLinearGradient(0, gy - cell * 2, 0, gy + cell * 2);
@@ -6381,11 +6467,14 @@ function drawFx(now) {
     } else if (f.type === 'ripple') {
       // Directional channel sweeps for rows/cols and rounded pool blooms for 3x3 pools (replaces 1-cell-clipped circles, W6-S4-04)
       const cells = f.cells || groupCells(f.g.type, f.g.i);
+      const excl = claimedSetFor(f, cells);
       let x0 = 9, y0 = 9, x1 = 0, y1 = 0;
       for (const i of cells) { x0 = Math.min(x0, i % 9); x1 = Math.max(x1, i % 9 + 1); y0 = Math.min(y0, Math.floor(i / 9)); y1 = Math.max(y1, Math.floor(i / 9) + 1); }
       const X0 = b.gx + x0 * cell, Y0 = b.gy + y0 * cell, W = (x1 - x0) * cell, H = (y1 - y0) * cell;
       const tint = f.tint || '190,250,240', rings = WATER.on ? 1 : 2;
-      ctx.save(); ctx.beginPath(); ctx.rect(X0, Y0, W, H); ctx.clip(); ctx.globalCompositeOperation = 'lighter';
+      ctx.save(); ctx.beginPath(); ctx.rect(X0, Y0, W, H); ctx.clip();
+      if (excl) clipExcludingCells(b, cell, excl);
+      ctx.globalCompositeOperation = 'lighter';
       for (let j = 0; j < rings; j++) {
         const qq = Q - j * 0.2; if (qq <= 0) continue;
         const fl = f.flicker ? (0.72 + 0.28 * Math.sin(qq * 55)) : 1;
@@ -6420,6 +6509,7 @@ function drawFx(now) {
       ctx.restore();
     } else if (f.type === 'shard') {
       const tt = Q * f.dur / 1000, x = f.x + f.vx * tt, y = f.y + f.vy * tt + cell * 14 * tt * tt;
+      if (debrisMasked(f, x, y)) continue;
       ctx.save(); ctx.globalAlpha = 1 - Q * Q; ctx.translate(x, y); ctx.rotate(f.rot + f.vr * tt);
       if (f.plank) { ctx.fillStyle = '#9A6B3C'; ctx.fillRect(-f.s * 1.1, -f.s * 0.14, f.s * 2.2, f.s * 0.28); ctx.fillStyle = 'rgba(255,230,170,.5)'; ctx.fillRect(-f.s * 1.1, -f.s * 0.14, f.s * 2.2, f.s * 0.07); }   // a splinter of Frontier wooden bathhouse
       else if (f.code === 7) { // matte jagged travertine rock crumb (no white glaze gloss stripe, wf-4:104)
@@ -6434,6 +6524,7 @@ function drawFx(now) {
     } else if (f.type === 'drop') {
       // Velocity-tapered pale aqua droplet capped at <=0.62 peak alpha and contained/faded inside board rim (W2-S1-03)
       const tt = Q * f.dur / 1000, x = f.x + f.vx * tt, y = f.y + f.vy * tt + cell * 16 * tt * tt;
+      if (debrisMasked(f, x, y)) continue;
       const vx = f.vx, vy = f.vy + cell * 32 * tt, spd = Math.hypot(vx, vy);
       const stretch = Math.min(2.1, 1 + spd / Math.max(120, cell * 4.5));
       const rx = f.r * stretch, ry = f.r * (0.95 - 0.15 * Q);
@@ -6450,12 +6541,13 @@ function drawFx(now) {
       ctx.restore();
     } else if (f.type === 'steam') {
       const sp = getSteamSprite(), sz = f.w * (0.65 + easeOut(Q) * 1.15);
-      const sy = f.y - easeOut(Q) * f.h;
+      const sxp = f.x + Math.sin(Q * 5 + f.ph) * cell * 0.3, sy = f.y - easeOut(Q) * f.h;
+      if (debrisMasked(f, sxp, sy)) continue;
       const hudFade = steamHudFade(sy, b, cell);
       const a = (f.keep ? 0.52 : 0.42) * Math.sin(Math.PI * Q) * hudFade;
       if (a > 0.008) {
         ctx.globalAlpha = a;
-        ctx.drawImage(sp, f.x - sz / 2 + Math.sin(Q * 5 + f.ph) * cell * 0.3, sy - sz / 2, sz, sz);
+        ctx.drawImage(sp, sxp - sz / 2, sy - sz / 2, sz, sz);
         ctx.globalAlpha = 1;
       }
     } else if (f.type === 'land') {
@@ -6575,7 +6667,7 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
   }
 }
 function shakeOffset(now) {
-  if (reducedMotion()) return [0, 0];
+  if (reducedMotion() || isAiming()) return [0, 0];
   const f = FX.find(x => x.type === 'shake'); if (!f) return [0, 0];
   const elapsed = Math.max(0, fxNow(now) - f.t0);
   const q = clamp01(elapsed / f.dur), sec = elapsed / 1000;
@@ -6869,8 +6961,9 @@ function draw(now) {
   ctx.restore();
   drawVentWisps(now);
   if (S.mode !== 'trail') drawHeatSteam(now);
-  if (S.scene === 'game') { drawKbdRimIndices(); drawGhost(now); drawHint(now); drawTipZonePulseBoard(now); }
+  if (S.scene === 'game') { drawKbdRimIndices(); drawGhostPreview(now); drawHint(now); drawTipZonePulseBoard(now); }
   drawFx(now);
+  if (S.scene === 'game') drawGhost(now);
   ctx.restore();
   drawInfo(now);
   drawTipZonePulseChrome(now);
@@ -7494,7 +7587,7 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
   clearHintExpireTimer();
-  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound();
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -7646,6 +7739,8 @@ function doPlace(slot, r, c) {
   const cx = b.gx + (c + PIECES[res.id].wd / 2) * cell, cy = b.gy + (r + PIECES[res.id].h / 2) * cell;
   res.at = [r + (PIECES[res.id].h - 1) / 2, c + (PIECES[res.id].wd - 1) / 2];
   const pn = PIECES[res.id];
+  const turnId = ++UI.turnSeq;
+  retireClearCells(pn.cells.map(([dr, dc]) => (r + dr) * 9 + (c + dc)), turnId, false);
   const pan = (c + pn.wd / 2 - 4.5) / 4.5 * 0.6;
   // Sample-accurate turn cue choreography via WebAudio o.at offsets (W6-S5-02 / wf-4 §4C) + unified clearing haptic (OQ-WF4-01 / OQ-WF6-03):
   // place 0 -> clear 0 (G=1) / +40 ms (G>=2 or Clear Spring) -> vent/tufa/ventSpawn +140 -> heat/boil/bonus +280 -> era/ach +480 ms
@@ -7657,7 +7752,8 @@ function doPlace(slot, r, c) {
     WATER.ripple((c + pn.wd / 2) / 9, (r + pn.h / 2) / 9, 0.14 + 0.02 * pn.n);
   }
   if (res.G) {
-    spawnClearFx(res);
+    retireClearCells(res.cleared.map(x => x.i), turnId, false);
+    spawnClearFx(res, turnId);
     const clearAt = (res.G >= 2 || res.bonus) ? 0.04 : 0;
     sfx('clear', { G: res.G, heat: S.mode === 'trail' ? 0 : S.heat, pan, run: CLEAR_RUN.get(S), at: clearAt, skipHaptic: true });
     clearFeedback(res, cx, cy, snap.heat);
@@ -7674,6 +7770,7 @@ function doPlace(slot, r, c) {
     sfx('cool', { at: 0.08 });
   }
   if (res.ventsSpawned && res.ventsSpawned.length) {
+    retireClearCells(res.ventsSpawned, turnId, true);
     const red = reducedMotion();
     for (let idx = 0; idx < res.ventsSpawned.length; idx++) {
       const vi = res.ventsSpawned[idx], vc = vi % 9, vr = Math.floor(vi / 9);
@@ -7914,7 +8011,7 @@ function doUndo() {
     const was = trailStars(used), now = trailStars(used + 1);
     if (now < was) toast('Undo used', 'This puzzle is now worth ' + now + (now === 1 ? ' star.' : ' stars.'), 2500);
   }
-  UI.sel = -1; UI.ghost = null; UI.pausedAt = null; UI.lastInput = performance.now(); FX.length = 0; WATER.clear();
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.pausedAt = null; UI.lastInput = performance.now(); FX.length = 0; WATER.clear();
   if (mv && !reducedMotion() && S.tray[mv.slot] && LAY && LAY.board) { // non-blocking 160 ms reverse flight back to slot (wf-4 §1E)
     const b = LAY.board, cell = b.cell;
     addFx({ type: 'undo-lift', slot: mv.slot, x: b.gx + mv.c * cell, y: b.gy + mv.r * cell, s: cell, dur: 160 });
@@ -10738,7 +10835,7 @@ function resumeSaved(preferredMode = null) {
   S.undoStack = restoreScoredHistory(S, r.undoStack);
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
-  UI.sel = -1; UI.ghost = null; UI.drag = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
   UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0;
   UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
   syncGauges(true);
@@ -10861,14 +10958,14 @@ function dragHint(k) {
 }
 function selectSlot(k, withCursor = true) {
   if (!S.tray[k]) { sfx('invalid', { src: 'kbd' }); return; }
+  const prevGh = UI.ghost, prevGhostCleared = UI.ghostCleared;
   cancelDrag({ animate: false });
   clearSlotFx(k); // Reclaiming a slot mid-flight or during delayed deal owns the next paint while preserving other deals (W4-S2-01 / wf-4 §2D)
   UI.inviteSlot = -1;
-  UI.ghostCleared = false;
   UI.sel = k; sfx('pick', { k, pan: (k - 1) * 0.25 }); tipPicked();
   const p = PIECES[S.tray[k].id];
   const fit = fitsAnywhere(S.board, p.id) ? '' : ', no room on the board';
-  if (!withCursor) { UI.ghost = null; UI.cur = null; announce('Piece ' + (k + 1) + ' selected: ' + p.name + fit + '. Tap the board to place it.'); dirty = true; return; }
+  if (!withCursor) { UI.ghost = null; UI.ghostCleared = false; UI.cur = null; announce('Piece ' + (k + 1) + ' selected: ' + p.name + fit + '. Tap the board to place it.'); dirty = true; return; }
   const cr = Math.floor((9 - p.h) / 2), cc = Math.floor((9 - p.wd) / 2);
   if (UI.cur) {
     UI.cur = { r: Math.min(UI.cur.r, 9 - p.h), c: Math.min(UI.cur.c, 9 - p.wd) };
@@ -10884,7 +10981,11 @@ function selectSlot(k, withCursor = true) {
     }
     UI.cur = best || { r: cr, c: cc };
   }
-  UI.ghost = ghostAt(k, UI.cur.r, UI.cur.c);
+  const nextGh = ghostAt(k, UI.cur.r, UI.cur.c);
+  const sameSpot = !!(prevGh && nextGh && prevGh.slot === nextGh.slot && prevGh.r === nextGh.r && prevGh.c === nextGh.c && prevGh.valid === nextGh.valid);
+  UI.ghostCleared = sameSpot ? prevGhostCleared : false;
+  UI.ghost = nextGh;
+  checkClearLock(UI.ghost, (UI.cur.c + p.wd / 2 - 4.5) / 4.5 * 0.5);
   announce('Piece ' + (k + 1) + ' selected: ' + p.name + fit + '. ' + ghostDesc(UI.ghost));
   dirty = true;
 }
@@ -11527,7 +11628,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winStarsPlayedId = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     syncGauges(true);
     if (!S.over) { checkEnd(S); if (S.over) endGame(); }
     if (s.scene) showScene(s.scene);
