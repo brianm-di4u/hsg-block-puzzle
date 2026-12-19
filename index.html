@@ -4827,6 +4827,24 @@ function drawMiniPiece(id, cx, cy, maxW, maxH, maxCell = 13) {
   const p = PIECES[id]; if (!p) return;
   const s = Math.max(3, Math.min(maxCell, maxW / p.wd, maxH / p.h));
   const ox = cx - (p.wd * s) / 2, oy = cy - (p.h * s) / 2;
+  if (s >= 14) {
+    // Reuse existing warmed ceramic sprite tier at >=14 CSS px (CD-WF2-02 / W1-S1-10 / W3-S4-02; 0 extra sprite tiers).
+    const code = p.color || 5;
+    for (const [dr, dc] of p.cells) drawTile(code, ox + dc * s, oy + dr * s, s, 1);
+    if (s < 26) {
+      // Preserve crisp display-scale glazed shoulder and selected stamp when reducing the warmed tray sprite to 14..25 px.
+      for (const [dr, dc] of p.cells) drawGlazeBevel(ctx, code, ox + dc * s + s * 0.024, oy + dr * s + s * 0.024, s * 0.952, s);
+      const pm = patternMode();
+      if (pm !== 'off') {
+        const col = TILE_HEX[code - 1] || '#E9DFC6';
+        ctx.save();
+        ctx.globalAlpha = pm === 'high' ? 0.92 : clamp01((26 - s) / 12) * 0.65 + 0.35;
+        for (const [dr, dc] of p.cells) drawPattern(ctx, code, ox + (dc + 0.5) * s, oy + (dr + 0.5) * s, s, col, pm);
+        ctx.restore();
+      }
+    }
+    return;
+  }
   const col = TILE_HEX[p.color - 1] || '#E9DFC6';
   const gap = s >= 6 ? 1 : 0.5, rad = Math.min(3.5, s * 0.22);
   ctx.fillStyle = col;
@@ -4891,6 +4909,7 @@ function drawTrailInfo(lv) {
         const grpH = Math.min(maxGrpH, Math.max(72, tr.length * 74 + 16));
         ctx.fillStyle = 'rgba(5,16,20,.65)'; rr(ctx, px, curY, pw, grpH, 9); ctx.fill();
         ctx.strokeStyle = 'rgba(240,207,117,.26)'; ctx.lineWidth = 1; rr(ctx, px + 0.5, curY + 0.5, pw - 1, grpH - 1, 8.5); ctx.stroke();
+        ctx.save(); rr(ctx, px + 1, curY + 1, pw - 2, grpH - 2, 8); ctx.clip();
         if (grpH >= 96 || tr.length === 1) {
           const sh = (grpH - 12) / tr.length;
           tr.forEach((id, pi) => drawMiniPiece(id, cx, curY + 6 + sh * (pi + 0.5), pw - 14, sh - 8, 22));
@@ -4898,6 +4917,7 @@ function drawTrailInfo(lv) {
           const sw = (pw - 8) / tr.length;
           tr.forEach((id, pi) => drawMiniPiece(id, px + 4 + sw * (pi + 0.5), curY + grpH / 2, sw - 4, grpH - 12, 16));
         }
+        ctx.restore();
         curY += grpH + gap;
       });
     }
