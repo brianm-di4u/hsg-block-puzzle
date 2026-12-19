@@ -220,6 +220,7 @@ export const tests=[{
         SAVE.settings.tipsSeen=false;newGame({mode:trail?'trail':'classic',level:LEVELS[0].id,seed:123});
         const board=Array(81).fill(0);
         for(let i=1;i<=8;i++)board[i]=board[i*9]=1;
+        if(trail){board[8]=8;board[80]=8}
         window.__game.setState({board,score:480,heat:3,era:2,groups:12,placed:40,undoLeft:1,
           tray:[{id:'o1'},{id:'i2h'},{id:'o4'}]});
         window.notices=[];
@@ -253,7 +254,7 @@ export const tests=[{
       }else if(at==='loss'){
         if(row.scene!=='over'||row.on||!msg.includes('No room'))issues.push([at,msg,row.scene]);
       }else if(at==='trail'){
-        if(/Heat|Score|\+838/.test(msg)||!msg.includes(row.objective))issues.push([at,msg]);
+        if(row.placed!==41||/Heat|Score|\+838/.test(msg)||!msg.includes(row.objective)||!msg.includes('Placed.'))issues.push([at,msg]);
       }else{
         const ink=paint.filter(x=>x.text==='+838');
         if(voice.filter(s=>s.includes('+838')).length!==1)issues.push([at,'accessibility tree',voice]);

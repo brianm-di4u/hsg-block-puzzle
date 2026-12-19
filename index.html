@@ -5962,14 +5962,15 @@ void main(){
 
 // ===================================================================== GAME FLOW
 const $ = id => document.getElementById(id);
-let liveTimer = 0, liveQueue = [];
+let liveTimer = 0, liveQueue = [], liveGen = 0;
 const committedTurns = [];
 function retireSpeech() {
-  clearTimeout(liveTimer); liveTimer=0;
+  clearTimeout(liveTimer); liveTimer=0; liveGen++;
   committedTurns.length=0;liveQueue=[];
   $('live').textContent='';
 }
-function deliverSpeech() {
+function deliverSpeech(gen) {
+  if (gen !== liveGen) return;
   liveTimer=0;
   const turn=committedTurns.shift();
   const spoken=turn || liveQueue.join(' ').trim();
@@ -5977,7 +5978,10 @@ function deliverSpeech() {
   if (spoken) $('live').replaceChildren(document.createTextNode(spoken));
   // A newer preview can coalesce with another preview, but never withdraw
   // a placement waiting to be read or cancel its write during a second timer.
-  if (turn) liveTimer=setTimeout(deliverSpeech,320);
+  if (turn) {
+    const nextGen = ++liveGen;
+    liveTimer=setTimeout(()=>deliverSpeech(nextGen),320);
+  }
 }
 function announce(msg, opts = null) {
   const el = $('live');
@@ -5999,7 +6003,10 @@ function announce(msg, opts = null) {
       liveQueue.push(text);
     }
   }
-  if (!liveTimer) liveTimer=setTimeout(deliverSpeech,35);
+  if (!liveTimer) {
+    const gen = liveGen;
+    liveTimer=setTimeout(()=>deliverSpeech(gen),35);
+  }
 }
 let toastTimer = 0, toastEndsAt = 0, pausedToast = null, pausedAboveRem = 0;
 // Channel 1 notification serializer (CD-WF5-02, PREC-04): #toast (non-.above) and #achtoast share Channel 1 and never overlap;
