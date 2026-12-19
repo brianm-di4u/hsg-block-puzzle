@@ -1,4 +1,6 @@
 // M2: pointer drag, touch drag (default) and tap-select/tap-place (setting), keyboard play (AC14–AC16)
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 const EMPTY = () => new Array(81).fill(0);
 
 async function setup(t, tray) {
@@ -840,6 +842,621 @@ export const tests = [
       await t.page.touchscreen.tap(cx, cy);
       await t.page.waitForFunction(() => /Row 4, column 5, valid\. Tap again to place\./.test(document.getElementById('live').textContent), null, { timeout: 3000 });
       t.expect(true, 'Tap-to-Place first tap narrates Row 4, column 5, valid. Tap again to place.');
+    },
+  },
+  {
+    name: 'W4-S2-01 tb-w4s2-well-return & s5-return-boundary source well return, visual cue, pose continuity & mid-flight reclaim',
+    viewports: ['mobile'],
+    async run(t) {
+      const p = t.page;
+      const cdp = await p.context().newCDPSession(p);
+      const touch = (type, pt) => cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: pt ? [{ x: pt[0], y: pt[1], id: 11, radiusX: 4, radiusY: 4, force: 1 }] : [],
+      });
+      const touchMoveWait = async (pt) => {
+        await touch('touchMove', pt);
+        await p.waitForFunction(([x, y]) => !UI.drag || Math.hypot(UI.drag.x - x, UI.drag.y - y) < 1.5, pt, { timeout: 2000 });
+      };
+      const sizeTo = async (w, h) => {
+        await p.setViewportSize({ width: w, height: h });
+        await p.waitForFunction(([W, H]) => VW === W && VH === H, [w, h]);
+      };
+      const snapState = () => p.evaluate(() => ({
+        board: S.board.slice(),
+        tray: S.tray.map(x => (x ? x.id : null)),
+        score: S.score,
+        rng: S.rng,
+        undoLeft: S.undoLeft,
+        placed: S.placed,
+        sel: UI.sel,
+        ghost: UI.ghost,
+        drag: UI.drag ? { slot: UI.drag.slot, moved: UI.drag.moved, x: UI.drag.x, y: UI.drag.y } : null,
+      }));
+      const record = {};
+      try {
+        // 1. tb-w4s2-well-return: 320x568 seed 321, opening tip, standard text.
+        await sizeTo(320, 568);
+        await p.evaluate(() => {
+          $('inset').style.padding = '0px';
+          window.__game.backGuard({ android: false });
+          setSetting('bigText', false);
+          setSetting('motion', 'full');
+          setSetting('sound', false);
+          setSetting('haptics', true);
+          SAVE.settings.tipsSeen = false;
+          window.__vibLog = [];
+          navigator.vibrate = (pat) => { window.__vibLog.push(pat); return true; };
+          newGame({ mode: 'classic', seed: 321 });
+          resize(true);
+        });
+        const before320 = await snapState();
+        const lay320 = await p.evaluate(() => ({ board: LAY.board, slots: LAY.slots }));
+        const sl0 = lay320.slots[0], b320 = lay320.board;
+        const start0 = [sl0.x + sl0.w / 2, sl0.y + sl0.h / 2];
+        const legalPt = [b320.gx + 4 * b320.cell, b320.gy + 3 * b320.cell + b320.cell * 0.75];
+        const edgeReturnPt = [sl0.x + sl0.w * 0.75, sl0.y + 4];
+        const centerReturnPt = [sl0.x + sl0.w * 0.5, sl0.y + sl0.h * 0.5];
+
+        await t.game('act', 'clearCues');
+        await p.evaluate(() => { window.__vibLog = []; document.getElementById('live').textContent = ''; });
+        await touch('touchStart', start0);
+        await touchMoveWait(legalPt);
+        const overBoard = await p.evaluate(() => {
+          draw(performance.now());
+          const sl = LAY.slots[0], dpr = DPR;
+          // Sample top border of slot 0 while piece is carried over the board (not returning).
+          const d = ctx.getImageData(Math.round((sl.x + 16) * dpr), Math.round((sl.y + 3) * dpr), Math.max(8, Math.round((sl.w - 32) * dpr)), Math.max(2, Math.round(3 * dpr))).data;
+          let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1];
+          return { ghost: UI.ghost, borderBright: sum / (d.length / 4) };
+        });
+        t.expect(overBoard.ghost && overBoard.ghost.valid, '320x568 drag onto board produces a valid preview');
+
+        await touchMoveWait(edgeReturnPt);
+        const overWell320 = await p.evaluate(() => {
+          draw(performance.now());
+          const sl = LAY.slots[0], dpr = DPR;
+          const d = ctx.getImageData(Math.round((sl.x + 16) * dpr), Math.round((sl.y + 3) * dpr), Math.max(8, Math.round((sl.w - 32) * dpr)), Math.max(2, Math.round(3 * dpr))).data;
+          let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1];
+          return { ghost: UI.ghost, borderBright: sum / (d.length / 4), inWell: slotAt(UI.drag) === UI.drag.slot };
+        });
+        await t.shot('w4-s2-01-well-return-320', { wait: false });
+        t.equal(overWell320.ghost, null, '320x568 return zone (75% across, 4px below top) suppresses accepting ghost');
+        t.expect(overWell320.borderBright > overBoard.borderBright + 20, 'source well visually indicates return state (' + overBoard.borderBright.toFixed(1) + ' -> ' + overWell320.borderBright.toFixed(1) + ')');
+
+        await touch('touchEnd');
+        const afterEdge320 = await snapState();
+        const edgeFeedback = await p.evaluate(() => ({
+          cues: window.__game.act('cues'),
+          vibs: window.__vibLog.slice(),
+          live: document.getElementById('live').textContent,
+        }));
+        t.equal(afterEdge320.board, before320.board, '320x568 inner-edge return leaves board unchanged');
+        t.equal(afterEdge320.tray, before320.tray, '320x568 inner-edge return leaves tray unchanged');
+        t.equal([afterEdge320.score, afterEdge320.rng, afterEdge320.undoLeft, afterEdge320.placed],
+          [before320.score, before320.rng, before320.undoLeft, before320.placed],
+          '320x568 inner-edge return preserves score, rng, undoLeft and placed');
+        t.equal(edgeFeedback.cues.includes('place'), false, '320x568 inner-edge return fires no place cue');
+        t.equal(edgeFeedback.cues.includes('invalid'), false, '320x568 inner-edge return fires no invalid cue');
+        t.equal(edgeFeedback.vibs.length, 0, '320x568 inner-edge return fires zero vibration');
+        t.expect(!/Drop the piece on the board/.test(edgeFeedback.live), '320x568 inner-edge return avoids off-board error speech');
+
+        // Repeat at well center and with pointercancel.
+        for (const mode of ['center', 'cancel']) {
+          await t.game('act', 'clearCues');
+          await p.evaluate(() => { window.__vibLog = []; document.getElementById('live').textContent = ''; });
+          await touch('touchStart', start0);
+          await touchMoveWait(legalPt);
+          await touchMoveWait(centerReturnPt);
+          t.equal((await snapState()).ghost, null, '320x568 ' + mode + ': return zone has no ghost');
+          await touch(mode === 'cancel' ? 'touchCancel' : 'touchEnd');
+          const after = await snapState();
+          const fb = await p.evaluate(() => ({ cues: window.__game.act('cues'), vibs: window.__vibLog.slice() }));
+          t.equal([after.board, after.tray, after.score, after.rng, after.undoLeft, after.placed],
+            [before320.board, before320.tray, before320.score, before320.rng, before320.undoLeft, before320.placed],
+            '320x568 ' + mode + ': full state unchanged');
+          t.equal(fb.cues.includes('place') || fb.cues.includes('invalid'), false, '320x568 ' + mode + ': no place or invalid cue');
+          t.equal(fb.vibs.length, 0, '320x568 ' + mode + ': zero vibration');
+        }
+        record.wellReturn320 = { lay320, edgeReturnPt, centerReturnPt, overBoard, overWell320, edgeFeedback };
+
+        // 2. s5-return-boundary: 390x844 live sweep + explicit wellTop=548 fixture replay at (79,552) + pose continuity + mid-flight reclaim.
+        await sizeTo(390, 844);
+        await p.evaluate(() => {
+          SAVE.settings.tipsSeen = true;
+          setSetting('motion', 'full');
+          newGame({ mode: 'classic', seed: 321 });
+          window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'v5a' }], score: 0, heat: 0, placed: 0 });
+          resize(true);
+        });
+        const lay390 = await p.evaluate(() => ({ board: LAY.board, slots: LAY.slots }));
+        const b390 = lay390.board, s390 = lay390.slots[0];
+        const sweep390 = [];
+        for (let col = 0; col < 9; col++) {
+          await p.evaluate(() => { window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'v5a' }], score: 0, heat: 0, placed: 0 }); });
+          const tx = b390.gx + (col + 0.5) * b390.cell;
+          const ty = Math.min(s390.y - 2, b390.gy + 9 * b390.cell + b390.cell * 0.75);
+          await touch('touchStart', [s390.x + s390.w / 2, s390.y + s390.h / 2]);
+          await touchMoveWait([tx, ty]);
+          const prev = await p.evaluate(() => UI.ghost);
+          if (col === 1) await t.shot('w4-s2-01-bottom-reach-390', { wait: false });
+          await touch('touchEnd');
+          const after = await snapState();
+          sweep390.push({ col, ty, slotTop: s390.y, prev, placed: after.placed, cellFilled: after.board[8 * 9 + col] > 0 });
+          t.expect(ty < s390.y && prev && prev.valid && prev.r === 8 && prev.c === col && after.placed === 1 && after.board[8 * 9 + col] > 0,
+            '390x844 bottom col ' + col + ' reachable above well (ty=' + ty.toFixed(1) + ' < ' + s390.y + ')');
+        }
+
+        // Hover over well 0 at 390x844 and capture screenshot + check top/inner/center/foot return points.
+        await p.evaluate(() => { window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'v5a' }], score: 0, heat: 0, placed: 0 }); });
+        const returnPts390 = [
+          ['topEdge', [79, s390.y]],
+          ['inner4px', [79, s390.y + 4]],
+          ['center', [s390.x + s390.w / 2, s390.y + s390.h / 2]],
+          ['foot', [s390.x + s390.w / 2, s390.y + s390.h - 2]],
+        ];
+        for (const [label, rpt] of returnPts390) {
+          await t.game('act', 'clearCues');
+          await touch('touchStart', [s390.x + s390.w / 2, s390.y + s390.h / 2]);
+          await touchMoveWait([b390.gx + 1.5 * b390.cell, b390.gy + 4.5 * b390.cell]);
+          await touchMoveWait(rpt);
+          t.equal(await p.evaluate(() => UI.ghost), null, '390x844 ' + label + ' inside well 0 has no ghost');
+          if (label === 'inner4px') await t.shot('w4-s2-01-well-return-390', { wait: false });
+          await touch('touchEnd');
+          const after = await snapState();
+          const cues = await t.game('act', 'cues');
+          t.equal(after.placed, 0, '390x844 ' + label + ' return commits nothing');
+          t.equal(cues.includes('invalid'), false, '390x844 ' + label + ' return fires no invalid cue');
+        }
+
+        // Explicit old fixture geometry (wellTop = 548, board = {x:6, y:160, size:378, frame:15, cell:38.6667, gx:21, gy:175}):
+        // replay (79,552) inside well 0 -> cancels; and verify o1, i4h, i5v, v5a all reach exact bottom row above y=548.
+        const fixture548 = await p.evaluate(() => {
+          const savedSlots = LAY.slots.map(s => ({ ...s }));
+          const savedBoard = { ...LAY.board };
+          try {
+            LAY.board = { x: 6, y: 160, size: 378, frame: 15, cell: 348 / 9, gx: 21, gy: 175 };
+            LAY.slots = [
+              { x: 6, y: 548, w: 362 / 3, h: 219 },
+              { x: 6 + 362 / 3 + 8, y: 548, w: 362 / 3, h: 219 },
+              { x: 6 + 2 * (362 / 3 + 8), y: 548, w: 362 / 3, h: 219 },
+            ];
+            window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'v5a' }], score: 0, heat: 0, placed: 0 });
+            window.__game.act('clearCues');
+            // Replay single at (79,552) inside y=548 well through real endDrag path.
+            UI.drag = { slot: 0, x: 79, y: 552, sx: 66, sy: 650, t0: 100, t1: 120, grabOx: 0, grabOy: 0, moved: true, touch: true, id: 91 };
+            const ghAt552 = dragGhost(UI.drag);
+            const rect = cv.getBoundingClientRect();
+            endDrag({ pointerId: 91, clientX: rect.left + 79, clientY: rect.top + 552 }, false);
+            const after552 = { placed: S.placed, cell73: S.board[73], cues: window.__game.act('cues') };
+
+            // Check exact bottom-row reach strictly above y=548 (at y=546) for o1, i4h, i5v, v5a.
+            const reachAbove548 = {};
+            for (const id of ['o1', 'i4h', 'i5v', 'v5a']) {
+              S.tray[0] = { id };
+              const pc = PIECES[id], cell = LAY.board.cell;
+              const d = { slot: 0, x: LAY.board.gx + (1 + pc.wd / 2) * cell, y: 546, sx: 66, sy: 650, t0: 100, t1: 120, moved: true, touch: true, id: 92 };
+              const gh = dragGhost(d);
+              const [, tlY] = dragTopLeft(d, pc);
+              const fr = (tlY - LAY.board.gy) / cell;
+              const liftClear = d.y - (tlY + pc.h * cell);
+              reachAbove548[id] = { gh, fr, expectedR: 9 - pc.h, frErr: Math.abs(fr - (9 - pc.h)), liftClear };
+            }
+            return { ghAt552, after552, reachAbove548 };
+          } finally {
+            LAY.board = savedBoard;
+            LAY.slots = savedSlots;
+          }
+        });
+        t.equal(fixture548.ghAt552, null, 'y=548 fixture: (79,552) inside well 0 has no ghost');
+        t.equal(fixture548.after552.placed, 0, 'y=548 fixture: releasing at (79,552) does not commit');
+        t.equal(fixture548.after552.cues.includes('invalid'), false, 'y=548 fixture: (79,552) fires no invalid cue');
+        for (const id of ['o1', 'i4h', 'i5v', 'v5a']) {
+          const r = fixture548.reachAbove548[id];
+          t.expect(r.gh && r.gh.valid && r.gh.r === r.expectedR && r.frErr < 0.05 && r.liftClear >= 14,
+            'y=548 fixture: ' + id + ' reaches exact bottom row above y=548 (' + JSON.stringify(r) + ')');
+        }
+
+        // 3. Warning-aware pose continuity across grab -> 90 ms visual lift -> carry -> return (W6-S5-02).
+        const poseCheck = await p.evaluate(() => {
+          const blocked = Array.from({ length: 81 }, (_, i) => ((Math.floor(i / 9) + (i % 9)) % 2 === 0 ? 1 : 0));
+          window.__game.setState({ board: blocked, tray: [{ id: 'o9' }, { id: 'o1' }, { id: 'o1' }], score: 0, heat: 0, placed: 0 });
+          const sl = LAY.slots[0], pc = PIECES.o9;
+          const warnGm = slotPieceGeom(0);
+          const unwarnGm = slotPieceGeom(0, 0);
+          const rect = cv.getBoundingClientRect();
+          const px = warnGm.x + pc.wd * warnGm.s * 0.75, py = warnGm.y + pc.h * warnGm.s * 0.25;
+          cv.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, pointerType: 'touch', clientX: rect.left + px, clientY: rect.top + py, bubbles: true }));
+          UI.drag.t0 = performance.now() - 65; // fully pressed (1.08x swell, -4px lift)
+          cv.dispatchEvent(new PointerEvent('pointermove', { pointerId: 77, pointerType: 'touch', clientX: rect.left + px, clientY: rect.top + py - 12, bubbles: true }));
+          const d = UI.drag;
+          const bStart = dragBody(d, d.t1);
+          const bSettled = dragBody(d, d.t1 + 140);
+          const [tlx, tly] = dragTopLeft(d, pc);
+          const expectedStartX = warnGm.x - (pc.wd * warnGm.s * 0.08) / 2;
+          const expectedStartY = warnGm.y - 12 - 4 - (pc.h * warnGm.s * 0.08) / 2;
+          cancelDrag({ animate: false });
+          return {
+            warnY: warnGm.y,
+            unwarnY: unwarnGm.y,
+            startScaleRatio: bStart.s / warnGm.s,
+            dxStart: Math.abs(bStart.x - expectedStartX),
+            dyStart: Math.abs(bStart.y - expectedStartY),
+            endErr: Math.hypot(bSettled.x - tlx, bSettled.y - tly),
+          };
+        });
+        t.expect(poseCheck.warnY < poseCheck.unwarnY - 6, 'slotPieceGeom(0) uses warning-reserved pose when piece has no room (' + poseCheck.warnY.toFixed(1) + ' < ' + poseCheck.unwarnY.toFixed(1) + ')');
+        t.expect(Math.abs(poseCheck.startScaleRatio - 1.08) < 0.02, 'drag starts from 1.08x pressed pose scale (' + poseCheck.startScaleRatio.toFixed(3) + ')');
+        t.expect(poseCheck.dxStart < 1.0 && poseCheck.dyStart < 1.0, 'drag starts at actual grasped pressed pose with zero Frame-0 jump (' + poseCheck.dxStart.toFixed(2) + ',' + poseCheck.dyStart.toFixed(2) + ')');
+        t.expect(poseCheck.endErr < 0.5, 'dragBody converges to dragTopLeft within <0.5px (' + poseCheck.endErr.toFixed(3) + ')');
+
+        // 4. Return starts from actual pose (no stale ghost pull) & mid-flight reclaim via keyboard & touch owns next paint.
+        await p.evaluate(() => {
+          window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'v5a' }], score: 0, heat: 0, placed: 0 });
+        });
+        await touch('touchStart', [s390.x + s390.w / 2, s390.y + s390.h / 2]);
+        await touchMoveWait([b390.gx + 1.5 * b390.cell, b390.gy + 8.5 * b390.cell + b390.cell * 0.75 - 4]);
+        await touchMoveWait([79, s390.y + 4]);
+        // Settle carry elapsed >= 130 ms deterministically before sampling pre-return pose.
+        const preReturnBody = await p.evaluate(() => {
+          UI.drag.t1 = performance.now() - 200;
+          return dragBody(UI.drag, performance.now());
+        });
+        await touch('touchEnd');
+        const midFlight = await p.evaluate(() => {
+          // Add an unrelated deal FX on slot 2 to verify reclaiming slot 0 preserves other deals.
+          addFx({ type: 'deal', slot: 2, dur: 170, delay: 90 });
+          const ret = FX.find(f => f.type === 'return' && f.slot === 0);
+          return {
+            ret: ret ? { x: ret.x, y: ret.y, s: ret.s, dur: ret.dur } : null,
+            hasSlot2Deal: FX.some(f => f.type === 'deal' && f.slot === 2),
+          };
+        });
+        t.expect(midFlight.ret && Math.hypot(midFlight.ret.x - preReturnBody.x, midFlight.ret.y - preReturnBody.y) < 3,
+          'return flight starts from actual live pose (' + JSON.stringify({ preReturnBody, ret: midFlight.ret }) + ')');
+
+        // Reclaim mid-flight via keyboard '1': clears slot 0 return FX immediately, preserves slot 2 deal, sets valid ghost.
+        await p.focus('#cv');
+        await p.keyboard.press('1');
+        const afterKbdReclaim = await p.evaluate(() => ({
+          sel: UI.sel,
+          ghost: UI.ghost,
+          slot0Ret: FX.some(f => f.type === 'return' && f.slot === 0),
+          slot2Deal: FX.some(f => f.type === 'deal' && f.slot === 2),
+        }));
+        t.equal(afterKbdReclaim.sel, 0, 'mid-flight keyboard reclaim selects slot 0');
+        t.equal(afterKbdReclaim.slot0Ret, false, 'mid-flight keyboard reclaim cancels slot 0 return FX for next paint');
+        t.equal(afterKbdReclaim.slot2Deal, true, 'reclaiming slot 0 preserves slot 2 deal FX');
+        t.expect(afterKbdReclaim.ghost && afterKbdReclaim.ghost.valid, 'mid-flight keyboard reclaim owns valid ghost immediately');
+
+        // Reclaim mid-flight via touchStart on slot 0.
+        await p.keyboard.press('Escape');
+        await touch('touchStart', [s390.x + s390.w / 2, s390.y + s390.h / 2]);
+        await touchMoveWait([b390.gx + 2.5 * b390.cell, b390.gy + 4.5 * b390.cell]);
+        await touchMoveWait([s390.x + s390.w / 2, s390.y + s390.h / 2]);
+        await touch('touchEnd');
+        t.equal(await p.evaluate(() => FX.some(f => f.type === 'return' && f.slot === 0)), true, 'second return flight active');
+        await touch('touchStart', [s390.x + s390.w / 2, s390.y + s390.h / 2]);
+        const afterTouchReclaim = await p.evaluate(() => ({
+          dragSlot: UI.drag ? UI.drag.slot : -1,
+          slot0Ret: FX.some(f => f.type === 'return' && f.slot === 0),
+        }));
+        t.equal(afterTouchReclaim, { dragSlot: 0, slot0Ret: false }, 'mid-flight touch reclaim clears return FX and owns next paint');
+        await touch('touchCancel');
+
+        record.sweep390 = sweep390;
+        record.fixture548 = fixture548;
+        record.poseCheck = poseCheck;
+        record.midFlight = { preReturnBody, midFlight, afterKbdReclaim, afterTouchReclaim };
+        await mkdir(t.shotDir, { recursive: true });
+        await writeFile(join(t.shotDir, 'w4-s2-01-return.json'), JSON.stringify(record, null, 2));
+      } finally {
+        await cdp.detach();
+        await p.evaluate(() => {
+          $('inset').style.padding = '0px';
+          window.__game.backGuard({ android: false });
+          setSetting('bigText', false);
+          setSetting('traySide', 'right');
+          SAVE.settings.tipsSeen = true;
+        });
+        await sizeTo(390, 844);
+      }
+    },
+  },
+  {
+    name: 'W4-S2-01 tb-w4s2-last-row-reach, erg-return-or-place & return-to-well across portrait/landscape/insets/cancellations',
+    viewports: ['mobile'],
+    async run(t) {
+      const p = t.page;
+      const cdp = await p.context().newCDPSession(p);
+      const touch = (type, pt) => cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: pt ? [{ x: pt[0], y: pt[1], id: 12, radiusX: 4, radiusY: 4, force: 1 }] : [],
+      });
+      const touchMoveWait = async (pt) => {
+        await touch('touchMove', pt);
+        await p.waitForFunction(([x, y]) => !UI.drag || Math.hypot(UI.drag.x - x, UI.drag.y - y) < 1.5, pt, { timeout: 2000 });
+      };
+      const sizeTo = async (w, h) => {
+        await p.setViewportSize({ width: w, height: h });
+        await p.waitForFunction(([W, H]) => VW === W && VH === H, [w, h]);
+      };
+      const record = { portrait: [], landscape: [], cancellations: {} };
+      try {
+        // 1. Portrait matrix: 320, 360, 375, 390, 412, 430 + short 320x480 with safe insets + Android + 390x844 home bar.
+        const portraitCases = [
+          { w: 320, h: 480, ins: '24px 5px 20px 17px', insB: 20, android: true, tip: true },
+          { w: 320, h: 568, ins: '0px', insB: 0, android: true, tip: true },
+          { w: 360, h: 640, ins: '0px', insB: 0, android: false, tip: true },
+          { w: 375, h: 667, ins: '0px', insB: 0, android: false, tip: true },
+          { w: 390, h: 844, ins: '47px 0px 34px 0px', insB: 34, android: false, tip: false },
+          { w: 412, h: 915, ins: '0px', insB: 0, android: true, tip: false },
+          { w: 430, h: 932, ins: '59px 0px 34px 0px', insB: 34, android: false, tip: false },
+        ];
+        const testIds = ['o1', 'i4h', 'i5v', 'v5a', 'u5a'];
+        for (const vc of portraitCases) {
+          await sizeTo(vc.w, vc.h);
+          await p.evaluate(({ ins, android, tip }) => {
+            $('inset').style.padding = ins;
+            window.__game.backGuard({ android });
+            setSetting('bigText', false);
+            setSetting('motion', 'reduced');
+            setSetting('sound', false);
+            SAVE.settings.tipsSeen = !tip;
+            newGame({ mode: 'classic', seed: 321 });
+            resize(true);
+          }, vc);
+
+          // Check every bottom-aligned origin for o1, i4h, i5v, v5a, u5a across all 3 wells, plus return into top/middle/foot.
+          const matrix = await p.evaluate(({ testIds, insB }) => {
+            const b = LAY.board, cell = b.cell, safeBottom = VH - insB;
+            const issues = [];
+            for (let slot = 0; slot < 3; slot++) {
+              const sl = LAY.slots[slot];
+              for (const id of testIds) {
+                S.tray[slot] = { id };
+                const pc = PIECES[id], expR = 9 - pc.h;
+                const fy = Math.min(sl.y - 1.5, b.gy + 9 * cell + cell * 0.75);
+                for (let c = 0; c <= 9 - pc.wd; c++) {
+                  const fx = b.gx + (c + pc.wd / 2) * cell;
+                  const d = { slot, x: fx, y: fy, sx: sl.x + sl.w / 2, sy: sl.y + sl.h / 2, t0: 0, t1: 0, moved: true, touch: true, id: 1 };
+                  const gh = dragGhost(d);
+                  const [, tlY] = dragTopLeft(d, pc);
+                  const clearance = fy - (tlY + pc.h * cell);
+                  const minClear = Math.min(cell * 0.75 - 0.1, 14);
+                  if (fy >= sl.y || fy > safeBottom || !gh || !gh.valid || gh.r !== expR || gh.c !== c || clearance < minClear) {
+                    issues.push({ slot, id, c, fy, slotTop: sl.y, gh, clearance, minClear });
+                  }
+                }
+                for (const ry of [sl.y + 1, sl.y + sl.h / 2, sl.y + sl.h - 1]) {
+                  const dr = { slot, x: sl.x + sl.w / 2, y: ry, sx: sl.x + sl.w / 2, sy: sl.y + sl.h / 2, t0: 0, t1: 0, moved: true, touch: true, id: 1 };
+                  if (dragGhost(dr) !== null) issues.push({ slot, id, returnLeak: ry });
+                }
+              }
+            }
+            return { slotTop: LAY.slots[0].y, gridBot: b.gy + 9 * cell, cell, issues };
+          }, { testIds, insB: vc.insB });
+          t.equal(matrix.issues.length, 0, vc.w + 'x' + vc.h + ' portrait bottom-reach & return matrix clean: ' + JSON.stringify(matrix.issues.slice(0, 2)));
+
+          // Execute real touch drags on this viewport: bottom-left o1 from slot 0, bottom-right i4h from slot 1, vertical i5v from slot 2.
+          for (const [slot, id, col] of [[0, 'o1', 0], [1, 'i4h', 5], [2, 'i5v', 8]]) {
+            const geom = await p.evaluate(({ slot, id, col }) => {
+              window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'i5v' }], score: 0, heat: 0, placed: 0 });
+              if (UI.tipPending) tipRender();
+              const b = LAY.board, sl = LAY.slots[slot], pc = PIECES[id];
+              const from = [sl.x + sl.w / 2, sl.y + sl.h / 2];
+              const to = [b.gx + (col + pc.wd / 2) * b.cell, Math.min(sl.y - 2, b.gy + 9 * b.cell + b.cell * 0.75)];
+              return { from, to, expR: 9 - pc.h, n: pc.n };
+            }, { slot, id, col });
+            await touch('touchStart', geom.from);
+            await touchMoveWait(geom.to);
+            const prev = await p.evaluate(() => UI.ghost);
+            await touch('touchEnd');
+            const after = await p.evaluate(() => ({ placed: S.placed, score: S.score, trayNull: S.tray[0] === null || S.tray[1] === null || S.tray[2] === null }));
+            t.expect(prev && prev.valid && prev.r === geom.expR && prev.c === col && after.placed === 1 && after.score === geom.n,
+              vc.w + 'x' + vc.h + ' real touch bottom drop ' + id + ' at (' + geom.expR + ',' + col + ')');
+          }
+
+          // On 320x568 seed 321 with Android on: verify ordinary opening bar at (2,2) earns 4 and Back guard stays armed.
+          if (vc.w === 320 && vc.h === 568) {
+            const openPts = await p.evaluate(() => {
+              newGame({ mode: 'classic', seed: 321 }); resize(true);
+              const b = LAY.board, sl = LAY.slots[0], pc = PIECES[S.tray[0].id];
+              return {
+                id: pc.id,
+                from: [sl.x + sl.w / 2, sl.y + sl.h / 2],
+                to: [b.gx + (2 + pc.wd / 2) * b.cell, b.gy + (2 + pc.h) * b.cell + b.cell * 0.75],
+              };
+            });
+            await touch('touchStart', openPts.from);
+            await touchMoveWait(openPts.to);
+            await touch('touchEnd');
+            await p.waitForFunction(() => BG.armed === true, null, { timeout: 2000 });
+            const openAfter = await p.evaluate(() => ({
+              score: S.score,
+              placed: S.placed,
+              cells: S.board.flatMap((v, i) => (v ? [i] : [])),
+              armed: window.__game.backGuard().armed,
+            }));
+            t.equal(openAfter, { score: 4, placed: 1, cells: [20, 21, 22, 23], armed: true }, '320x568 opening bar at (2,2) earns 4 and Android Back stays armed');
+          }
+          record.portrait.push({ ...vc, slotTop: matrix.slotTop, gridBot: matrix.gridBot, cell: matrix.cell });
+        }
+
+        // 2. Mirrored landscape: 568x320, 863x256 (insB=21), 915x412 on BOTH right and left tray sides.
+        const landCases = [
+          { w: 568, h: 320, ins: '0px', insB: 0 },
+          { w: 863, h: 256, ins: '0px 0px 21px 0px', insB: 21 },
+          { w: 915, h: 412, ins: '0px', insB: 0 },
+        ];
+        for (const lc of landCases) {
+          for (const side of ['right', 'left']) {
+            await sizeTo(lc.w, lc.h);
+            await p.evaluate(({ ins, side }) => {
+              $('inset').style.padding = ins;
+              window.__game.backGuard({ android: false });
+              setSetting('traySide', side);
+              setSetting('motion', 'reduced');
+              SAVE.settings.tipsSeen = true;
+              newGame({ mode: 'classic', seed: 321 });
+              resize(true);
+            }, { ins: lc.ins, side });
+
+            // Verify 40 px short-landscape clearance before bottom taper + all 9 bottom cols reachable + inner-edge & center return cancel.
+            const landCheck = await p.evaluate(({ insB }) => {
+              const b = LAY.board, cell = b.cell, safeBottom = VH - insB;
+              const p1 = PIECES.o1;
+              const liftRow6 = dragLift({ touch: true, x: b.gx + 4.5 * cell, y: Math.min(b.gy + 6 * cell, VH - 48) }, p1, cell) - p1.h * cell / 2;
+              const liftBezel = dragLift({ touch: true, x: b.gx + 4.5 * cell, y: VH - 48 }, p1, cell) - p1.h * cell / 2;
+              const findYForBottom = (pc) => {
+                const expR = 9 - pc.h;
+                let bestY = null, bestErr = 999;
+                for (let y = b.gy; y <= safeBottom; y += 0.5) {
+                  const [, tlY] = dragTopLeft({ touch: true, x: b.gx + 4.5 * cell, y }, pc);
+                  const fr = (tlY - b.gy) / cell;
+                  const err = Math.abs(fr - expR);
+                  if (err < bestErr) { bestErr = err; bestY = y; }
+                }
+                return { bestY, bestErr };
+              };
+              const issues = [];
+              for (const id of ['o1', 'i4h', 'i5v', 'v5a']) {
+                S.tray[0] = { id };
+                const pc = PIECES[id], expR = 9 - pc.h;
+                const { bestY } = findYForBottom(pc);
+                for (let c = 0; c <= 9 - pc.wd; c++) {
+                  const fx = b.gx + (c + pc.wd / 2) * cell;
+                  const d = { slot: 0, x: fx, y: bestY, sx: LAY.slots[0].x + 10, sy: LAY.slots[0].y + 10, t0: 0, t1: 0, moved: true, touch: true, id: 1 };
+                  const gh = dragGhost(d);
+                  if (!gh || !gh.valid || gh.r !== expR || gh.c !== c) issues.push({ id, c, bestY, gh });
+                }
+              }
+              return { liftRow6, liftBezel, bestO1Y: findYForBottom(p1).bestY, safeBottom, sl0: LAY.slots[0], b, issues };
+            }, { insB: lc.insB });
+            t.expect(landCheck.liftRow6 >= 39.9 && landCheck.liftBezel >= 39.9,
+              lc.w + 'x' + lc.h + ' ' + side + ' keeps >=40px short-landscape clearance before VH-48 (' + landCheck.liftRow6.toFixed(1) + ')');
+            t.equal(landCheck.issues.length, 0, lc.w + 'x' + lc.h + ' ' + side + ' all bottom origins reachable: ' + JSON.stringify(landCheck.issues.slice(0, 2)));
+
+            // Real touch drag in landscape: return across inner edge & center of well 0, then place o1 on bottom row (8,0) and (8,8).
+            const sl0 = landCheck.sl0, bL = landCheck.b;
+            const from0 = [sl0.x + sl0.w / 2, sl0.y + sl0.h / 2];
+            const innerEdgeX = side === 'right' ? sl0.x + 2 : sl0.x + sl0.w - 2;
+            for (const [tag, rpt] of [['innerEdge', [innerEdgeX, sl0.y + sl0.h / 2]], ['center', from0]]) {
+              await p.evaluate(() => { window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'v5a' }], score: 0, heat: 0, placed: 0 }); window.__game.act('clearCues'); });
+              await touch('touchStart', from0);
+              await touchMoveWait([bL.gx + 4.5 * bL.cell, Math.min(bL.gy + 4.5 * bL.cell, lc.h - lc.insB - 10)]);
+              await touchMoveWait(rpt);
+              t.equal(await p.evaluate(() => UI.ghost), null, lc.w + 'x' + lc.h + ' ' + side + ' ' + tag + ' well return has no ghost');
+              if (lc.w === 915 && side === 'right' && tag === 'innerEdge') await t.shot('w4-s2-01-land-return', { wait: false });
+              await touch('touchEnd');
+              const st = await p.evaluate(() => ({ placed: S.placed, cues: window.__game.act('cues') }));
+              t.equal(st.placed, 0, lc.w + 'x' + lc.h + ' ' + side + ' ' + tag + ' commits nothing');
+              t.equal(st.cues.includes('invalid'), false, lc.w + 'x' + lc.h + ' ' + side + ' ' + tag + ' fires no invalid cue');
+            }
+            for (const col of [0, 4, 8]) {
+              await p.evaluate(() => { window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'i4h' }, { id: 'v5a' }], score: 0, heat: 0, placed: 0 }); });
+              await touch('touchStart', from0);
+              await touchMoveWait([bL.gx + (col + 0.5) * bL.cell, landCheck.bestO1Y]);
+              const prev = await p.evaluate(() => UI.ghost);
+              if (lc.w === 915 && side === 'left' && col === 0) await t.shot('w4-s2-01-land-bottom', { wait: false });
+              await touch('touchEnd');
+              const after = await p.evaluate((c) => ({ placed: S.placed, filled: S.board[8 * 9 + c] > 0 }), col);
+              t.expect(prev && prev.valid && prev.r === 8 && prev.c === col && after.placed === 1 && after.filled,
+                lc.w + 'x' + lc.h + ' ' + side + ' real bottom drop o1 at (8,' + col + ')');
+            }
+            record.landscape.push({ ...lc, side, liftRow6: landCheck.liftRow6, bestO1Y: landCheck.bestO1Y });
+          }
+        }
+
+        // 3. erg-return-or-place: cancellations by Gamepad B, Escape, Android Back, and lostpointercapture never debit Undo;
+        //    plus concave snapping (<0.75 cell nearest legal assist + 0.6 overhang pull-in) preserved on bottom row.
+        await sizeTo(390, 844);
+        await p.evaluate(() => {
+          $('inset').style.padding = '0px';
+          setSetting('traySide', 'right');
+          setSetting('motion', 'full');
+          setSetting('undo', 3);
+          SAVE.settings.tipsSeen = true;
+          window.__game.backGuard({ android: true });
+          newGame({ mode: 'classic', seed: 321 });
+          window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'v5a' }, { id: 'u5a' }], score: 0, heat: 0, placed: 0, undoLeft: 3 });
+          doPlace(0, 0, 0); // now S.placed === 1, S.undoLeft === 3, undoAvail() === true
+          resize(true);
+        });
+        const cancelLay = await p.evaluate(() => ({ b: LAY.board, sl1: LAY.slots[1] }));
+        const dragFrom1 = [cancelLay.sl1.x + cancelLay.sl1.w / 2, cancelLay.sl1.y + cancelLay.sl1.h / 2];
+        const dragToBoard = [cancelLay.b.gx + 4.5 * cancelLay.b.cell, cancelLay.b.gy + 4.5 * cancelLay.b.cell + cancelLay.b.cell * 0.75];
+
+        for (const kind of ['padB', 'Escape', 'androidBack', 'lostCapture']) {
+          await touch('touchStart', dragFrom1);
+          await touchMoveWait(dragToBoard);
+          t.equal(await p.evaluate(() => !!(UI.drag && UI.drag.moved && UI.ghost && UI.ghost.valid)), true, kind + ': active moved drag with valid ghost');
+          if (kind === 'padB') {
+            await p.evaluate(() => padButton('B'));
+          } else if (kind === 'Escape') {
+            await p.keyboard.press('Escape');
+          } else if (kind === 'androidBack') {
+            const bg = await t.game('backGuard', { arm: true });
+            await p.evaluate(() => history.back());
+            await p.waitForFunction((n) => BG.caught > n && !UI.drag, bg.caught);
+          } else {
+            await p.evaluate(() => {
+              const id = UI.drag.id;
+              cv.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: id, pointerType: 'touch', bubbles: true }));
+            });
+          }
+          // Stale release after cancellation must never commit.
+          await touch('touchEnd');
+          const after = await p.evaluate(() => ({
+            drag: UI.drag,
+            ghost: UI.ghost,
+            placed: S.placed,
+            undoLeft: S.undoLeft,
+            slot1: S.tray[1] ? S.tray[1].id : null,
+          }));
+          record.cancellations[kind] = after;
+          t.equal(after, { drag: null, ghost: null, placed: 1, undoLeft: 3, slot1: 'v5a' },
+            kind + ': cancels active drag cleanly without committing or debiting Undo');
+        }
+        // A later fresh Gamepad B (when no drag or selection is active) DOES trigger Undo.
+        await p.evaluate(() => padButton('B'));
+        const afterFreshB = await p.evaluate(() => ({ placed: S.placed, undoLeft: S.undoLeft }));
+        t.equal(afterFreshB, { placed: 0, undoLeft: 2 }, 'subsequent fresh Gamepad B triggers eligible Undo');
+        record.cancellations.freshBAfterCancel = afterFreshB;
+
+        // Concave bottom-row snapping (<0.75 cell nearest legal assist + 0.6 overhang pull-in) preserved outside source well.
+        const concaveSnap = await p.evaluate(() => {
+          const bd = new Array(81).fill(0);
+          bd[6 * 9 + 3] = 1; // blocks v5a at (6,3) so aiming slightly left/right snaps to (6,2) or (6,4)
+          window.__game.setState({ board: bd, tray: [{ id: 'v5a' }, { id: 'u5a' }, { id: 'o1' }], score: 0, heat: 0, placed: 0 });
+          const b = LAY.board, sl = LAY.slots[0], pV = PIECES.v5a;
+          const fy = Math.min(sl.y - 2, b.gy + 9 * b.cell + b.cell * 0.75);
+          // Aim 0.35 cells right of blocked (6,3) -> snaps to valid (6,4) (<0.75 assist).
+          const ghAssist = dragGhost({ slot: 0, x: b.gx + (3.35 + pV.wd / 2) * b.cell, y: fy, touch: true });
+          // Aim with -0.5 cell left overhang -> pulls back in to (6,0) (<=0.6 overhang).
+          const ghOverhang = dragGhost({ slot: 0, x: b.gx + (-0.5 + pV.wd / 2) * b.cell, y: fy, touch: true });
+          return { ghAssist, ghOverhang };
+        });
+        t.expect(concaveSnap.ghAssist && concaveSnap.ghAssist.valid && concaveSnap.ghAssist.r === 6 && concaveSnap.ghAssist.c === 4,
+          'concave v5a bottom-row <0.75 snap assist preserved: ' + JSON.stringify(concaveSnap.ghAssist));
+        t.expect(concaveSnap.ghOverhang && concaveSnap.ghOverhang.valid && concaveSnap.ghOverhang.r === 6 && concaveSnap.ghOverhang.c === 0,
+          'concave v5a bottom-row 0.6 overhang pull-in preserved: ' + JSON.stringify(concaveSnap.ghOverhang));
+        record.concaveSnap = concaveSnap;
+
+        await mkdir(t.shotDir, { recursive: true });
+        await writeFile(join(t.shotDir, 'w4-s2-01-reach.json'), JSON.stringify(record, null, 2));
+      } finally {
+        await cdp.detach();
+        await p.evaluate(() => {
+          $('inset').style.padding = '0px';
+          window.__game.backGuard({ android: false });
+          setSetting('bigText', false);
+          setSetting('traySide', 'right');
+          setSetting('motion', 'full');
+          SAVE.settings.tipsSeen = true;
+        });
+        await sizeTo(390, 844);
+      }
     },
   },
 ];

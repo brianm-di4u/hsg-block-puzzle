@@ -4542,7 +4542,16 @@ function drawInfo(now) {
   }
 }
 
-function slotPieceGeom(k, reserveBottom = 0) {
+function slotReserve(k) {
+  const sl = LAY && LAY.slots && LAY.slots[k], t = S.tray && S.tray[k];
+  if (!sl || !t) return 0;
+  const fs = trayFitState();
+  if (fs.fits[k] && !fs.doomed) return 0;
+  const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
+  const pillH = sl.h < 65 ? 16 : big ? 23 : 20;
+  return pillH + 4;
+}
+function slotPieceGeom(k, reserveBottom = slotReserve(k)) {
   const sl = LAY.slots[k], t = S.tray[k];
   if (!t) return null;
   const p = PIECES[t.id];
@@ -4618,13 +4627,14 @@ function drawTray(now) {
     const sl = LAY.slots[k], t = S.tray[k];
     const isSel = UI.sel === k && !UI.drag;
     const isHint = !!(UI.hint && UI.hint.slot === k && !UI.drag && UI.sel < 0 && !UI.ghost);
+    const isReturn = !!(t && UI.drag && UI.drag.moved && UI.drag.slot === k && inReturnWell(UI.drag));
     const selected = isSel || isHint;
     const fits = fitState.fits[k];
     const danger = !!(t && (!fits || doomed));
     const cx = sl.x + sl.w / 2, cy = sl.y + sl.h / 2;
     // Recessed dark bathhouse-glass tray well (0.72 opacity so sunlit backdrops never bleed through, W6-S4-03)
     const wx = sl.x + 3, wy = sl.y + 3, ww = sl.w - 6, wh = sl.h - 6, wr = Math.min(16, wh * 0.14);
-    ctx.fillStyle = isHint ? 'rgba(18,52,54,.82)' : isSel ? 'rgba(28,48,42,.80)' : danger ? 'rgba(34,16,18,.78)' : 'rgba(6,20,24,.72)';
+    ctx.fillStyle = isHint ? 'rgba(18,52,54,.82)' : isReturn ? 'rgba(24,46,44,.78)' : isSel ? 'rgba(28,48,42,.80)' : danger ? 'rgba(34,16,18,.78)' : 'rgba(6,20,24,.72)';
     rr(ctx, wx, wy, ww, wh, wr); ctx.fill();
     const igKey = 'slot' + k;
     let ig = GRAD_CACHE[igKey];
@@ -4643,6 +4653,10 @@ function drawTray(now) {
       ctx.moveTo(wx + 6, wy + wh - 6 - tk); ctx.lineTo(wx + 6, wy + wh - 6); ctx.lineTo(wx + 6 + tk, wy + wh - 6);
       ctx.moveTo(wx + ww - 6 - tk, wy + wh - 6); ctx.lineTo(wx + ww - 6, wy + wh - 6); ctx.lineTo(wx + ww - 6, wy + wh - 6 - tk);
       ctx.stroke();
+    } else if (isReturn) {
+      ctx.strokeStyle = 'rgba(247,207,98,.88)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 4]);
+      rr(ctx, wx, wy, ww, wh, wr); ctx.stroke();
+      ctx.setLineDash([]);
     } else if (isSel) {
       ctx.strokeStyle = 'rgba(247,207,98,.95)'; ctx.lineWidth = 2.5;
       rr(ctx, wx, wy, ww, wh, wr); ctx.stroke();
@@ -4666,9 +4680,13 @@ function drawTray(now) {
     ctx.restore();
     const big = !!SAVE.settings.bigText;
     if (UI.kbd) text(String(k + 1), wx + 13, wy + 14, big ? 15 : 13, isHint ? '#E8FFF9' : isSel ? '#F7CF62' : 'rgba(233,226,207,.78)', 'center', 'sans', '700', false);
-    if (!t || (UI.drag && UI.drag.slot === k && UI.drag.moved)) continue;
+    if (!t) continue;
     const pillH = sl.h < 65 ? 16 : big ? 23 : 20;
     const p = PIECES[t.id], gm = slotPieceGeom(k, danger ? pillH + 4 : 0);
+    if (UI.drag && UI.drag.slot === k && UI.drag.moved) {
+      if (isReturn) drawPiece(t.id, gm.x, gm.y, gm.s, 0.24);
+      continue;
+    }
     const pcx = gm.x + p.wd * gm.s / 2, pcy = gm.y + p.h * gm.s / 2; // piece visual center pivot (wf-4 §1E)
     const rt = TRAY_RET[k];
     if (rt) {
@@ -5765,14 +5783,16 @@ function dragBody(d, now) {
   if (!t) return null;
   const cell = LAY.board.cell, p = PIECES[t.id], red = reducedMotion();
   const gm = slotPieceGeom(d.slot) || { s: cell };
+  const startS = Number.isFinite(d.startS) ? d.startS : gm.s;
   const elapsed = Math.max(0, now - (d.t1 || now));
   const qScale = red ? 1 : easeOut(clamp01(elapsed / 120));
-  const s = gm.s + (cell - gm.s) * qScale;
+  const s = startS + (cell - startS) * qScale;
   const lift = dragLift(d, p, cell);
   const qLift = (red || !d.touch) ? 1 : easeOut(clamp01(elapsed / 90));
-  const qGrab = (red || d.touch) ? 1 : easeOut(clamp01(elapsed / 100));
+  const qGrab = red ? 1 : easeOut(clamp01(elapsed / (d.touch ? 90 : 100)));
+  const pressDy = (d.pressDy || 0) * (1 - qScale);
   const x = d.x - p.wd * cell / 2 - (d.grabOx || 0) * (1 - qGrab);
-  const y = d.y - p.h * cell / 2 - lift * qLift - (d.grabOy || 0) * (1 - qGrab);
+  const y = d.y - p.h * cell / 2 - lift * qLift - (d.grabOy || 0) * (1 - qGrab) + pressDy;
   let bx = x + (p.wd * (cell - s)) / 2, by = y + (p.h * (cell - s)) / 2;
   const gh = UI.ghost;
   if (gh && gh.slot === d.slot && gh.valid && qScale > 0.9) {
@@ -8794,6 +8814,7 @@ function resumeSaved(preferredMode = null) {
 // ===================================================================== INPUT
 function pt(e) { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 function slotAt(p) { if (!LAY) return -1; return LAY.slots.findIndex(s => p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h); }
+function inReturnWell(d, p = d) { return !!(d && p && slotAt(p) === d.slot); }
 function cellAt(p) {
   const b = LAY.board, c = Math.floor((p.x - b.gx) / b.cell), r = Math.floor((p.y - b.gy) / b.cell);
   return r >= 0 && r < 9 && c >= 0 && c < 9 ? { r, c } : null;
@@ -8801,16 +8822,31 @@ function cellAt(p) {
 // touch: lift the piece so its bottom edge sits 3/4 of a cell above the fingertip, whatever its height.
 // On a phone on its side (S1-07, CD-WF5-03) preserve full >=40 px lift across Rows 0-6, engaging smooth progressive
 // bottom-bezel taper strictly when d.y > VH - 48 (Rows 7-8) so Row-8 placement stays clear above the 21 px OS home bar.
+// In portrait, if a tight shelf sits above gridBot + base + 2, taper only the final approach below gridBot so every
+// bottom-row origin remains reachable strictly above the originating well (W4-S2-01 / CD-WF4-08).
 function dragLift(d, p, cell) {
   if (!d.touch) return 0;
   const base = Math.max(cell * 0.75, LAY.short ? 40 : 0);
-  if (!LAY.short) return p.h * cell / 2 + base;
-  const bezelTop = VH - 48;
-  if (d.y <= bezelTop) return p.h * cell / 2 + base;
-  const span = Math.max(20, 48 - Math.max(INS.b || 0, 21));
-  const t = clamp01((d.y - bezelTop) / span);
-  const minLift = Math.min(base, 14);
-  return p.h * cell / 2 + base + (minLift - base) * t;
+  if (LAY.short) {
+    const bezelTop = VH - 48;
+    if (d.y <= bezelTop) return p.h * cell / 2 + base;
+    const span = Math.max(20, 48 - Math.max(INS.b || 0, 21));
+    const t = clamp01((d.y - bezelTop) / span);
+    const minLift = Math.min(base, 14);
+    return p.h * cell / 2 + base + (minLift - base) * t;
+  }
+  if (!LAY.land && LAY.board && LAY.slots && LAY.slots[0]) {
+    const gridBot = LAY.board.gy + 9 * cell;
+    const wellTop = LAY.slots[0].y;
+    const deficit = gridBot + base + 2 - wellTop;
+    if (deficit > 0 && d.y > gridBot) {
+      const span = Math.max(12, wellTop - 2 - gridBot);
+      const t = clamp01((d.y - gridBot) / span);
+      const minLift = Math.min(base, Math.max(14, base - deficit));
+      return p.h * cell / 2 + base + (minLift - base) * t;
+    }
+  }
+  return p.h * cell / 2 + base;
 }
 function dragTopLeft(d, p) {
   const cell = LAY.board.cell;
@@ -8871,7 +8907,7 @@ function pointerTarget(slot, p) {
 }
 function dragGhost(d) {
   const t = d && S.tray[d.slot];
-  if (!t || slotAt(d) === d.slot) return null;
+  if (!t || inReturnWell(d)) return null;
   const p = PIECES[t.id], b = LAY.board;
   const [x, y] = dragTopLeft(d, p);
   return resolveSnapTarget(d.slot, (y - b.gy) / b.cell, (x - b.gx) / b.cell);
@@ -8890,6 +8926,7 @@ function dragHint(k) {
 function selectSlot(k, withCursor = true) {
   if (!S.tray[k]) { sfx('invalid', { src: 'kbd' }); return; }
   cancelDrag({ animate: false });
+  clearSlotFx(k); // Reclaiming a slot mid-flight or during delayed deal owns the next paint while preserving other deals (W4-S2-01 / wf-4 §2D)
   UI.inviteSlot = -1;
   UI.ghostCleared = false;
   UI.sel = k; sfx('pick', { k, pan: (k - 1) * 0.25 }); tipPicked();
@@ -8977,7 +9014,17 @@ cv.addEventListener('pointermove', e => {
   if (d && e.pointerId === d.id) {
     if (!S.tray[d.slot]) { cancelDrag({ animate: false }); return; }
     d.x = p.x; d.y = p.y;
-    if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) > 8) { d.moved = true; d.t1 = performance.now(); UI.sel = -1; UI.kbd = false; UI.inviteSlot = -1; UI.hoverSlot = -1; UI.touchTapCount = 0; UI.ghostCleared = false; if (!d.touch) cv.style.cursor = 'grabbing'; sfx('pick', { k: d.slot, pan: (d.slot - 1) * 0.25 }); if (UI.tip && UI.tip.cur === 'goal') UI.tip.shown.add('verb'); }
+    if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) > 8) {
+      d.moved = true; d.t1 = performance.now();
+      const gm1 = slotPieceGeom(d.slot);
+      const pq = reducedMotion() ? 1 : easeOut(clamp01((d.t1 - (d.t0 || d.t1)) / 65));
+      d.startS = gm1 ? gm1.s * (1 + 0.08 * pq) : LAY.trayScale;
+      d.pressDy = -4 * pq;
+      UI.sel = -1; UI.kbd = false; UI.inviteSlot = -1; UI.hoverSlot = -1; UI.touchTapCount = 0; UI.ghostCleared = false;
+      if (!d.touch) cv.style.cursor = 'grabbing';
+      sfx('pick', { k: d.slot, pan: (d.slot - 1) * 0.25 });
+      if (UI.tip && UI.tip.cur === 'goal') UI.tip.shown.add('verb');
+    }
     if (d.moved) {
       UI.ghost = dragGhost(d);
       const tCur = UI.ghost && S.tray[UI.ghost.slot], pCur = tCur && PIECES[tCur.id];
@@ -9033,15 +9080,17 @@ function endDrag(e, cancel) {
   }
   let dropPt = null;
   if (!cancel && e) { dropPt = pt(e); d.x = dropPt.x; d.y = dropPt.y; } // drop where the finger lifts, not at the last frame's move
+  const returning = !cancel && inReturnWell(d);
+  const gh = (cancel || returning) ? null : dragGhost(d);
+  if (!cancel) UI.ghost = gh;
   const liveBody = dragBody(d, performance.now());
-  const gh = cancel ? null : dragGhost(d);
   if (gh && gh.valid) { doPlace(d.slot, gh.r, gh.c); return; }
   UI.ghost = null;
   const pPan = gh ? (gh.c + PIECES[t.id].wd / 2 - 4.5) / 4.5 * 0.55 : 0;
   if (gh) sfx('invalid', { src: 'drag', pan: pPan });
   else if (!cancel) {
-    // Releasing over the piece's own originating tray slot is a calm set-down cancel (wf-4 §2C; S2-06 drops off-board elsewhere)
-    if (dropPt && slotAt(dropPt) === d.slot) sfx('click', { dir: -1, soft: 0.7 });
+    // Releasing over the piece's own originating tray slot is a calm set-down cancel (W4-S2-01 / wf-4 §2C; S2-06 drops off-board elsewhere)
+    if (returning) sfx('click', { dir: -1, soft: 0.7 });
     else { sfx('invalid', { soft: 0.6, src: 'drag' }); announce('Drop the piece on the board.'); }
   }
   const cur = S.tray[d.slot];
@@ -9324,8 +9373,9 @@ function padButton(name) {
   if (S.over) { if (name === 'B') padKey('u'); else if (name === 'A' && UI.overAt) padKey('Enter'); return; }
   if (name === 'A') { cv.focus({ preventScroll: true }); padKey('Enter'); }
   else if (name === 'B') {
-    // Board B cancels an active aimed piece first, triggering Undo only when no piece is aimed (W6-S5-08 / wf-4 §2D)
-    if (UI.sel >= 0) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; sfx('click', { dir: -1, soft: 0.6 }); announce('Selection cleared.', { replace: true }); dirty = true; }
+    // Board B cancels an active drag or aimed piece first, triggering Undo only when no piece is active (W4-S2-01 / CD-WF4-09 / W6-S5-08)
+    if (UI.drag) { cancelDrag({ animate: true }); UI.sel = -1; sfx('click', { dir: -1, soft: 0.6 }); announce('Selection cleared.', { replace: true }); }
+    else if (UI.sel >= 0) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; sfx('click', { dir: -1, soft: 0.6 }); announce('Selection cleared.', { replace: true }); dirty = true; }
     else padKey('u');
   }
   else if (name === 'Y') padKey('h');
