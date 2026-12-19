@@ -6728,21 +6728,27 @@ function drawFx(now) {
           const cr = Math.floor(i / 9), cc = i % 9;
           const gx = b.gx + cc * cell, gy = b.gy + cr * cell;
           const v = code === 7 ? tufaVariant(cr, cc) : 0;
-          drawTile(code, gx, gy, cell, 1 - Q, v);
           if (code === 8) {
             ctx.save();
-            ctx.strokeStyle = 'rgba(130,250,232,' + (0.85 * (1 - Q)) + ')';
-            ctx.lineWidth = Math.max(2, cell * 0.065);
-            ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * 0.44, 0, Math.PI * 2); ctx.stroke();
-            ctx.restore();
-          } else if (code === 7) {
-            ctx.save();
-            ctx.strokeStyle = 'rgba(232,220,194,' + (0.88 * (1 - Q)) + ')';
+            ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
+            drawTile(8, gx, gy, cell, 1 - Q, 0);
+            ctx.fillStyle = 'rgba(155,255,240,' + (0.42 * (1 - Q)) + ')';
+            ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * 0.23, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = 'rgba(130,250,232,' + (0.88 * (1 - Q)) + ')';
             ctx.lineWidth = Math.max(2, cell * 0.06);
-            ctx.setLineDash([4, 3]);
-            rr(ctx, gx + 3, gy + 3, cell - 6, cell - 6, cell * 0.14); ctx.stroke();
-            ctx.setLineDash([]);
+            ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * 0.42, 0, Math.PI * 2); ctx.stroke();
             ctx.restore();
+          } else {
+            drawTile(code, gx, gy, cell, 1 - Q, v);
+            if (code === 7) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(232,220,194,' + (0.88 * (1 - Q)) + ')';
+              ctx.lineWidth = Math.max(2, cell * 0.06);
+              ctx.setLineDash([4, 3]);
+              rr(ctx, gx + 3, gy + 3, cell - 6, cell - 6, cell * 0.14); ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+            }
           }
         }
         if (f.groups && f.groups.length) {
@@ -6772,9 +6778,19 @@ function drawFx(now) {
           const cr = Math.floor(i / 9), cc = i % 9;
           const gx = b.gx + cc * cell, gy = b.gy + cr * cell, cx = gx + cell / 2, cy = gy + cell / 2;
           const v = code === 7 ? tufaVariant(cr, cc) : 0;
-          ctx.save(); ctx.translate(cx, cy); ctx.scale(asc, asc); ctx.translate(-cx, -cy);
-          drawTile(code, gx, gy, cell, 1, v);
-          ctx.restore();
+          if (code === 8) {
+            // Keep vent mount & brass lugs anchored during G>=2 anticipation; brighten only the inner aperture (CD-WF4-10 / W3-S1-03).
+            ctx.save();
+            ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
+            drawTile(8, gx, gy, cell, 1, 0);
+            ctx.fillStyle = 'rgba(175,255,244,' + (0.45 * aq).toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(cx, cy, cell * 0.24, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.save(); ctx.translate(cx, cy); ctx.scale(asc, asc); ctx.translate(-cx, -cy);
+            drawTile(code, gx, gy, cell, 1, v);
+            ctx.restore();
+          }
         }
         ctx.save();
         if (excl) clipExcludingCells(b, cell, excl);
@@ -6799,7 +6815,11 @@ function drawFx(now) {
         const v = code === 7 ? tufaVariant(cr, cc) : 0;
         const d = f.delayOf ? f.delayOf(i) : 0;
         if (Qw < d) {
-          drawTile(code, gx, gy, cell, 1, v);
+          if (code === 8) {
+            ctx.save(); ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
+            drawTile(8, gx, gy, cell, 1, 0);
+            ctx.restore();
+          } else drawTile(code, gx, gy, cell, 1, v);
           continue;
         }
         const QQ = clamp01((Qw - d) / Math.max(0.01, 1 - d));
@@ -6821,15 +6841,51 @@ function drawFx(now) {
             }
           }
         } else if (code === 8) {
-          // Spring Vent: buoyant upward aqua-gold surge bloom 1.0 -> 1.24 -> snap (wf-4 §1D)
-          if (QQ < 0.48) {
-            const sc = QQ < 0.22 ? 1 + 0.24 * easeOut(QQ / 0.22) : 1.24 * (1 - easeIn(clamp01((QQ - 0.22) / 0.26)));
-            const dy = -cell * 0.16 * easeOut(clamp01(QQ / 0.35));
-            if (sc > 0.02) {
-              ctx.save(); ctx.translate(cx, cy + dy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
-              drawTile(8, gx, gy, cell, 1, 0);
-              ctx.restore();
+          // Spring Vent opening (W3-S1-03 / W4-S1-02 / CD-WF3-01 / CD-WF4-10):
+          // Keep stone seat, brass collar & 4 cardinal lugs anchored inside [gx,gy,cell,cell] and retire them in place;
+          // lift ONLY buoyant aperture liquid & reflected light separately inside the cell seat.
+          if (QQ < 0.56) {
+            ctx.save();
+            ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
+            if (QQ < 0.48) {
+              const baseA = QQ <= 0.22 ? 1 : 1 - easeIn(clamp01((QQ - 0.22) / 0.26));
+              if (baseA > 0.02) drawTile(8, gx, gy, cell, baseA, 0);
             }
+            const surge = QQ < 0.22 ? easeOut(QQ / 0.22) : Math.max(0, 1 - easeIn(clamp01((QQ - 0.22) / 0.34)));
+            if (surge > 0.01) {
+              const rIn = cell * 0.245;
+              // 1. Aperture-masked luminous spring surge filling the inner bore
+              ctx.save();
+              ctx.beginPath(); ctx.arc(cx, cy, rIn, 0, Math.PI * 2); ctx.clip();
+              const ag = ctx.createRadialGradient(cx, cy, cell * 0.02, cx, cy, rIn);
+              ag.addColorStop(0, 'rgba(246,255,253,' + (0.95 * surge).toFixed(3) + ')');
+              ag.addColorStop(0.58, 'rgba(120,248,232,' + (0.78 * surge).toFixed(3) + ')');
+              ag.addColorStop(1, 'rgba(26,158,158,' + (0.28 * surge).toFixed(3) + ')');
+              ctx.fillStyle = ag;
+              ctx.fillRect(cx - rIn, cy - rIn, rIn * 2, rIn * 2);
+              ctx.restore();
+              // 2. Buoyant rising aqua liquid plume & specular water arc (strictly inside cell, leaving side/bottom lugs clear)
+              const lift = -cell * 0.14 * easeOut(clamp01(QQ / 0.35));
+              const py = cy + lift;
+              const rx = cell * (0.14 + 0.07 * surge), ry = cell * (0.18 + 0.10 * surge);
+              ctx.save();
+              ctx.translate(cx, py);
+              ctx.scale(1, ry / Math.max(1, rx));
+              const pg = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+              pg.addColorStop(0, 'rgba(235,255,252,' + (0.82 * surge).toFixed(3) + ')');
+              pg.addColorStop(0.6, 'rgba(116,244,228,' + (0.50 * surge).toFixed(3) + ')');
+              pg.addColorStop(1, 'rgba(116,244,228,0)');
+              ctx.fillStyle = pg;
+              ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+              ctx.restore();
+              ctx.strokeStyle = 'rgba(236,255,252,' + (0.78 * surge).toFixed(3) + ')';
+              ctx.lineWidth = Math.max(1.2, cell * 0.036);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.arc(cx, py, cell * (0.13 + 0.06 * surge), Math.PI * 1.12, Math.PI * 1.88);
+              ctx.stroke();
+            }
+            ctx.restore();
           }
         } else {
           // Glazed Ceramic (1..6): 1.08x porcelain flash swell -> fast easeIn inward snap-shrink (wf-4 §1D)
@@ -6843,9 +6899,11 @@ function drawFx(now) {
           }
         }
       }
-      // Pass 2 (lighter): single composite-op switch for flash highlights, vent surge coronas & pow(1-u, 2.2) cell glows
+      // Pass 2 (lighter): single composite-op switch for flash highlights, seated vent coronas & pow(1-u, 2.2) cell glows (clipped to basin)
       const glowSp = getGlowSprite();
+      const staticVentRing = liteFx() || !WATER.on || !ART.on;
       ctx.save();
+      ctx.beginPath(); ctx.rect(b.gx, b.gy, cell * 9, cell * 9); ctx.clip();
       if (excl) clipExcludingCells(b, cell, excl);
       ctx.globalCompositeOperation = 'lighter';
       for (let ci = 0; ci < f.cells.length; ci++) {
@@ -6855,11 +6913,20 @@ function drawFx(now) {
         const d = f.delayOf ? f.delayOf(i) : 0;
         if (Qw < d) continue;
         const QQ = clamp01((Qw - d) / Math.max(0.01, 1 - d));
-        if (code === 8 && QQ < 0.56) {
-          const va = Math.pow(clamp01(1 - QQ / 0.56), 1.8);
-          ctx.strokeStyle = 'rgba(145,252,232,' + (0.85 * va) + ')';
-          ctx.lineWidth = Math.max(2, cell * 0.09 * va);
-          ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, cell * (0.28 + 0.46 * easeOut(clamp01(QQ / 0.56))), 0, Math.PI * 2); ctx.stroke();
+        if (code === 8) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(x, y, cell, cell); ctx.clip();
+          if (QQ < 0.56) {
+            const va = Math.pow(clamp01(1 - QQ / 0.56), 1.6);
+            ctx.strokeStyle = 'rgba(145,252,232,' + (0.88 * va) + ')';
+            ctx.lineWidth = staticVentRing ? Math.max(2, cell * 0.06) : Math.max(1.8, cell * 0.07 * va);
+            const vRad = staticVentRing ? cell * 0.42 : cell * (0.18 + 0.14 * easeOut(clamp01(QQ / 0.56)));
+            ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, vRad, 0, Math.PI * 2); ctx.stroke();
+          }
+          const a = QQ < 0.14 ? QQ / 0.14 : Math.pow(clamp01(1 - (QQ - 0.14) / 0.86), 2.2);
+          if (a > 0.01) { ctx.globalAlpha = a * 0.52; ctx.drawImage(glowSp, x + cell * 0.18, y + cell * 0.18, cell * 0.64, cell * 0.64); }
+          ctx.restore();
+          continue;
         } else if (QQ < 0.42) {
           const sc = code === 7 ? (QQ < 0.14 ? 1 : 1 - easeIn(clamp01((QQ - 0.14) / 0.28)) * 0.65)
             : (QQ < 0.14 ? 1 + 0.08 * easeOut(QQ / 0.14) : 1.08 * (1 - easeIn(clamp01((QQ - 0.14) / 0.28))));
@@ -6994,14 +7061,17 @@ function drawFx(now) {
       ctx.restore();
     } else if (f.type === 'vent-pop') {
       const vc = f.i % 9, vr = Math.floor(f.i / 9);
-      const vx = b.gx + (vc + 0.5) * cell, vy = b.gy + (vr + 0.5) * cell;
+      const gx = b.gx + vc * cell, gy = b.gy + vr * cell;
+      const vx = gx + cell * 0.5, vy = gy + cell * 0.5;
       const a = (f.staticOnly ? 0.78 : 0.68) * (1 - Q);
       if (a > 0.01) {
         ctx.save();
+        ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
         if (!f.staticOnly) ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = 'rgba(130,250,232,' + a + ')';
-        ctx.lineWidth = f.staticOnly ? Math.max(2.2, cell * 0.065) : Math.max(1.8, cell * 0.07 * (1 - Q));
-        const rad = f.staticOnly ? cell * 0.44 : cell * (0.28 + 0.44 * easeOut(Q));
+        ctx.lineWidth = f.staticOnly ? Math.max(2.0, cell * 0.06) : Math.max(1.6, cell * 0.06 * (1 - Q));
+        // Full motion ripples inside the brass aperture bore so the 4 cardinal lugs stay crisp; static uses a fixed seat ring.
+        const rad = f.staticOnly ? cell * 0.42 : cell * (0.14 + 0.14 * easeOut(Q));
         ctx.beginPath(); ctx.arc(vx, vy, rad, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
@@ -7555,14 +7625,28 @@ function draw(now) {
       ctx.restore();
     }
   }
-  // Buoyant 240 ms Spring Vent spawn pop-in (0.3 -> 1.08 -> 1.0) over canonical cached sprite (CD-WF3-03 / W6-S5-03)
+  // Seated 240 ms Spring Vent arrival: stone seat, brass collar & 4 cardinal lugs stay registered inside their cell seat;
+  // buoyant aqua water swells inside the circular aperture peaking at q=0.62 (W3-S1-03 / W4-S1-02 / CD-WF3-01 / CD-WF4-10).
   if (activeVents) {
     for (let vi = 0; vi < activeVents.length; vi++) {
       const { f, q } = activeVents[vi], r = Math.floor(f.i / 9), c = f.i % 9;
-      const sc = q < 0.62 ? 0.3 + 0.78 * easeOut(q / 0.62) : 1.08 - 0.08 * easeOut((q - 0.62) / 0.38);
-      const vx = b.gx + (c + 0.5) * cell, vy = b.gy + (r + 0.5) * cell;
-      ctx.save(); ctx.translate(vx, vy); ctx.scale(sc, sc); ctx.translate(-vx, -vy);
-      drawTile(8, b.gx + c * cell, b.gy + r * cell, cell, 1, 0);
+      const gx = b.gx + c * cell, gy = b.gy + r * cell;
+      const vx = gx + cell * 0.5, vy = gy + cell * 0.5;
+      const baseA = easeOut(clamp01(q / 0.30));
+      const pulse = q < 0.62 ? easeOut(q / 0.62) : 1 - easeOut((q - 0.62) / 0.38);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
+      drawTile(8, gx, gy, cell, baseA, 0);
+      if (pulse > 0.01) {
+        const rIn = cell * 0.245;
+        ctx.beginPath(); ctx.arc(vx, vy, rIn, 0, Math.PI * 2); ctx.clip();
+        const rg = ctx.createRadialGradient(vx, vy, cell * 0.02, vx, vy, rIn);
+        rg.addColorStop(0, 'rgba(242,255,252,' + (0.90 * pulse).toFixed(3) + ')');
+        rg.addColorStop(0.55, 'rgba(128,248,232,' + (0.68 * pulse).toFixed(3) + ')');
+        rg.addColorStop(1, 'rgba(24,132,138,0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(vx - rIn, vy - rIn, rIn * 2, rIn * 2);
+      }
       ctx.restore();
     }
   }
