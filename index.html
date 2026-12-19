@@ -526,13 +526,24 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #sc-lightbox{z-index:25}
 #sc-lightbox .panel{width:min(860px,100%)}
 .lb-frame{background:#0B1A1E;border:1.5px solid #C9A23F;border-radius:10px;overflow:hidden;margin:0 0 10px;display:flex;align-items:center;justify-content:center;min-height:180px}
-.lb-frame img{display:block;width:100%;max-height:56vh;object-fit:contain}
+.lb-frame img{display:block;width:auto;max-width:100%;height:auto;max-height:56vh;object-fit:contain}
+.lb-copy{min-width:0}
 .lb-meta{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 4px}
 .lb-years{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-style:italic;font-size:.92em;letter-spacing:.06em;color:var(--color-muted)}
 .lb-badge{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:var(--color-surface);color:var(--color-text);border:1.5px solid var(--brass-ink);font-size:.76em;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
 .lb-badge[hidden]{display:none}
 .lb-pos{font-size:.82em;font-weight:700;color:var(--color-muted);font-variant-numeric:tabular-nums}
 .lb-cap{margin:4px 0 0;line-height:1.45}
+@media (max-height:520px),(max-width:420px){
+  .lb-frame{min-height:0;margin:0 0 6px}
+  #sc-lightbox .panel-foot{gap:6px}
+  #sc-lightbox .panel-foot button{flex:1 1 auto;min-width:min-content;padding:6px 7px;font-size:.86em;overflow-wrap:normal;word-break:normal}
+}
+@media (max-height:360px) and (min-width:500px){
+  #sc-lightbox .panel-body{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:8px 12px;align-items:start}
+  #sc-lightbox .lb-frame{margin:0;min-height:0}
+  #sc-lightbox .lb-frame img{max-height:calc(100vh - var(--ins-t,0px) - var(--ins-b,0px) - 152px);min-height:76px;width:auto;max-width:100%;height:auto}
+}
 #sc-fact{z-index:25}
 .fact-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:.88em;color:var(--color-muted)}
 
@@ -930,8 +941,10 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
     <div class="panel-head"><h2 id="lb-title">Era Postcard</h2><button class="btn-close" id="lb-close" type="button" aria-label="Close postcard" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
       <div class="lb-frame"><img id="lb-img" alt=""></div>
-      <div class="lb-meta"><span class="lb-years" id="lb-years"></span><span class="lb-badge" id="lb-badge" hidden>Preview</span><span class="lb-pos" id="lb-pos"></span></div>
-      <p class="lb-cap" id="lb-cap"></p>
+      <div class="lb-copy">
+        <div class="lb-meta"><span class="lb-years" id="lb-years"></span><span class="lb-badge" id="lb-badge" hidden>Preview</span><span class="lb-pos" id="lb-pos"></span></div>
+        <p class="lb-cap" id="lb-cap"></p>
+      </div>
     </div>
     <div class="row panel-foot"><button type="button" id="lb-prev">Previous era</button><button type="button" id="lb-next">Next era</button><button type="button" id="lb-done">Close</button></div>
   </div>
@@ -4629,17 +4642,17 @@ const ERA_SKY = { title: ['#20475A', '#C98F6A'], ancient: ['#4B6A6E', '#E3C9A8']
 // Pre-tile basin water tints (strictly applied BEFORE placed tiles so the 6 glazes stay 100% invariant, CD-WF2-02)
 const ERA_LIGHT = { ancient: ['rgba(255,190,150,.05)', 'soft-light'], roaring: ['rgba(24,34,76,.18)', 'multiply'], revival: ['rgba(180,100,72,.10)', 'multiply'],
   modern: ['rgba(255,190,110,.05)', 'soft-light'], 'gilded-spa': ['rgba(255,200,170,.04)', 'soft-light'] };
-// Per-era framing table tuned to each painting's camera perspective (CD-WF2-01 / W6-S4-05):
-// Keeps the 1933 Army & Navy Hospital spire unobstructed on desktop and dials portrait zoom to 1.04x-1.08x so human-scale street cues stay legible.
+// Per-era framing table tuned to each painting's camera perspective and portrait safe margins (CD-WF2-01 / CD-WF3-07 / W3-S3-01):
+// Keeps the 1933 Army & Navy Hospital spire unobstructed across landscape & portrait sky gaps and exposes recognizable street/creek anchors in the stable lower margin.
 const ERA_CROP = {
   title:        { land: [0.50, 0.30, 1.00, 0.50, 0.30], port: [0.55, 0.42, 1.04, 0.50, 0.42], hero: '50% 42%' },
-  ancient:      { land: [0.50, 0.52, 1.04, 0.50, 0.52], port: [0.58, 0.58, 1.06, 0.50, 0.56], hero: '55% 62%' },
-  frontier:     { land: [0.48, 0.56, 1.04, 0.50, 0.56], port: [0.44, 0.54, 1.08, 0.50, 0.54], hero: '48% 58%' },
-  'gilded-spa': { land: [0.52, 0.56, 1.04, 0.50, 0.56], port: [0.58, 0.58, 1.08, 0.50, 0.58], hero: '54% 58%' },
-  roaring:      { land: [0.50, 0.46, 1.04, 0.50, 0.46], port: [0.46, 0.44, 1.08, 0.50, 0.42], hero: '46% 32%' },
-  midcentury:   { land: [0.50, 0.08, 1.02, 0.50, 0.08], port: [0.74, 0.46, 1.06, 0.50, 0.46], hero: '62% 38%' },
-  revival:      { land: [0.50, 0.08, 1.02, 0.50, 0.08], port: [0.74, 0.46, 1.06, 0.50, 0.46], hero: '62% 38%' },
-  modern:       { land: [0.50, 0.08, 1.02, 0.50, 0.08], port: [0.74, 0.46, 1.06, 0.50, 0.46], hero: '62% 38%' },
+  ancient:      { land: [0.50, 0.52, 1.04, 0.50, 0.52], port: [0.74, 0.88, 1.10, 0.50, 0.88], hero: '55% 62%' },
+  frontier:     { land: [0.48, 0.56, 1.04, 0.50, 0.56], port: [0.74, 0.90, 1.06, 0.50, 0.90], hero: '48% 58%' },
+  'gilded-spa': { land: [0.52, 0.56, 1.04, 0.50, 0.56], port: [0.86, 0.00, 1.08, 0.50, 0.00], hero: '54% 58%' },
+  roaring:      { land: [0.50, 0.46, 1.04, 0.50, 0.46], port: [0.45, 0.14, 1.14, 0.50, 0.03], hero: '46% 32%' },
+  midcentury:   { land: [0.50, 0.00, 1.02, 0.50, 0.00], port: [0.605, 0.00, 1.08, 0.50, 0.00], hero: '62% 38%' },
+  revival:      { land: [0.50, 0.00, 1.02, 0.50, 0.00], port: [0.605, 0.00, 1.08, 0.50, 0.00], hero: '62% 38%' },
+  modern:       { land: [0.50, 0.00, 1.02, 0.50, 0.00], port: [0.605, 0.00, 1.12, 0.50, 0.00], hero: '62% 38%' },
 };
 // Calm midday outer value attenuation (+0.08..0.12 on sunlit eras, 0 on dark roaring; zero ctx.filter blur per CD-WF2-01)
 const ERA_ATTEN = { ancient: 0.04, frontier: 0.09, 'gilded-spa': 0.10, roaring: 0, midcentury: 0.12, revival: 0.02, modern: 0.09 };
@@ -4671,25 +4684,42 @@ function drawEraBg(g, id, W, H) { // procedural fallback: real ridge profile, to
   }
 }
 // Painted backdrops preserve all eight bespoke Hot Springs vistas (Maurice, Fordyce, Quapaw, 1933 Army & Navy Hospital, 1924 Arlington Hotel, and early valley/street scenes).
+// Select the stable per-era crop for the current orientation and safe-area margins (never depends on aim, tip, or score; CD-WF3-07).
+function bgCropFor(cropId, land) {
+  const entry = ERA_CROP[cropId] || ERA_CROP.ancient;
+  const base = entry[land ? 'land' : 'port'];
+  if (land || cropId === 'title' || !VW) return base;
+  const safeL = Math.max(INS.l || 0, edgeGuard()), safeR = Math.max(INS.r || 0, edgeGuard());
+  if (safeL === safeR) return base;
+  const shift = Math.max(-0.06, Math.min(0.06, (safeL - safeR) / (2 * VW)));
+  return [base[0], base[1], base[2], Math.max(0.35, Math.min(0.65, base[3] + shift)), base[4]];
+}
 // Cover-fit, zoomed by `zoom`, placing image point (fx, fy) at screen point (sx, sy) as far as the edges allow.
-function drawPainted(g, im, W, H, fx, fy, zoom = 1, sx = 0.5, sy = 0.5) {
-  const s = Math.max(W / im.naturalWidth, H / im.naturalHeight) * zoom, dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+function drawPaintedRect(im, W, H, fx, fy, zoom = 1, sx = 0.5, sy = 0.5) {
+  const nw = im.naturalWidth || 1600, nh = im.naturalHeight || 1000;
+  const s = Math.max(W / nw, H / nh) * zoom, dw = nw * s, dh = nh * s;
   const x = Math.min(0, Math.max(W - dw, W * sx - dw * fx)), y = Math.min(0, Math.max(H - dh, H * sy - dh * fy));
-  g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, dw, dh);
+  return { x, y, dw, dh, s, nw, nh };
+}
+function drawPainted(g, im, W, H, fx, fy, zoom = 1, sx = 0.5, sy = 0.5) {
+  const r = drawPaintedRect(im, W, H, fx, fy, zoom, sx, sy);
+  g.imageSmoothingQuality = 'high'; g.drawImage(im, r.x, r.y, r.dw, r.dh);
+  return r;
 }
 function ensureBg(id) {
   const name = id === 'title' ? 'title-hero' : 'era-' + id, art = artReady(name);
   ART.activeBackdrop = name;
   if (art) touchBackdrop(name);
   else loadArt(name);
-  // Hold the previously painted era backdrop while the incoming era WebP decodes (zero Monopoly-box flash)
+  // Hold the previously painted era backdrop while the incoming era WebP decodes (zero fallback flash)
   const holdPrev = !art ? holdBackdrop() : '';
   const drawName = art ? name : holdPrev;
   const land = LAY ? !!LAY.land : (VW > VH * 1.05);
   const side = SAVE.settings.traySide === 'left' ? 'left' : 'right';
   const sl0 = LAY && LAY.slots ? Math.round(LAY.slots[0].x) + ',' + Math.round(LAY.slots[0].y) : '';
+  const insKey = (INS.l || 0) + ',' + (INS.r || 0) + ',' + edgeGuard();
   const spAct = (id !== 'title' && S && S.mode === 'springs') ? springsAct(S.springs || 0) : 0;
-  const key = id + '|' + spAct + '|' + VW + 'x' + VH + '|' + DPR + '|' + drawName + '|' + land + '|' + side + '|' + sl0;
+  const key = id + '|' + spAct + '|' + VW + 'x' + VH + '|' + DPR + '|' + drawName + '|' + land + '|' + side + '|' + sl0 + '|' + insKey;
   if (bgKey === key) return;
   bgKey = key;
   const BD = Math.min(DPR, 1.25); // the backdrop is an upscaled painting: no need for full device resolution
@@ -4698,7 +4728,7 @@ function ensureBg(id) {
   const g = bgCache.getContext('2d'); g.setTransform(BD, 0, 0, BD, 0, 0);
   if (drawName) {
     const cropId = drawName === 'title-hero' ? 'title' : drawName.replace(/^era-/, '');
-    const cr = (ERA_CROP[cropId] || ERA_CROP.ancient)[land ? 'land' : 'port'];
+    const cr = bgCropFor(cropId, land);
     drawPainted(g, ART.img[drawName], VW, VH, cr[0], cr[1], cr[2], cr[3], cr[4]);
     if (id !== 'title' && drawName !== 'title-hero') ART.lastEraPainted = drawName;
   } else { ART.fallbackDraws++; drawEraBg(g, id, VW, VH); }
@@ -5368,7 +5398,10 @@ function drawInfo(now) {
       const full = era.name + ' · ' + era.years + ' · ' + goalText() + nextNote;
       const noYears = era.name + ' · ' + goalText() + nextNote;
       const tight = era.name + ' · ' + goalText() + shortNext;
-      cands = LAY.short ? [noYears, tight, era.name + ' · ' + goalText()] : [full, noYears, tight];
+      const eraNum = 'Era ' + (S.era + 1);
+      cands = LAY.short
+        ? [noYears, tight, era.name + ' · ' + goalText(), era.name, eraNum + ' · ' + goalText(), eraNum]
+        : [full, noYears, tight, era.name + ' · ' + goalText(), era.name, eraNum];
     }
     drawFittedCaption(cands, C, big);
   } else {
@@ -5422,7 +5455,7 @@ function drawInfo(now) {
       if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rShown) > maxRightW) {
         const number = S.mode==='springs' ? 'Act '+springsAct(S.springs||0) : 'Era '+(S.era+1);
         rShown = tier ? tier+' · '+number : number;
-        if (measureW('700 '+rfs+'px '+FONT_DISPLAY,rShown)>maxRightW) rShown=tier||number;
+        if (measureW('700 '+rfs+'px '+FONT_DISPLAY,rShown)>maxRightW) rShown = S.mode === 'classic' ? number : (tier || number);
       }
     }
     text(rShown, rx, I.y + (big ? 15 : 13), rfs, '#FFFFFF', 'right', 'display', '700');
@@ -9412,10 +9445,12 @@ function renderLightbox() {
   const img = $('lb-img');
   img.alt = e.name + ' (' + e.years + ') painted Hot Springs panorama.';
   if (ART.on && !ART.failed.includes(eraName)) {
+    img.onload = () => { const pb = $('sc-lightbox').querySelector('.panel-body'); if (pb) syncScrollCue(pb); };
     img.src = 'assets/' + eraName + '.webp';
     img.style.display = '';
     if (img.decode) img.decode().catch(() => {});
   } else {
+    img.onload = null;
     img.removeAttribute('src');
     img.style.display = 'none';
   }
@@ -9446,6 +9481,7 @@ function stepLightbox(delta) {
   const lb = UI.lightbox; if (!lb || lb.list.length <= 1) return;
   lb.pos = (lb.pos + delta + lb.list.length) % lb.list.length;
   const st = renderLightbox();
+  const pb = $('sc-lightbox').querySelector('.panel-body'); if (pb) { pb.scrollTop = 0; syncScrollCue(pb); }
   sfx('click', { dir: delta > 0 ? 1 : -1 });
   retireSpeech();
   announce(st.spoken, { replace: true });
