@@ -1272,6 +1272,47 @@ function jointlyPlaceable(board, ids) {
   };
   return go(board, ordered);
 }
+function goalMetValues(board, mode, goal, springs, groups) {
+  if (mode === 'springs') return springs >= 47;
+  if (mode !== 'trail' || typeof goal !== 'string' || !goal) return false;
+  if (goal === 'stones') return count(board, 7) === 0;
+  if (goal === 'vents') return count(board, 8) === 0;
+  if (goal === 'stones+vents') return count(board, 7) === 0 && count(board, 8) === 0;
+  if (goal.startsWith('lines:')) { const n = +goal.slice(6); return Number.isInteger(n) && n > 0 && groups >= n; }
+  return false;
+}
+function trayCanWin(board, ids, mode, goal, springs, groups) {
+  if (mode !== 'springs' && mode !== 'trail') return false;
+  if (!board || !ids || !ids.length) return false;
+  if (goalMetValues(board, mode, goal, springs | 0, groups | 0)) return true;
+  let budget = 2500;
+  const go = (b, left, sp, grCount) => {
+    if (mode === 'springs' && sp + count(b, 8) < 47) return false;
+    if (!left.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      if (left.indexOf(left[i]) < i) continue;
+      const p = PIECES[left[i]], rest = left.filter((_, j) => j !== i);
+      for (let r = 0; r <= 9 - p.h; r++) for (let c = 0; c <= 9 - p.wd; c++) {
+        if (!canPlace(b, p.id, r, c)) continue;
+        if (--budget < 0) return false;
+        const nb = b.slice();
+        for (const [dr, dc] of p.cells) nb[(r + dr) * 9 + c + dc] = p.color;
+        const clears = findClears(nb);
+        let vents = 0;
+        if (clears.length) {
+          const gone = new Set();
+          for (const gr of clears) for (const x of gr.cells) gone.add(x);
+          gone.forEach(x => { if (nb[x] === 8) vents++; nb[x] = 0; });
+        }
+        const nextSp = sp + vents, nextGr = grCount + clears.length;
+        if (goalMetValues(nb, mode, goal, nextSp, nextGr)) return true;
+        if (rest.length && go(nb, rest, nextSp, nextGr)) return true;
+      }
+    }
+    return false;
+  };
+  return go(board, ids, springs | 0, groups | 0);
+}
 function dealTray(g) {
   const biggest = () => { let slot = 0; g.tray.forEach((t, i) => { if (PIECES[t.id].n > PIECES[g.tray[slot].id].n) slot = i; }); return slot; };
   if (g.mode === 'trail') {
@@ -1360,13 +1401,7 @@ function spawnVent(g, cap) {
   return -1;
 }
 function goalMet(g) {
-  if (g.mode === 'springs') return g.springs >= 47;
-  if (g.mode !== 'trail' || typeof g.goal !== 'string' || !g.goal) return false;
-  if (g.goal === 'stones') return count(g.board, 7) === 0;
-  if (g.goal === 'vents') return count(g.board, 8) === 0;
-  if (g.goal === 'stones+vents') return count(g.board, 7) === 0 && count(g.board, 8) === 0;
-  if (g.goal.startsWith('lines:')) { const n = +g.goal.slice(6); return Number.isInteger(n) && n > 0 && g.groups >= n; }
-  return false;
+  return goalMetValues(g.board, g.mode, g.goal, g.springs | 0, g.groups | 0);
 }
 function checkEnd(g) {
   if (goalMet(g)) { g.won = true; g.over = true; return; }
@@ -4916,10 +4951,14 @@ function slotReserve(k) {
   const sl = LAY && LAY.slots && LAY.slots[k], t = S.tray && S.tray[k];
   if (!sl || !t) return 0;
   const fs = trayFitState();
-  if (fs.fits[k] && !fs.doomed) return 0;
   const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
-  const pillH = sl.h < 65 ? 16 : big ? 23 : 20;
-  return pillH + 4;
+  const pillH = sl.h < 65 ? 18 : big ? 23 : 20;
+  if (!fs.fits[k]) return pillH + 4;
+  if (!fs.doomed) return 0;
+  if (!LAY.land) return pillH + 4;
+  let lastOcc = -1;
+  for (let i = 0; i < 3; i++) if (S.tray[i]) lastOcc = i;
+  return k === lastOcc ? pillH + 4 : 0;
 }
 function slotPieceGeom(k, reserveBottom = slotReserve(k)) {
   const sl = LAY.slots[k], t = S.tray[k];
@@ -4943,7 +4982,7 @@ function slotPieceGeom(k, reserveBottom = slotReserve(k)) {
     (sl.h - LAY.trayPad) / rows, (availH - (reserveBottom ? Math.min(LAY.trayPad, 12) : LAY.trayPad)) / p.h);
   return { s, x: sl.x + (sl.w - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
 }
-let fitSigA = -1, fitSigB = -1, fitSigTray = '', fitSigOver = false, fitCache = [true, true, true], doomCache = false;
+let fitSigA = -1, fitSigB = -1, fitSigTray = '', fitSigOver = false, fitSigMeta = '', fitCache = [true, true, true], doomCache = false, canWinCache = false;
 function boardOccHash(b) {
   let h1 = 2166136261 >>> 0, h2 = 5381 >>> 0;
   if (b) {
@@ -4955,29 +4994,49 @@ function boardOccHash(b) {
   }
   return [h1, h2];
 }
+function boardStateHash(b) {
+  let h1 = 2166136261 >>> 0, h2 = 5381 >>> 0;
+  if (b) {
+    for (let i = 0; i < 81; i++) {
+      const v = b[i] | 0;
+      h1 = Math.imul(h1 ^ v, 16777619) >>> 0;
+      h2 = (((h2 << 5) + h2) ^ (v + i * 17)) >>> 0;
+    }
+  }
+  return [h1, h2];
+}
 function trayFitState() {
   const b = S.board;
-  const [h1, h2] = boardOccHash(b);
+  const [h1, h2] = boardStateHash(b);
   const t0 = S.tray[0] ? S.tray[0].id : '', t1 = S.tray[1] ? S.tray[1].id : '', t2 = S.tray[2] ? S.tray[2].id : '';
   const ts = t0 + '|' + t1 + '|' + t2, ov = !!S.over;
-  if (h1 === fitSigA && h2 === fitSigB && ts === fitSigTray && ov === fitSigOver) {
-    return { fits: fitCache, doomed: doomCache };
+  const meta = (S.mode || '') + '|' + (S.goal || '') + '|' + (S.springs | 0) + '|' + (S.groups | 0);
+  if (h1 === fitSigA && h2 === fitSigB && ts === fitSigTray && ov === fitSigOver && meta === fitSigMeta) {
+    return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
   }
-  fitSigA = h1; fitSigB = h2; fitSigTray = ts; fitSigOver = ov;
+  fitSigA = h1; fitSigB = h2; fitSigTray = ts; fitSigOver = ov; fitSigMeta = meta;
   const f0 = t0 && b ? fitsAnywhere(b, t0) : true;
   const f1 = t1 && b ? fitsAnywhere(b, t1) : true;
   const f2 = t2 && b ? fitsAnywhere(b, t2) : true;
   fitCache = [f0, f1, f2];
-  if (!b || ov) {
-    doomCache = false;
-  } else {
+  canWinCache = false;
+  doomCache = false;
+  if (b && !ov) {
     const ids = [];
     if (t0) ids.push(t0);
     if (t1) ids.push(t1);
     if (t2) ids.push(t2);
-    doomCache = ids.length >= 2 && f0 && f1 && f2 ? !jointlyPlaceable(b, ids) : false;
+    const allFit = f0 && f1 && f2;
+    if (ids.length >= 2 && allFit) {
+      if (!jointlyPlaceable(b, ids)) {
+        canWinCache = trayCanWin(b, ids, S.mode, S.goal, S.springs | 0, S.groups | 0);
+        doomCache = !canWinCache;
+      }
+    } else if (ids.length >= 1 && !allFit && (S.mode === 'springs' || S.mode === 'trail')) {
+      canWinCache = trayCanWin(b, ids, S.mode, S.goal, S.springs | 0, S.groups | 0);
+    }
   }
-  return { fits: fitCache, doomed: doomCache };
+  return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
 }
 const TRAY_DEAL = [null, null, null], TRAY_RET = [null, null, null], TRAY_NUD = [null, null, null];
 function drawTray(now) {
@@ -5000,17 +5059,19 @@ function drawTray(now) {
     const isReturn = !!(t && UI.drag && UI.drag.moved && UI.drag.slot === k && inReturnWell(UI.drag));
     const selected = isSel || isHint;
     const fits = fitState.fits[k];
-    const danger = !!(t && (!fits || doomed));
+    const blocked = !!(t && !fits);
+    const collective = !!(t && fits && doomed);
     const cx = sl.x + sl.w / 2, cy = sl.y + sl.h / 2;
     // Recessed dark bathhouse-glass tray well (0.72 opacity so sunlit backdrops never bleed through, W6-S4-03)
     const wx = sl.x + 3, wy = sl.y + 3, ww = sl.w - 6, wh = sl.h - 6, wr = Math.min(16, wh * 0.14);
-    ctx.fillStyle = isHint ? 'rgba(18,52,54,.82)' : isReturn ? 'rgba(24,46,44,.78)' : isSel ? 'rgba(28,48,42,.80)' : danger ? 'rgba(34,16,18,.78)' : 'rgba(6,20,24,.72)';
+    ctx.fillStyle = isHint ? 'rgba(18,52,54,.82)' : isReturn ? 'rgba(24,46,44,.78)' : isSel ? 'rgba(28,48,42,.80)' : blocked ? 'rgba(34,16,18,.78)' : 'rgba(6,20,24,.72)';
     rr(ctx, wx, wy, ww, wh, wr); ctx.fill();
     const igKey = 'slot' + k;
     let ig = GRAD_CACHE[igKey];
     if (!ig) { ig = ctx.createLinearGradient(0, wy, 0, wy + wh * 0.3); ig.addColorStop(0, 'rgba(0,0,0,.38)'); ig.addColorStop(1, 'rgba(0,0,0,0)'); GRAD_CACHE[igKey] = ig; }
     ctx.fillStyle = ig; rr(ctx, wx, wy, ww, wh * 0.3, wr); ctx.fill();
-    // Reserved accent ownership (CD-WF2-05): Ivory-Aqua #E8FFF9 = Hint, Coral-Crimson #FF6B5B dashed = Doomed/No-Room, Gold = Selected
+    // Reserved accent ownership (CD-WF2-05, CD-WF2-11, W2-P-N01):
+    // Ivory-Aqua = Hint, Dashed Coral = individually blocked (!fits), Solid Warm Amber + shared bracket = collective risk (doomed), Gold = Selected
     ctx.save();
     if (isHint) {
       ctx.strokeStyle = 'rgba(232,255,249,.95)'; ctx.lineWidth = 2.5;
@@ -5030,10 +5091,13 @@ function drawTray(now) {
     } else if (isSel) {
       ctx.strokeStyle = 'rgba(247,207,98,.95)'; ctx.lineWidth = 2.5;
       rr(ctx, wx, wy, ww, wh, wr); ctx.stroke();
-    } else if (danger) {
+    } else if (blocked) {
       ctx.strokeStyle = 'rgba(255,107,91,.92)'; ctx.lineWidth = 2.2; ctx.setLineDash([6, 4]);
       rr(ctx, wx, wy, ww, wh, wr); ctx.stroke();
       ctx.setLineDash([]);
+    } else if (collective) {
+      ctx.strokeStyle = 'rgba(242,165,65,.78)'; ctx.lineWidth = 1.8;
+      rr(ctx, wx, wy, ww, wh, wr); ctx.stroke();
     } else if (k === 0 && t && S.placed === 0 && !UI.drag && UI.sel < 0 && !UI.hint && (UI.inviteSlot === 0 || (UI.tip && (UI.tip.cur === 'goal' || UI.tip.cur === 'verb')))) {
       const p = red ? 0.55 : 0.42 + 0.36 * (0.5 + 0.5 * Math.sin(tNow / 340));
       ctx.strokeStyle = 'rgba(247,207,98,' + p.toFixed(3) + ')'; ctx.lineWidth = 2.6;
@@ -5060,8 +5124,8 @@ function drawTray(now) {
       }
       continue;
     }
-    const pillH = sl.h < 65 ? 16 : big ? 23 : 20;
-    const p = PIECES[t.id], gm = slotPieceGeom(k, danger ? pillH + 4 : 0);
+    const pillH = sl.h < 65 ? 18 : big ? 23 : 20;
+    const p = PIECES[t.id], gm = slotPieceGeom(k, slotReserve(k));
     if (UI.drag && UI.drag.slot === k && UI.drag.moved) {
       if (isReturn) drawPiece(t.id, gm.x, gm.y, gm.s, 0.24);
       continue;
@@ -5132,27 +5196,95 @@ function drawTray(now) {
     if (sx !== 1 || sy !== 1 || dy) { ctx.translate(pcx, pcy + dy); ctx.scale(sx, sy); ctx.translate(-pcx, -pcy); }
     drawPiece(t.id, gm.x, gm.y, gm.s, (fits ? 1 : 0.3) * dealAlpha);
     ctx.restore();
-    if (!fits || doomed) {
+    if (!fits) {
       let pillFs = big && pillH >= 20 ? 14 : 12;
       const maxPw = Math.max(44, sl.w - 8);
-      const canCoachUndo = fits && doomed && undoAvail();
-      const opts = !fits ? ['! no room']
-        : canCoachUndo ? ['! won’t all fit · Undo', '! won’t fit · Undo', '! Undo to fit', '! won’t fit']
-        : (sl.w < 100 ? ['! won’t fit'] : ['! won’t all fit', '! won’t fit']);
-      let label = opts[opts.length - 1], lw = 0;
-      outerPill: for (let oi = 0; oi < opts.length; oi++) {
-        const cand = opts[oi];
-        for (let fs = pillFs; fs >= 12; fs--) {
-          const w = measureW('700 ' + fs + 'px ' + FONT_SANS, cand);
-          if (w + 14 <= maxPw) { label = cand; pillFs = fs; lw = w; break outerPill; }
-        }
-      }
-      if (!lw) { pillFs = 12; lw = measureW('700 12px ' + FONT_SANS, label); }
-      const pw = Math.min(maxPw, Math.max(lw + 14, !fits ? 80 : (sl.w < 100 ? 80 : 92)));
+      const label = '! no room';
+      let lw = measureW('700 ' + pillFs + 'px ' + FONT_SANS, label);
+      if (lw + 14 > maxPw && pillFs > 12) { pillFs = 12; lw = measureW('700 12px ' + FONT_SANS, label); }
+      const pw = Math.min(maxPw, Math.max(lw + 14, 80));
       const px = cx - pw / 2, py = sl.y + sl.h - pillH - 4;
       ctx.fillStyle = 'rgba(42,14,16,.88)'; rr(ctx, px, py, pw, pillH, pillH / 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,107,91,.85)'; ctx.lineWidth = 1.2; rr(ctx, px + 0.6, py + 0.6, pw - 1.2, pillH - 1.2, pillH / 2 - 0.6); ctx.stroke();
       text(label, cx, py + pillH / 2, pillFs, '#FFD9D4', 'center', 'sans', '700', false);
+    }
+  }
+  // Collective tray risk (W2-P-N01 / CD-WF2-11): ONE shared solid grouping bracket + ONE complete warning keeping "all"
+  if (doomed) {
+    const occ = [0, 1, 2].filter(k => S.tray[k]);
+    if (occ.length >= 2) {
+      const big = !!SAVE.settings.bigText;
+      const canCoachUndo = undoAvail();
+      const pickSharedLabel = (opts, maxPw, startFs) => {
+        let label = opts[opts.length - 1], fs = 12, lw = 0;
+        outerColl: for (let oi = 0; oi < opts.length; oi++) {
+          const cand = opts[oi];
+          for (let f = startFs; f >= 12; f--) {
+            const w = measureW('700 ' + f + 'px ' + FONT_SANS, cand);
+            if (w + 16 <= maxPw) { label = cand; fs = f; lw = w; break outerColl; }
+          }
+        }
+        if (!lw) lw = measureW('700 12px ' + FONT_SANS, label);
+        return { label, fs, lw };
+      };
+      if (!LAY.land) {
+        const leftX = LAY.slots[0].x + 3, rightX = LAY.slots[2].x + LAY.slots[2].w - 3, spanW = rightX - leftX;
+        const sl0 = LAY.slots[occ[0]], slN = LAY.slots[occ[occ.length - 1]];
+        const pillH = sl0.h < 65 ? 18 : big ? 23 : 20;
+        const py = sl0.y + sl0.h - pillH - 4, by = py - 3;
+        const c0 = sl0.x + sl0.w / 2, cN = slN.x + slN.w / 2;
+        ctx.save();
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        const traceBr = () => {
+          ctx.beginPath();
+          ctx.moveTo(c0, by); ctx.lineTo(cN, by);
+          for (let j = 0; j < occ.length; j++) {
+            const tx = LAY.slots[occ[j]].x + LAY.slots[occ[j]].w / 2;
+            ctx.moveTo(tx, by); ctx.lineTo(tx, by - 5);
+          }
+        };
+        ctx.strokeStyle = 'rgba(8,24,28,.88)'; ctx.lineWidth = 4; traceBr(); ctx.stroke();
+        ctx.strokeStyle = '#F7CF62'; ctx.lineWidth = 2; traceBr(); ctx.stroke();
+        const opts = canCoachUndo
+          ? ['These won’t all fit · Undo', 'Won’t all fit · Undo', 'Can’t fit all · Undo']
+          : ['These won’t all fit', 'Won’t all fit', 'Can’t fit all'];
+        const maxPw = Math.max(88, spanW - 4);
+        const { label, fs, lw } = pickSharedLabel(opts, maxPw, big && pillH >= 20 ? 14 : 12);
+        const pw = Math.min(maxPw, Math.max(lw + 18, 108));
+        const midX = (c0 + cN) / 2;
+        const px = Math.max(leftX + 2, Math.min(rightX - pw - 2, midX - pw / 2));
+        ctx.fillStyle = 'rgba(8,24,28,.94)'; rr(ctx, px, py, pw, pillH, pillH / 2); ctx.fill();
+        ctx.strokeStyle = '#F2A541'; ctx.lineWidth = 1.6; rr(ctx, px + 0.8, py + 0.8, pw - 1.6, pillH - 1.6, pillH / 2 - 0.8); ctx.stroke();
+        text(label, px + pw / 2, py + pillH / 2, fs, '#FFF4D2', 'center', 'sans', '700', false);
+        ctx.restore();
+      } else {
+        const topSl = LAY.slots[occ[0]], botSl = LAY.slots[occ[occ.length - 1]];
+        const bx = topSl.x + 5, y0 = topSl.y + topSl.h * 0.28, y1 = botSl.y + botSl.h * 0.72;
+        ctx.save();
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        const traceVBr = () => {
+          ctx.beginPath();
+          ctx.moveTo(bx, y0); ctx.lineTo(bx, y1);
+          for (let j = 0; j < occ.length; j++) {
+            const ty = LAY.slots[occ[j]].y + LAY.slots[occ[j]].h * 0.5;
+            ctx.moveTo(bx, ty); ctx.lineTo(bx + 7, ty);
+          }
+        };
+        ctx.strokeStyle = 'rgba(8,24,28,.88)'; ctx.lineWidth = 4; traceVBr(); ctx.stroke();
+        ctx.strokeStyle = '#F7CF62'; ctx.lineWidth = 2; traceVBr(); ctx.stroke();
+        const pillH = botSl.h < 65 ? 18 : big ? 23 : 20;
+        const maxPw = Math.max(44, botSl.w - 8);
+        const opts = canCoachUndo
+          ? ['These won’t all fit · Undo', 'Won’t all fit · Undo', 'Can’t fit all · Undo', 'Can’t fit all']
+          : ['These won’t all fit', 'Won’t all fit', 'Can’t fit all'];
+        const { label, fs, lw } = pickSharedLabel(opts, maxPw, big && pillH >= 20 ? 14 : 12);
+        const pw = Math.min(maxPw, Math.max(lw + 16, 78));
+        const px = botSl.x + (botSl.w - pw) / 2, py = botSl.y + botSl.h - pillH - 4;
+        ctx.fillStyle = 'rgba(8,24,28,.94)'; rr(ctx, px, py, pw, pillH, pillH / 2); ctx.fill();
+        ctx.strokeStyle = '#F2A541'; ctx.lineWidth = 1.6; rr(ctx, px + 0.8, py + 0.8, pw - 1.6, pillH - 1.6, pillH / 2 - 0.8); ctx.stroke();
+        text(label, px + pw / 2, py + pillH / 2, fs, '#FFF4D2', 'center', 'sans', '700', false);
+        ctx.restore();
+      }
     }
   }
 }
@@ -6917,7 +7049,8 @@ function boardSummary() {
   }
   if (near.length) parts.push('Nearly full: ' + near.slice(0, 4).join(', ') + '.');
   if (S.mode === 'trail') {
-    parts.push('Tray: ' + S.tray.map((t,k) => (k+1) + ' ' + (t ? trailPieceDesc(t.id) : 'empty')).join('; ') + '.');
+    const doomMsg = trayDoomed() ? (undoAvail() ? 'Not all of these pieces will fit — undo to rethink. ' : 'Not all of these pieces will fit. ') : '';
+    parts.push(doomMsg + 'Tray: ' + S.tray.map((t,k) => (k+1) + ' ' + (t ? trailPieceDesc(t.id) + (fitsAnywhere(S.board, t.id) ? '' : ' (no room)') : 'empty')).join('; ') + '.');
     if (UI.ghost) parts.push('Piece ' + (UI.ghost.slot + 1) + '. ' + ghostDesc(UI.ghost));
     parts.push('H reads the clue. Enter confirms an aim. Escape cancels or pauses.');
   } else parts.push(trayDesc());
@@ -7018,8 +7151,10 @@ function doPlace(slot, r, c) {
   }
   const deadNow = S.tray.filter(x => x && !fitsAnywhere(S.board, x.id)).length;
   const deadBefore = res.newRound ? 0 : snap.tray.filter((x, k) => x && k !== slot && !fitsAnywhere(snap.board, x.id)).length;
-  const newlyDoomed = !UI.doomed && trayDoomed();
-  if (!S.over && (deadNow > deadBefore || newlyDoomed)) sfx('warn', { at: res.G ? 0.62 : 0.16 });
+  const fitNow = trayFitState();
+  const newlyDoomed = !UI.doomed && fitNow.doomed;
+  UI.doomed = fitNow.doomed;
+  if (!S.over && !fitNow.canWin && (deadNow > deadBefore || newlyDoomed)) sfx('warn', { at: res.G ? 0.62 : 0.16 });
   if (S.mode !== 'trail' && !res.G && S.heat < snap.heat && hintOnce('cool')) toast('The water cooled', 'A piece that clears nothing cools the water, and cooler water scores less. Clear a group to heat it up.', 5000);
   goalsOnPlace(res);
   let msg = 'Placed. ';
@@ -7082,8 +7217,9 @@ function findHint(g) {
         const rr = Math.floor(i / 9), cc = i % 9;
         if ([[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, d]) => { const x = rr + a, y = cc + d; return x < 0 || x > 8 || y < 0 || y > 8 || after[x * 9 + y]; })) holes++;
       }
-      const winBonus = wins ? 50000 : 0;
-      const surviveBonus = (wins || !rest.length || jointlyPlaceable(after, rest)) ? 1000 : 0;
+      const canWinAfter = !wins && rest.length > 0 && (g.mode === 'springs' || g.mode === 'trail') && trayCanWin(after, rest, g.mode, g.goal, (g.springs || 0) + vents, (g.groups || 0) + G);
+      const winBonus = wins ? 50000 : canWinAfter ? 25000 : 0;
+      const surviveBonus = (wins || canWinAfter || !rest.length || jointlyPlaceable(after, rest)) ? 1000 : 0;
       const ventW = g.mode === 'springs' ? 140 : 40;
       const stoneW = g.mode === 'daily' ? 60 : 30;
       const clearSpring = G > 0 && after.every(v => !v) ? 400 : 0;
