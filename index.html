@@ -206,7 +206,7 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 .panel{position:relative;display:flex;flex-direction:column;background-color:var(--panel);background-image:var(--diamond),var(--diamond),var(--diamond),var(--diamond);background-repeat:no-repeat;background-size:10px 10px;
   background-position:6px 6px,calc(100% - 6px) 6px,6px calc(100% - 6px),calc(100% - 6px) calc(100% - 6px);color:var(--color-text);border:2px solid #C9A23F;border-radius:var(--radius-xl);padding:20px;width:min(560px,100%);max-height:100%;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.22);margin:auto}
 .panel-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--color-border)}
-.panel-head h2{margin:0;min-width:0;flex:1 1 auto;overflow-wrap:break-word}
+.panel .panel-head h2{margin:0;min-width:0;flex:1 1 auto;overflow-wrap:break-word}
 .btn-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;min-width:45px;min-height:45px;padding:0;border-radius:999px;border:2px solid var(--color-border);background:var(--color-surface);color:var(--color-text)}
 .btn-close:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .btn-close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
@@ -350,8 +350,13 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #b-trail-resume,.trail-lead{margin:0 0 10px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:10px 14px;min-height:48px}
 #b-trail-resume[hidden],.trail-lead[hidden]{display:none}
 .trail-lead .lead-sub{font-size:.78em;font-weight:500;opacity:1;line-height:1.2}
-.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:10px}
-.levels button{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:6px;min-height:76px;min-width:0;padding:10px}
+.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:10px;align-items:start}
+.levels .lv-card{display:flex;flex-direction:column;gap:6px;min-width:0}
+.levels .lv-card>button{flex:0 0 auto}
+.levels .lv-fact-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:45px;min-width:44px;padding:6px 10px;border-radius:var(--radius-md);border:2px solid var(--toggle-border);background:var(--color-bg);color:var(--color-text);font-size:.86em;font-weight:700;text-decoration:none;text-align:center;line-height:1.2;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform var(--dur-tap) var(--ease-press),border-color 120ms ease-out,background-color 120ms ease-out}
+.levels .lv-fact-btn:hover{border-color:var(--color-primary);color:var(--color-primary);background:var(--color-surface)}
+.levels .lv-fact-btn:active{transform:translateY(1px)}
+.levels button{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:6px;min-height:84px;min-width:0;padding:10px}
 .levels .lv-top{display:flex;align-items:flex-start;gap:9px;min-width:0}
 .levels .lv-mini{flex:none;width:40px;height:40px;border-radius:6px;background:rgba(14,42,48,.88);border:1.5px solid rgba(201,162,63,.55);padding:2px;box-sizing:border-box}
 .levels button:disabled .lv-mini{border-color:var(--color-disabled-border);opacity:.78}
@@ -424,6 +429,8 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .lb-years{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-style:italic;font-size:.92em;letter-spacing:.06em;color:var(--color-muted)}
 .lb-pos{font-size:.82em;font-weight:700;color:var(--color-muted);font-variant-numeric:tabular-nums}
 .lb-cap{margin:4px 0 0;line-height:1.45}
+#sc-fact{z-index:25}
+.fact-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:.88em;color:var(--color-muted)}
 
 /* Settings (4-section IA with Difficulty at top, bathhouse brass hardware controls & live tabular % readouts) */
 .set-head{margin:16px 0 4px}
@@ -467,7 +474,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   .modes [data-mode="daily"].unplayed::after,.links button.unread::after{forced-color-adjust:none;background:Highlight;color:HighlightText;border:1px solid ButtonText}
   .rowstrip .done{border:2px solid Highlight}
   .rowstrip .done .row-svg{color:Highlight}
-  button:focus-visible,select:focus-visible,input:focus-visible,#hud button:focus-visible,#tip button:focus-visible{outline:3px solid Highlight;outline-offset:2px}
+  button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,#hud button:focus-visible,#tip button:focus-visible{outline:3px solid Highlight;outline-offset:2px}
   #hud button:active:not(:disabled){border-color:Highlight}
 }
 kbd{font-family:var(--font-mono);border:1px solid var(--color-border);border-radius:4px;padding:0 4px;background:var(--color-bg)}
@@ -608,8 +615,8 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   :root:not(.motion-full) .newbest.hit::after{animation:none;opacity:0}
   :root:not(.motion-full) #h-score.pop,:root:not(.motion-full) #h-best.gleam,:root:not(.motion-full) .winstars .star.lit,:root:not(.motion-full) .win-card-in,:root:not(.motion-full) #ov-stats>*,:root:not(.motion-full) .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
   :root:not(.motion-full) .screen.overlay.on::before,:root:not(.motion-full) .screen.overlay.on .panel,:root:not(.motion-full) #sc-title.on .brand,:root:not(.motion-full) #sc-title.on .panel,:is(:root.lay-land.tray-left,:root):not(.motion-full) :is(#toast,#achtoast,#tip).on,:root:not(.motion-full) #bg.bg-xfade{animation:none}
-  :root:not(.motion-full) button,:root:not(.motion-full) #hud button,:root:not(.motion-full) .set select,:root:not(.motion-full) .set input[type=checkbox],:root:not(.motion-full) .set input[type=checkbox]::before,:root:not(.motion-full) .ticker,:root:not(.motion-full) .aq-fill,:root:not(.motion-full) .ring-fill,:root:not(.motion-full) .card .pic-img{transition:none}
-  :root:not(.motion-full) button:active:not(:disabled),:root:not(.motion-full) .play:active:not(:disabled),:root:not(.motion-full) .play-cont:active:not(:disabled),:root:not(.motion-full) button.primary:active:not(:disabled),:root:not(.motion-full) .set select:active{transform:none;border-color:var(--color-highlight)}
+  :root:not(.motion-full) button,:root:not(.motion-full) #hud button,:root:not(.motion-full) .levels .lv-fact-btn,:root:not(.motion-full) .set select,:root:not(.motion-full) .set input[type=checkbox],:root:not(.motion-full) .set input[type=checkbox]::before,:root:not(.motion-full) .ticker,:root:not(.motion-full) .aq-fill,:root:not(.motion-full) .ring-fill,:root:not(.motion-full) .card .pic-img{transition:none}
+  :root:not(.motion-full) button:active:not(:disabled),:root:not(.motion-full) .levels .lv-fact-btn:active,:root:not(.motion-full) .play:active:not(:disabled),:root:not(.motion-full) .play-cont:active:not(:disabled),:root:not(.motion-full) button.primary:active:not(:disabled),:root:not(.motion-full) .set select:active{transform:none;border-color:var(--color-highlight)}
   :root:not(.motion-full) #hud button:active:not(:disabled),:root:not(.motion-full) #tip button:active:not(:disabled){transform:none;border-color:#F7CF62;background:#122F32;box-shadow:inset 0 0 0 2px #F7CF62}
 }
 :root.motion-reduced{--dur-tap:0ms;--dur-control:0ms;--dur-panel:0ms;--dur-scrim:0ms;--dur-toast:0ms}
@@ -617,8 +624,8 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 :root.motion-reduced .newbest.hit::after{animation:none;opacity:0}
 :root.motion-reduced #h-score.pop,:root.motion-reduced #h-best.gleam,:root.motion-reduced .winstars .star.lit,:root.motion-reduced .win-card-in,:root.motion-reduced #ov-stats>*,:root.motion-reduced .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
 :root.motion-reduced .screen.overlay.on::before,:root.motion-reduced .screen.overlay.on .panel,:root.motion-reduced #sc-title.on .brand,:root.motion-reduced #sc-title.on .panel,:is(:root.lay-land.tray-left,:root).motion-reduced :is(#toast,#achtoast,#tip).on,:root.motion-reduced #bg.bg-xfade{animation:none}
-:root.motion-reduced button,:root.motion-reduced #hud button,:root.motion-reduced .set select,:root.motion-reduced .set input[type=checkbox],:root.motion-reduced .set input[type=checkbox]::before,:root.motion-reduced .ticker,:root.motion-reduced .aq-fill,:root.motion-reduced .ring-fill,:root.motion-reduced .card .pic-img{transition:none}
-:root.motion-reduced button:active:not(:disabled),:root.motion-reduced .play:active:not(:disabled),:root.motion-reduced .play-cont:active:not(:disabled),:root.motion-reduced button.primary:active:not(:disabled),:root.motion-reduced .set select:active{transform:none;border-color:var(--color-highlight)}
+:root.motion-reduced button,:root.motion-reduced #hud button,:root.motion-reduced .levels .lv-fact-btn,:root.motion-reduced .set select,:root.motion-reduced .set input[type=checkbox],:root.motion-reduced .set input[type=checkbox]::before,:root.motion-reduced .ticker,:root.motion-reduced .aq-fill,:root.motion-reduced .ring-fill,:root.motion-reduced .card .pic-img{transition:none}
+:root.motion-reduced button:active:not(:disabled),:root.motion-reduced .levels .lv-fact-btn:active,:root.motion-reduced .play:active:not(:disabled),:root.motion-reduced .play-cont:active:not(:disabled),:root.motion-reduced button.primary:active:not(:disabled),:root.motion-reduced .set select:active{transform:none;border-color:var(--color-highlight)}
 :root.motion-reduced #hud button:active:not(:disabled),:root.motion-reduced #tip button:active:not(:disabled){transform:none;border-color:#F7CF62;background:#122F32;box-shadow:inset 0 0 0 2px #F7CF62}
 </style>
 </head>
@@ -809,6 +816,17 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <p class="lb-cap" id="lb-cap"></p>
     </div>
     <div class="row panel-foot"><button type="button" id="lb-prev">Previous era</button><button type="button" id="lb-next">Next era</button><button type="button" class="primary" id="lb-done">Close</button></div>
+  </div>
+</section>
+
+<section class="screen overlay" id="sc-fact" role="dialog" aria-modal="true" aria-labelledby="fact-title">
+  <div class="panel" style="width:min(460px,100%)">
+    <div class="panel-head"><h2 id="fact-title">Spring fact</h2><button class="btn-close" id="fact-close" type="button" aria-label="Close fact" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="panel-body">
+      <div class="fact-meta" id="fact-meta"></div>
+      <div id="fact-card"></div>
+    </div>
+    <div class="row panel-foot"><button type="button" id="fact-back">Back</button></div>
   </div>
 </section>
 
@@ -2335,7 +2353,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -8097,6 +8115,50 @@ function closeLightbox(restore = true) {
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
 }
+function openFactView(levelId, fromEl = null) {
+  const L = LEVELS.find(l => l.id === levelId);
+  if (!L || L.ring !== 2 || !L.fact || !SAVE.trail.done.includes(L.id)) return false;
+  const trailPb = $('sc-trail')?.querySelector('.panel-body');
+  const scrollTop = trailPb ? trailPb.scrollTop : 0;
+  UI.factView = { id: L.id, from: fromEl || document.activeElement, scrollTop };
+  $('fact-title').textContent = L.name;
+  const meta = $('fact-meta'); meta.innerHTML = '';
+  const gSpan = document.createElement('span'); gSpan.textContent = 'Goal: ' + goalLabel(L.goal);
+  meta.appendChild(gSpan);
+  const stars = trailStarsFor(L.id);
+  if (stars > 0) meta.appendChild(starsEl(stars));
+  else {
+    const leg = document.createElement('span'); leg.textContent = 'Solved · replay for stars';
+    meta.appendChild(leg);
+  }
+  const cardBox = $('fact-card'); cardBox.innerHTML = '';
+  cardBox.appendChild(factEl(L));
+  const sc = $('sc-fact');
+  sc.classList.toggle('settled', reducedMotion());
+  sc.classList.add('on');
+  const pb = sc.querySelector('.panel-body'); if (pb) pb.scrollTop = 0;
+  syncInertness();
+  syncTickerTimer();
+  bumpUiSettle(200);
+  $('fact-close').focus({ preventScroll: true });
+  announce(L.name + '. Spring fact. ' + L.fact);
+  return true;
+}
+function closeFactView(restore = true) {
+  const fv = UI.factView; if (!fv) return;
+  UI.factView = null; overlayClosedAt = performance.now();
+  $('sc-fact').classList.remove('on');
+  syncInertness();
+  syncTickerTimer();
+  const trailPb = $('sc-trail')?.querySelector('.panel-body');
+  if (trailPb && Number.isFinite(fv.scrollTop)) trailPb.scrollTop = fv.scrollTop;
+  if (restore) {
+    const fallback = $('levels')?.querySelector('[data-fact="' + fv.id + '"]');
+    if (fv.from && fv.from.focus && document.contains(fv.from) && isVisibleControl(fv.from)) fv.from.focus({ preventScroll: true });
+    else if (fallback && isVisibleControl(fallback)) fallback.focus({ preventScroll: true });
+    else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
+  }
+}
 
 // ===================================================================== SCENES + DOM
 const SCREENS = { title: 'sc-title', pause: 'sc-pause', over: 'sc-over', win: 'sc-win', trail: 'sc-trail', cards: 'sc-cards', records: 'sc-records', help: 'sc-help', settings: 'sc-settings' };
@@ -8128,7 +8190,7 @@ function primaryControl(root) {
 }
 function syncInertness() {
   // Unconditional non-game #cv & #hud inertness + tabIndex containment across 'title' and all modal dialogs including Lightbox (W6-P-N04 / W6-S5-04 / CD-WF6-04).
-  const modalLayer = !!(UI.confirm || UI.lightbox);
+  const modalLayer = !!(UI.confirm || UI.lightbox || UI.factView);
   const inPlay = S.scene === 'game' && !modalLayer;
   const mainActive = (S.scene === 'game' || S.scene === 'title') && !modalLayer;
   const mainEl = $('main');
@@ -8161,6 +8223,12 @@ function syncInertness() {
     lb.inert = !lbActive;
     if (lbActive) lb.removeAttribute('aria-hidden'); else lb.setAttribute('aria-hidden', 'true');
   }
+  const fv = $('sc-fact');
+  if (fv) {
+    const fvActive = !!UI.factView && !UI.confirm && !UI.lightbox;
+    fv.inert = !fvActive;
+    if (fvActive) fv.removeAttribute('aria-hidden'); else fv.setAttribute('aria-hidden', 'true');
+  }
   const cf = $('sc-confirm');
   if (cf) {
     cf.inert = !UI.confirm;
@@ -8173,6 +8241,7 @@ function showScene(name, restoreEl = null) {
   UI.tabAim = null;
   if (name === 'game' && !S.tray) name = 'title';
   if (UI.lightbox) closeLightbox(false);
+  if (UI.factView) closeFactView(false);
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); }
   if (name !== 'title' && tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
@@ -8274,7 +8343,7 @@ function showScene(name, restoreEl = null) {
   resize();
   updateHud();
   const applyFocus = () => {
-    if (UI.confirm || UI.lightbox || S.scene !== name) return;
+    if (UI.confirm || UI.lightbox || UI.factView || S.scene !== name) return;
     if (name === 'game') {
       cv.focus({ preventScroll: true });
     } else if (SCREENS[name]) {
@@ -8285,7 +8354,7 @@ function showScene(name, restoreEl = null) {
   };
   applyFocus();
   setTimeout(() => {
-    if (UI.confirm || UI.lightbox || S.scene !== name) return;
+    if (UI.confirm || UI.lightbox || UI.factView || S.scene !== name) return;
     const targetRoot = name === 'game' ? cv : (SCREENS[name] ? $(SCREENS[name]) : null);
     const ae = document.activeElement;
     if (!ae || ae === document.body || (targetRoot && ae !== targetRoot && !targetRoot.contains(ae))) applyFocus();
@@ -8536,7 +8605,7 @@ function fillTitle() {
 let tickerSwapTimer = 0, tickerInterval = 0;
 function tickerShouldRun() {
   const el = $('ticker');
-  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !reducedMotion() && !!(el && el.getClientRects().length > 0);
+  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !UI.factView && !reducedMotion() && !!(el && el.getClientRects().length > 0);
 }
 function syncTickerTimer() {
   // Lifecycle-managed Title ticker (W6-S6-06): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered.
@@ -8771,10 +8840,29 @@ function fillTrail() {
       () => { sfx('click', { dir: 1 }); showScene('cards'); });
   }
 
-  let nextReq = 'Ring 1: ' + r1Count + '/12 solved · ' + total + ' stars (18 stars & Ring 1 open Ring 2).';
-  if (allDone) nextReq = 'All 24 solved · ' + total + ' stars.';
-  else if (r1Done && total >= TRAIL_RING2_STARS) nextReq = 'Ring 2 open (3 at a time) · ' + trailDoneCount() + '/24 solved · ' + total + ' stars.';
-  else if (r1Done) nextReq = 'Ring 1 complete (' + total + ' stars) · need ' + (TRAIL_RING2_STARS - total) + ' more for Ring 2.';
+  let nextReq = '';
+  if (allDone) {
+    nextReq = 'All 24 solved (' + total + ' stars). Replay any stop or read its earned fact.';
+  } else if (target) {
+    nextReq = 'Next: resume ' + target.name + ' (' + trailDoneCount() + ' of 24 solved · ' + total + ' stars).';
+  } else if (!SAVE.trail.done.includes(LEVELS[0].id)) {
+    nextReq = 'Start with Display Spring. Fewer undos earn more stars (0 = 3★, 1–2 = 2★, 3+ = 1★).';
+  } else if (!SAVE.trail.done.includes(LEVELS[2].id)) {
+    const nextSeq = LEVELS.find((l, idx) => idx <= 2 && !SAVE.trail.done.includes(l.id));
+    nextReq = 'Next: solve ' + (nextSeq ? nextSeq.name : 'the next stop') + ' to reach Bathhouse Row (' + r1Count + ' of 12 solved · ' + total + ' stars).';
+  } else if (rowSolved < 4) {
+    const needRow = 4 - rowSolved;
+    nextReq = 'Next: solve ' + needRow + ' more Bathhouse Row ' + (needRow === 1 ? 'stop' : 'stops') + ' to open the park trails (' + total + ' stars).';
+  } else if (!r1Done) {
+    const remR1 = 12 - r1Count, starNeed = Math.max(0, TRAIL_RING2_STARS - total);
+    nextReq = 'Next: finish ' + remR1 + ' more Bathhouse Row ' + (remR1 === 1 ? 'stop' : 'stops') + (starNeed > 0 ? ' and reach ' + TRAIL_RING2_STARS + ' stars (' + total + ' stars)' : ' (' + total + ' stars)') + ' to open Spring Science.';
+  } else if (total < TRAIL_RING2_STARS) {
+    const need = TRAIL_RING2_STARS - total;
+    nextReq = 'Next: replay a stop for ' + need + ' more ' + (need === 1 ? 'star' : 'stars') + ' to open Spring Science (' + total + ' stars; 0 undos = 3★, 1–2 = 2★).';
+  } else {
+    const sciRem = LEVELS.slice(12).filter(l => !SAVE.trail.done.includes(l.id)).length;
+    nextReq = 'Next: choose an open Spring Science stop (' + sciRem + ' left · ' + total + ' stars). Fewer undos earn more stars.';
+  }
   $('trail-intro').textContent = '12 Bathhouse Row + 12 Spring Science puzzles. ' + nextReq;
 
   fillRowStrip();
@@ -8810,7 +8898,30 @@ function fillTrail() {
     top.append(miniBoardSvg(L, !open), meta);
     b.appendChild(top);
     b.addEventListener('click', () => { sfx('click'); openTrail(L.id, false, null, b); });
-    box.appendChild(b);
+    if (L.ring === 2 && done && L.fact) {
+      const wrap = document.createElement('div');
+      wrap.className = 'lv-card';
+      const fb = document.createElement('a');
+      fb.href = '#fact-' + L.id;
+      fb.className = 'lv-fact-btn';
+      fb.setAttribute('role', 'button');
+      fb.dataset.fact = L.id;
+      fb.textContent = 'Read fact';
+      fb.setAttribute('aria-label', 'Read Spring fact: ' + L.name);
+      const openFact = e => {
+        e.preventDefault();
+        audioInit(); sfx('click', { dir: 1 });
+        openFactView(L.id, fb);
+      };
+      fb.addEventListener('click', openFact);
+      fb.addEventListener('keydown', e => {
+        if (!e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && (e.key === ' ' || e.key === 'Enter')) openFact(e);
+      });
+      wrap.append(b, fb);
+      box.appendChild(wrap);
+    } else {
+      box.appendChild(b);
+    }
   });
 }
 // Ring 1 is Bathhouse Row's 12 puzzles ('Row Walker'); solving all 24 puzzles upgrades the persistent title to 'Trail Master' (W6-S1-01 / CD-WF1-03).
@@ -9325,7 +9436,7 @@ function wireDom() {
   document.querySelectorAll('[data-back],[data-close]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); back(); }));
   // Backdrop-scrim click dismissal on non-confirm overlays (wf-5 §1A / §1C.1)
   document.querySelectorAll('.screen.overlay').forEach(sc => {
-    if (sc.id === 'sc-confirm' || sc.id === 'sc-lightbox') return;
+    if (sc.id === 'sc-confirm' || sc.id === 'sc-lightbox' || sc.id === 'sc-fact') return;
     sc.addEventListener('click', e => {
       if (e.target !== sc) return;
       if (sc.id === 'sc-pause') { resumeGame(); return; }
@@ -9340,6 +9451,9 @@ function wireDom() {
   $('lb-done').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeLightbox(true); });
   $('lb-prev').addEventListener('click', () => { audioInit(); stepLightbox(-1); });
   $('lb-next').addEventListener('click', () => { audioInit(); stepLightbox(1); });
+  $('sc-fact').addEventListener('click', e => { if (e.target === $('sc-fact')) { audioInit(); sfx('click', { dir: -1 }); closeFactView(true); } });
+  $('fact-close').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeFactView(true); });
+  $('fact-back').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeFactView(true); });
   $('ov-hero').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openLightbox(Number($('ov-hero').dataset.era) || 0, $('ov-hero')); });
   document.querySelectorAll('#cards-tabs [data-cat]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); setCardsFilter(b.dataset.cat); }));
   $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeSaved(); });
@@ -10085,6 +10199,18 @@ window.addEventListener('keydown', e => {
     }
     return;
   }
+  if (UI.factView) {
+    if (k === 'Escape' && !hasMod) { e.preventDefault(); audioInit(); sfx('click', { dir: -1 }); closeFactView(true); }
+    else if (k === 'Tab' && !hasMod) {
+      const list = padControls();
+      if (list.length) {
+        const idx = list.indexOf(document.activeElement);
+        e.preventDefault();
+        list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
+      }
+    }
+    return;
+  }
   // Tab trap inside all 8 non-confirm aria-modal="true" dialogs (W6-S5-04 / CD-WF6-04).
   const activeScreenEl = SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
   if (k === 'Tab' && !hasMod && activeScreenEl && activeScreenEl.getAttribute('aria-modal') === 'true') {
@@ -10183,7 +10309,7 @@ window.addEventListener('gamepadconnected', () => { PAD.connected = true; });
 window.addEventListener('gamepaddisconnected', checkPadConnected);
 const padKey = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 function padControls() {
-  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
+  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : UI.factView ? $('sc-fact') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
   return screenControls(root);
 }
 function padStep(dir) {
@@ -10192,7 +10318,7 @@ function padStep(dir) {
     el.value = String(Math.max(+el.min, Math.min(+el.max, +el.value + sign * (+el.step || 1)))); el.dispatchEvent(new Event('input', { bubbles: true })); return;
   }
   if (horizontal && el && el.tagName === 'SELECT') { padSelect(el, sign); return; }
-  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
+  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : UI.factView ? $('sc-fact') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
   const pb = root && root.querySelector('.panel-body');
   const list = padControls(); if (!list.length) return;
   const i = list.indexOf(el);
@@ -10236,15 +10362,15 @@ function padSelect(el, sign) {
   el.selectedIndex = (el.selectedIndex + sign + n) % n; el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 function padDirection(dir) {
-  if (S.scene === 'game' && !UI.confirm && !UI.lightbox) { if (!S.over) padKey('Arrow' + dir); return; }
+  if (S.scene === 'game' && !UI.confirm && !UI.lightbox && !UI.factView) { if (!S.over) padKey('Arrow' + dir); return; }
   padStep(dir);
 }
 function padButton(name) {
   if ($('clue-sheet').open) { if (['A','B','Y'].includes(name)) closeClue(); return; }
-  if (UI.confirm || UI.lightbox || S.scene !== 'game') {
+  if (UI.confirm || UI.lightbox || UI.factView || S.scene !== 'game') {
     if (name === 'A') { const el = document.activeElement; if (el && el.tagName === 'SELECT') padSelect(el, 1); else if (el && padControls().includes(el)) el.click(); else if (padControls()[0]) padControls()[0].focus({ preventScroll: true }); }
-    else if (name === 'B') { if (UI.lightbox) padKey('Escape'); else if (S.scene === 'over' && !UI.confirm && canUndo()) doUndo(); else padKey('Escape'); }
-    else if (name === 'START' && !UI.confirm && !UI.lightbox) {
+    else if (name === 'B') { if (UI.lightbox || UI.factView) padKey('Escape'); else if (S.scene === 'over' && !UI.confirm && canUndo()) doUndo(); else padKey('Escape'); }
+    else if (name === 'START' && !UI.confirm && !UI.lightbox && !UI.factView) {
       if (S.scene === 'pause') padKey('p');
       else if (S.scene === 'over' || S.scene === 'win') { const pri = primaryControl($(SCREENS[S.scene])); if (pri) pri.click(); }
     }
@@ -10391,6 +10517,7 @@ window.addEventListener('popstate', () => {
   // Back closes what is open first, as Escape does.
   if (UI.confirm) { closeConfirm(false); return; }
   if (UI.lightbox) { closeLightbox(true); return; }
+  if (UI.factView) { closeFactView(true); return; }
   if (S.scene === 'pause') { resumeGame(); return; }
   if (['help', 'settings', 'trail', 'cards', 'records'].includes(S.scene)) { back(); return; }
   if (performance.now() - overlayClosedAt < 700) return; // Android hands the swipe's first touch to the page before taking it as Back, and on a backdrop that touch already closed the card
