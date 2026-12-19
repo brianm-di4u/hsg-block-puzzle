@@ -1,17 +1,288 @@
-// M5: frame rate during clear effects, memory, load time, file size (AC31)
+// M5 + W3-S4-03 (merged W3-S5-01, W6-S6-11, W6-S4-16):
+// Confirmed one-row control, 17-cell crossing, and both locked WF-3 33-cell four-group workloads
+// timed independently with pre-clear & event-identity assertions, Node loadRules() parity,
+// 4x-CPU main-thread budgets (<10 ms), 0 warm sprite allocs (<=22), 64 KB beadGlow, water caps,
+// memory, load time, file size, VRAM/idle/modal 0-draw invariants, and render-mode parity.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadRules } from '../tools/rules-node.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HTML_PATH = path.join(HERE, '..', 'index.html');
+const RULES = loadRules(HTML_PATH);
 const EMPTY = () => new Array(81).fill(0);
+const parseRows = rows => rows.join('').split('').map(Number);
+
+// Original perf.test.mjs:118-124 1-row singleton control (9 cells, 0 vents, 0 stones, +73)
+function buildControlBoard() {
+  const b = EMPTY();
+  for (let c = 0; c < 8; c++) for (const r of [0, 4, 8]) b[r * 9 + c] = 1 + ((c + r) % 6);
+  for (let r = 0; r < 9; r++) if (![0, 4, 8].includes(r) && r !== 2) b[r * 9 + 8] = 2;
+  b[2 * 9 + 3] = 8;
+  b[1 * 9 + 1] = 7; b[1 * 9 + 2] = 7; b[1 * 9 + 3] = 7; b[1 * 9 + 4] = 7;
+  return b;
+}
+
+// Canonical 480-point Classic 17-cell crossing reference (row 0 + col 0, +838 -> 1,318)
+function buildCrossingBoard() {
+  const b = EMPTY();
+  for (let c = 1; c < 9; c++) b[c] = 1 + (c % 6);
+  for (let r = 1; r < 9; r++) b[r * 9] = 1 + ((r + 2) % 6);
+  return b;
+}
+
+// Locked WF-3 four-group Springs workload (rows 0, 2, 4 + col 8 = 33 unique cells, 4 vents, 0 stones, +2,997)
+const FOUR_VENT_ROWS = [
+  '183456120',
+  '000000000',
+  '345682340',
+  '000000000',
+  '561234860',
+  '000000008',
+  '000000001',
+  '000000001',
+  '000000001',
+];
+
+// Locked WF-3 synthetic mixed-effects workload (diagnostic stress fixture ONLY — never live Springs tufa;
+// rows 0, 2, 4 + col 8 = 33 unique cells, 1 vent, 4 stones, +2,837)
+const MIXED_SYNTHETIC_ROWS = [
+  '177776120',
+  '000000000',
+  '345812340',
+  '000000000',
+  '561234560',
+  '000000002',
+  '000000002',
+  '000000002',
+  '000000002',
+];
+
+const WORKLOADS = {
+  control: {
+    id: '1-row-control',
+    label: '1-row control (9 cells, 0 vents, 0 tufa, +73)',
+    mode: 'springs',
+    seed: 77,
+    board: buildControlBoard,
+    state: () => ({ board: buildControlBoard(), tray: [{ id: 'i5v' }, { id: 'o1' }, { id: 'o9' }], heat: 12, score: 0, springs: 0, groups: 0, placed: 0, clearRun: 0 }),
+    move: [1, 0, 8],
+    expected: { G: 1, groups: ['row0'], cleared: 9, vents: 0, stones: 0, points: 73, endScore: 73, endSprings: 0, o9Playable: true },
+  },
+  crossing: {
+    id: '17-cell-crossing',
+    label: '17-cell crossing (2 groups, +838)',
+    mode: 'classic',
+    seed: 321,
+    board: buildCrossingBoard,
+    state: () => ({ board: buildCrossingBoard(), tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], heat: 3, bestHeat: 3, score: 480, groups: 12, placed: 40, clearRun: 0, era: 2, undoLeft: 1 }),
+    move: [0, 0, 0],
+    expected: { G: 2, groups: ['row0', 'col0'], cleared: 17, vents: 0, stones: 0, points: 838, endScore: 1318, endHeat: 5, endGroups: 14, o9Playable: null },
+  },
+  fourVents: {
+    id: '33-cell-four-vents',
+    label: '4-group Springs 4-vent clear (33 cells, 4 vents, 0 tufa, +2,997)',
+    mode: 'springs',
+    seed: 77,
+    board: () => parseRows(FOUR_VENT_ROWS),
+    state: () => ({ board: parseRows(FOUR_VENT_ROWS), tray: [{ id: 'i5v' }, { id: 'o1' }, { id: 'o9' }], heat: 12, score: 0, springs: 0, groups: 0, placed: 0, clearRun: 0 }),
+    move: [0, 0, 8],
+    expected: { G: 4, groups: ['row0', 'row2', 'row4', 'col8'], cleared: 33, vents: 4, stones: 0, points: 2997, endScore: 2997, endSprings: 4, o9Playable: true },
+  },
+  mixedSynthetic: {
+    id: '33-cell-mixed-synthetic',
+    label: '4-group synthetic mixed clear (33 cells, 1 vent, 4 tufa, +2,837; diagnostic only)',
+    mode: 'springs',
+    seed: 77,
+    board: () => parseRows(MIXED_SYNTHETIC_ROWS),
+    state: () => ({ board: parseRows(MIXED_SYNTHETIC_ROWS), tray: [{ id: 'i5v' }, { id: 'o1' }, { id: 'o9' }], heat: 12, score: 0, springs: 0, groups: 0, placed: 0, clearRun: 0 }),
+    move: [0, 0, 8],
+    expected: { G: 4, groups: ['row0', 'row2', 'row4', 'col8'], cleared: 33, vents: 1, stones: 4, points: 2837, endScore: 2837, endSprings: 1, o9Playable: true },
+  },
+};
+
+function verifyWorkloadIdentity(actual, expected) {
+  const issues = [];
+  if (actual.preClears !== 0) issues.push(`preClears=${actual.preClears} (want 0)`);
+  if (!actual.ok) issues.push('move rejected');
+  if (actual.G !== expected.G) issues.push(`G=${actual.G} (want ${expected.G})`);
+  if (JSON.stringify(actual.groups) !== JSON.stringify(expected.groups)) issues.push(`groups=${JSON.stringify(actual.groups)} (want ${JSON.stringify(expected.groups)})`);
+  if (actual.cleared !== expected.cleared) issues.push(`cleared=${actual.cleared} (want ${expected.cleared})`);
+  if (actual.vents !== expected.vents) issues.push(`vents=${actual.vents} (want ${expected.vents})`);
+  if (actual.stones !== expected.stones) issues.push(`stones=${actual.stones} (want ${expected.stones})`);
+  if (actual.points !== expected.points) issues.push(`points=${actual.points} (want ${expected.points})`);
+  if (expected.endScore != null && actual.endScore !== expected.endScore) issues.push(`endScore=${actual.endScore} (want ${expected.endScore})`);
+  if (expected.endSprings != null && actual.endSprings !== expected.endSprings) issues.push(`endSprings=${actual.endSprings} (want ${expected.endSprings})`);
+  if (expected.endHeat != null && actual.endHeat !== expected.endHeat) issues.push(`endHeat=${actual.endHeat} (want ${expected.endHeat})`);
+  if (expected.endGroups != null && actual.endGroups !== expected.endGroups) issues.push(`endGroups=${actual.endGroups} (want ${expected.endGroups})`);
+  if (expected.o9Playable != null && actual.o9Playable !== expected.o9Playable) issues.push(`o9Playable=${actual.o9Playable} (want ${expected.o9Playable})`);
+  return { ok: issues.length === 0, issues };
+}
+
+function replayWorkloadNode(w) {
+  const st = w.state();
+  const g = Object.assign(RULES.freshGame(w.mode), st, { board: st.board.slice(), tray: st.tray.map(x => ({ ...x })), rng: w.seed });
+  const startBoard = g.board.slice();
+  const preClears = RULES.findClears(g.board).length;
+  const startVents = RULES.count(g.board, 8);
+  const startStones = RULES.count(g.board, 7);
+  const res = RULES.applyMove(g, ...w.move);
+  return {
+    preClears,
+    ok: !!res.ok,
+    G: res.G || 0,
+    groups: (res.groups || []).map(x => x.type + x.i),
+    cleared: (res.cleared || []).length,
+    vents: res.vents || 0,
+    stones: res.stones || 0,
+    points: res.points || 0,
+    endScore: g.score,
+    endSprings: g.springs || 0,
+    endHeat: g.heat,
+    endGroups: g.groups,
+    o9Playable: !!(g.tray[2] && g.tray[2].id === 'o9' && RULES.fitsAnywhere(g.board, 'o9')),
+    startVents,
+    startStones,
+    endVents: RULES.count(g.board, 8),
+    endStones: RULES.count(g.board, 7),
+    startBoard,
+    endBoard: g.board.slice(),
+  };
+}
+
+async function runBrowserWorkload(t, w) {
+  await t.seed(w.seed);
+  await t.game('newGame', { mode: w.mode });
+  await t.game('act', 'hideToast');
+  await t.game('setState', w.state());
+  await t.page.waitForFunction(() => window.__game.isIdle(), null, { timeout: 10000 });
+  await t.waitFrames(2);
+  const pre = await t.page.evaluate(() => ({
+    preClears: findClears(S.board).length,
+    startBoard: S.board.slice(),
+    startScore: S.score,
+    startSprings: S.springs || 0,
+    startVents: count(S.board, 8),
+    startStones: count(S.board, 7),
+  }));
+  const beforePerf = await t.game('act', 'perf');
+  const placeRes = await t.game('act', 'place', ...w.move);
+  const post = await t.page.evaluate(() => ({
+    endBoard: S.board.slice(),
+    endScore: S.score,
+    endSprings: S.springs || 0,
+    endHeat: S.heat,
+    endGroups: S.groups,
+    endVents: count(S.board, 8),
+    endStones: count(S.board, 7),
+    o9Playable: !!(S.tray[2] && S.tray[2].id === 'o9' && fitsAnywhere(S.board, 'o9')),
+    fxCount: FX.length,
+    maxFx: MAX_FX,
+  }));
+  const actual = {
+    preClears: pre.preClears,
+    ok: placeRes.ok,
+    G: placeRes.G,
+    groups: placeRes.groups,
+    cleared: placeRes.cleared,
+    vents: placeRes.vents,
+    stones: placeRes.stones,
+    points: placeRes.points,
+    scoreDelta: post.endScore - pre.startScore,
+    endScore: post.endScore,
+    endSprings: post.endSprings,
+    endHeat: post.endHeat,
+    endGroups: post.endGroups,
+    o9Playable: post.o9Playable,
+    startVents: pre.startVents,
+    startStones: pre.startStones,
+    endVents: post.endVents,
+    endStones: post.endStones,
+    startBoard: pre.startBoard,
+    endBoard: post.endBoard,
+    fxCount: post.fxCount,
+  };
+  const check = verifyWorkloadIdentity(actual, w.expected);
+  t.expect(check.ok, `${w.id} identity rejected: ${check.issues.join('; ')}`);
+  return { actual, beforePerf };
+}
+
+async function samplePacingAndCost(t, ms) {
+  const p0 = await t.game('act', 'perf');
+  const pacingP = t.page.evaluate(dur => new Promise(res => {
+    const dts = [];
+    let prev = null, start = null;
+    const tick = now => {
+      if (start == null) { start = now; prev = now; }
+      else { dts.push(now - prev); prev = now; }
+      if (now - start < dur) requestAnimationFrame(tick);
+      else {
+        const sorted = dts.slice().sort((a, b) => a - b);
+        const pct = q => sorted.length ? +sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * q))].toFixed(1) : 0;
+        const wall = Math.max(1, now - start);
+        res({
+          frames: dts.length + 1,
+          fps: +((dts.length + 1) * 1000 / wall).toFixed(1),
+          p50: pct(0.5),
+          p95: pct(0.95),
+          p99: pct(0.99),
+          max: sorted.length ? +sorted[sorted.length - 1].toFixed(1) : 0,
+          over20ms: dts.filter(d => d > 20).length,
+          over33ms: dts.filter(d => d > 33).length,
+          over50ms: dts.filter(d => d > 50).length,
+        });
+      }
+    };
+    requestAnimationFrame(tick);
+  }), ms);
+  const [cost, pacing] = await Promise.all([t.frameCost(ms), pacingP]);
+  const p1 = await t.game('act', 'perf');
+  return {
+    cost,
+    pacing,
+    p0,
+    p1,
+    callbacksDelta: p1.callbacks - p0.callbacks,
+    drawsDelta: p1.draws - p0.draws,
+    waterDrawsDelta: p1.waterDraws - p0.waterDraws,
+    spriteAllocsDelta: p1.spriteAllocs - p0.spriteAllocs,
+    spriteCount: p1.spriteCount,
+    fxCount: p1.fxCount,
+  };
+}
+
+async function sweepO9Drag(t, ms = 650) {
+  await t.page.evaluate(() => {
+    const b0 = LAY.board;
+    UI.drag = { slot: 2, x: b0.gx + b0.cell * 4.5, y: b0.gy + b0.cell * 4.5, sx: 0, sy: 0, moved: true, touch: false, id: 1, t1: performance.now() - 200 };
+    UI.ghost = dragGhost(UI.drag);
+    dirty = true;
+  });
+  const sweep = t.page.evaluate(dur => new Promise(res => {
+    const b0 = LAY.board, start = performance.now();
+    const step = now => {
+      const p = (now - start) / dur;
+      if (p >= 1 || !UI.drag) { res(); return; }
+      UI.drag.x = b0.gx + b0.cell * (2 + 5 * (0.5 + 0.5 * Math.sin(p * Math.PI * 2)));
+      UI.drag.y = b0.gy + b0.cell * (2 + 5 * (0.5 + 0.5 * Math.cos(p * Math.PI * 2)));
+      UI.ghost = dragGhost(UI.drag);
+      dirty = true;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }), ms);
+  const [sample] = await Promise.all([samplePacingAndCost(t, ms), sweep]);
+  await t.page.evaluate(() => cancelDrag({ animate: false }));
+  return sample;
+}
 
 export const tests = [
   {
     name: 'performance',
     async run(t) {
-      const bytes = fs.statSync(path.join(HERE, '..', 'index.html')).size;
-      t.log('index.html ' + (bytes / 1024).toFixed(1) + ' KB; load ' + t.loadMs + ' ms');
+      const bytes = fs.statSync(HTML_PATH).size;
+      t.log('index.html ' + (bytes / 1024).toFixed(1) + ' KB (' + bytes + ' B); load ' + t.loadMs + ' ms');
       t.expect(bytes <= 2 * 1024 * 1024, 'file ≤ 2 MB');
       t.expect(t.loadMs <= 2000, 'interactive ≤ 2 s');
       const titleFps = await t.fps(1000);
@@ -20,20 +291,23 @@ export const tests = [
       await t.game('act', 'hideToast');
       await t.waitForStable();
       await t.waitFrames(3);
+
       const fpsList = [];
-      for (let k = 0; k < 3; k++) {
-        const b = EMPTY();
-        for (let c = 0; c < 8; c++) for (const r of [0, 4, 8]) b[r * 9 + c] = 1 + ((c + r) % 6);
-        for (let r = 0; r < 9; r++) if (![0, 4, 8].includes(r) && r !== 2) b[r * 9 + 8] = 2;
-        b[2 * 9 + 3] = 8;
-        await t.game('setState', { board: b, tray: [{ id: 'i5v' }, { id: 'o1' }, { id: 'o1' }], heat: 8 });
-        await t.game('act', 'place', 1, 0, 8);
-        fpsList.push(await t.fps(900));
+      for (const key of ['control', 'crossing', 'fourVents', 'mixedSynthetic']) {
+        const w = WORKLOADS[key];
+        const { actual, beforePerf } = await runBrowserWorkload(t, w);
+        const s = await samplePacingAndCost(t, 800);
+        const allocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+        fpsList.push(s.pacing.fps);
+        t.log(`${w.label}: G=${actual.G} cells=${actual.cleared} +${actual.points} fps=${s.pacing.fps} p50=${s.pacing.p50} p95=${s.pacing.p95} p99=${s.pacing.p99} >20ms=${s.pacing.over20ms} taskMs=${s.cost.taskMs} cb=${s.callbacksDelta} draws=${s.drawsDelta} wDraws=${s.waterDrawsDelta} spriteAllocs=+${allocs} sprites=${s.spriteCount} fx=${actual.fxCount}`);
+        t.expect(s.pacing.fps >= 55, `${w.id}: ordinary fps ≥ 55 (got ${s.pacing.fps})`);
+        t.expect(s.cost.taskMs < 16.67, `${w.id}: ordinary taskMs < 16.67 ms (got ${s.cost.taskMs} ms)`);
+        t.equal(allocs, 0, `${w.id}: 0 mid-clear offscreen sprite allocations`);
+        t.expect(s.spriteCount <= 22, `${w.id}: spriteCache <= 22 (${s.spriteCount})`);
+        t.expect(actual.fxCount <= 180, `${w.id}: FX count <= 180 (${actual.fxCount})`);
       }
-      const fps = Math.min(...fpsList);
       const mem = await t.memoryMB();
-      t.log(`fps title ${titleFps}, during clears ${fpsList.join(' / ')}, heap ${mem} MB`);
-      t.expect(fps >= 55, 'fps ≥ 55 during clear effects (' + fps + ')');
+      t.log(`fps title ${titleFps}, verified clears [1-row/crossing/4-vent/mixed] ${fpsList.join(' / ')}, heap ${mem} MB`);
       t.expect(mem === null || mem < 40, 'heap < 40 MB (' + mem + ')');
       await t.waitForStable();
       await t.shot('70-perf');
@@ -95,6 +369,108 @@ export const tests = [
     },
   },
   {
+    name: 'W3-S4-03 workload identity: Node loadRules parity, mistaken-load rejection & Full/Lite/Reduced/Fallback/in-flight reduction',
+    async run(t) {
+      // 1. Read-only Node loadRules() verification of all 4 workloads + negative single-row guard
+      const nodeResults = {};
+      for (const [key, w] of Object.entries(WORKLOADS)) {
+        const nr = replayWorkloadNode(w);
+        nodeResults[key] = nr;
+        const chk = verifyWorkloadIdentity(nr, w.expected);
+        t.expect(chk.ok, `Node loadRules ${w.id}: ${chk.issues.join('; ')}`);
+      }
+      // Negative guard: 1-row singleton control MUST fail 4-group 33-cell workload assertions
+      t.equal(verifyWorkloadIdentity(nodeResults.control, WORKLOADS.fourVents.expected).ok, false, '1-row control rejected as 4-vent 33-cell workload');
+      t.equal(verifyWorkloadIdentity(nodeResults.control, WORKLOADS.mixedSynthetic.expected).ok, false, '1-row control rejected as synthetic mixed 33-cell workload');
+
+      // 2. Live browser replay parity against Node loadRules() (exact start/end boards, groups, materials, score, o9)
+      for (const [key, w] of Object.entries(WORKLOADS)) {
+        const { actual } = await runBrowserWorkload(t, w);
+        const nr = nodeResults[key];
+        t.equal(actual.startBoard, nr.startBoard, `${w.id}: browser startBoard matches Node`);
+        t.equal(actual.endBoard, nr.endBoard, `${w.id}: browser endBoard matches Node`);
+        t.equal([actual.G, actual.groups, actual.cleared, actual.vents, actual.stones, actual.points, actual.o9Playable],
+          [nr.G, nr.groups, nr.cleared, nr.vents, nr.stones, nr.points, nr.o9Playable],
+          `${w.id}: browser result matches Node loadRules exactly`);
+      }
+
+      // 3. Render-mode parity for both 33-cell workloads: Full, Lite, Reduced, Fallback (ART.on=false), and in-flight Full->Reduced
+      const modeConfigs = [
+        { name: 'full', effects: 'full', motion: 'full', art: true, ages: [150, 160], inFlightReduce: false },
+        { name: 'lite', effects: 'lite', motion: 'full', art: true, ages: [160], inFlightReduce: false },
+        { name: 'reduced', effects: 'full', motion: 'reduced', art: true, ages: [80], inFlightReduce: false },
+        { name: 'fallback', effects: 'full', motion: 'full', art: false, ages: [160], inFlightReduce: false },
+        { name: 'in-flight-reduce', effects: 'full', motion: 'full', art: true, ages: [80], inFlightReduce: true },
+      ];
+      for (const mc of modeConfigs) {
+        await t.page.evaluate(({ effects, motion, art }) => {
+          ART.on = art;
+          spriteCache.clear();
+          boardKey = '';
+          bgKey = '';
+          setSetting('effects', effects);
+          setSetting('motion', motion);
+          setSetting('tipsSeen', true);
+          if (LAY) warmSprites();
+        }, mc);
+        for (const key of ['fourVents', 'mixedSynthetic']) {
+          const w = WORKLOADS[key];
+          const { actual, beforePerf } = await runBrowserWorkload(t, w);
+          if (mc.inFlightReduce) {
+            await t.game('act', 'setting', 'motion', 'reduced');
+          }
+          // Render at locked matched flash ages (150/160 ms full, 80 ms reduced) and verify 0 mid-clear sprite allocs
+          const ageInfo = await t.page.evaluate(ages => {
+            const fl = FX.find(f => f.type === 'flash');
+            const base = fl ? fl.t0 : performance.now();
+            const out = [];
+            for (const age of ages) {
+              UI.fxFrozen = base + age;
+              draw(base + age);
+              out.push({ age, fxCount: FX.length, staticOnly: fl ? !!fl.staticOnly : null });
+            }
+            UI.fxFrozen = null;
+            return out;
+          }, mc.ages);
+          const afterAge = await t.game('act', 'perf');
+          t.equal(afterAge.spriteAllocs - beforePerf.spriteAllocs, 0, `${mc.name}/${w.id}: 0 mid-clear sprite allocs`);
+          t.expect(afterAge.spriteCount <= 22, `${mc.name}/${w.id}: spriteCount <= 22 (${afterAge.spriteCount})`);
+          t.expect(actual.fxCount <= 180, `${mc.name}/${w.id}: fxCount <= 180 (${actual.fxCount})`);
+          if (mc.motion === 'reduced' || mc.inFlightReduce) {
+            t.equal(ageInfo[0].staticOnly, true, `${mc.name}/${w.id}: flash renders staticOnly at 80 ms`);
+          }
+          // Verify settled idle & paused 0-draw invariants
+          await t.page.waitForFunction(() => window.__game.isIdle(), null, { timeout: 6000 });
+          await t.page.evaluate(() => { UI.lastInput = performance.now() - 31000; PAD.connected = false; });
+          await t.waitFrames(3);
+          const i0 = await t.game('act', 'perf');
+          await t.page.waitForTimeout(200);
+          const i1 = await t.game('act', 'perf');
+          t.equal(i1.draws - i0.draws, 0, `${mc.name}/${w.id}: 0 settled idle 2D draws`);
+          t.equal(i1.waterDraws - i0.waterDraws, 0, `${mc.name}/${w.id}: 0 settled idle WebGL draws`);
+          if (mc.name === 'full' && key === 'fourVents') {
+            await t.game('act', 'pause');
+            await t.waitFrames(3);
+            const p0 = await t.game('act', 'perf');
+            await t.page.waitForTimeout(200);
+            const p1 = await t.game('act', 'perf');
+            t.equal(p1.draws - p0.draws, 0, `${mc.name}/${w.id}: 0 paused 2D draws`);
+            t.equal(p1.waterDraws - p0.waterDraws, 0, `${mc.name}/${w.id}: 0 paused WebGL draws`);
+            await t.game('act', 'resume');
+          }
+        }
+      }
+      await t.page.evaluate(() => {
+        ART.on = true;
+        spriteCache.clear();
+        boardKey = '';
+        bgKey = '';
+        setSetting('effects', 'full');
+        setSetting('motion', 'system');
+      });
+    },
+  },
+  {
     name: 'W6-S6-01 4x-CPU mobile frame budget (<10 ms), 0 mid-clear/drag sprite allocs (<=22), 64 KB beadGlow & water cap',
     async run(t) {
       await t.seed(77);
@@ -104,69 +480,91 @@ export const tests = [
       await t.waitFrames(4);
 
       const bootPerf = await t.game('act', 'perf');
-      t.log(`boot perf: ${JSON.stringify(bootPerf)}`);
+      const bootArt = await t.game('act', 'art');
+      t.log(`boot perf: ${JSON.stringify(bootPerf)} art.software=${bootArt.software}`);
+      t.expect(Number.isInteger(bootPerf.callbacks) && bootPerf.callbacks > 0, `boot rAF callbacks tracked separately (got ${bootPerf.callbacks})`);
       t.expect(bootPerf.spriteCount >= 16 && bootPerf.spriteCount <= 22, `post-boot spriteCache in [16, 22] (got ${bootPerf.spriteCount})`);
       t.expect(bootPerf.beadGlowBytes > 0 && bootPerf.beadGlowBytes <= 65536, `9-slice beadGlow <= 64 KB (got ${bootPerf.beadGlowBytes} B, ${bootPerf.beadGlowDims.join('x')})`);
-      const waterCap = t.viewport === 'mobile' ? 512 : 640;
-      t.expect(bootPerf.waterSize <= waterCap, `#water backing store <= ${waterCap}px on ${t.viewport} (got ${bootPerf.waterSize}px)`);
+      // Locked WF-3 water caps: <=300 software, <=512 mobile, <=560 desktop
+      const waterCap = bootArt.software ? 300 : (t.viewport === 'mobile' ? 512 : 560);
+      t.expect(bootPerf.waterSize <= waterCap, `#water backing store <= ${waterCap}px on ${t.viewport} (software=${bootArt.software}, got ${bootPerf.waterSize}px)`);
 
       const unthrottled = await t.frameCost(600);
       t.expect(unthrottled.frames > 0 && Number.isFinite(unthrottled.taskMs), 'unthrottled frameCost valid');
       t.expect(unthrottled.taskMs < 16.67, `unthrottled taskMs < 16.67 ms (${unthrottled.taskMs} ms)`);
 
-      // Prepare heavy 3-row + 1-col + vent clear under 4x mobile CPU throttle
-      const b = EMPTY();
-      for (let c = 0; c < 8; c++) for (const r of [0, 4, 8]) b[r * 9 + c] = 1 + ((c + r) % 6);
-      for (let r = 0; r < 9; r++) if (![0, 4, 8].includes(r) && r !== 2) b[r * 9 + 8] = 2;
-      b[2 * 9 + 3] = 8;
-      // Add Tufa stones too so all 4 un-rotated Tufa variants are exercised
-      b[1 * 9 + 1] = 7; b[1 * 9 + 2] = 7; b[1 * 9 + 3] = 7; b[1 * 9 + 4] = 7;
-      await t.game('setState', { board: b, tray: [{ id: 'i5v' }, { id: 'o1' }, { id: 'o9' }], heat: 12 });
-      await t.waitFrames(2);
-
-      let clearCost = null, dragCost = null;
-      const beforeClear = await t.game('act', 'perf');
       try {
         await t.cpuThrottle(4);
-        await t.game('act', 'place', 1, 0, 8);
-        clearCost = await t.frameCost(800);
-        const afterClear = await t.game('act', 'perf');
-        t.log(`4x-cpu 3-row clear: ${JSON.stringify(clearCost)}, spriteAllocs +${afterClear.spriteAllocs - beforeClear.spriteAllocs}, sprites=${afterClear.spriteCount}`);
-        t.expect(clearCost.frames > 0 && Number.isFinite(clearCost.taskMs), '4x-cpu clear frameCost valid');
-        t.expect(clearCost.taskMs < 10, `4x-cpu 3-row clear taskMs < 10 ms (got ${clearCost.taskMs} ms)`);
-        t.equal(afterClear.spriteAllocs - beforeClear.spriteAllocs, 0, '0 mid-clear offscreen canvas allocations');
-        t.expect(afterClear.spriteCount <= 22, `spriteCache <= 22 after clear (${afterClear.spriteCount})`);
 
-        // Active o9 (9-cell) drag across board under 4x CPU throttle (verifies blur-free silhouette drag shadow)
-        await t.page.evaluate(() => {
-          const b0 = LAY.board;
-          UI.drag = { slot: 2, x: b0.gx + b0.cell * 4.5, y: b0.gy + b0.cell * 4.5, sx: 0, sy: 0, moved: true, touch: false, id: 1, t1: performance.now() - 200 };
-          UI.ghost = dragGhost(UI.drag);
-          dirty = true;
-        });
-        const beforeDrag = await t.game('act', 'perf');
-        // Sweep pointer position smoothly during measurement window
-        const dragSweep = t.page.evaluate(() => new Promise(res => {
-          const b0 = LAY.board, start = performance.now();
-          const step = now => {
-            const p = (now - start) / 700;
-            if (p >= 1 || !UI.drag) { res(); return; }
-            UI.drag.x = b0.gx + b0.cell * (2 + 5 * (0.5 + 0.5 * Math.sin(p * Math.PI * 2)));
-            UI.drag.y = b0.gy + b0.cell * (2 + 5 * (0.5 + 0.5 * Math.cos(p * Math.PI * 2)));
-            UI.ghost = dragGhost(UI.drag);
-            dirty = true;
-            requestAnimationFrame(step);
-          };
-          requestAnimationFrame(step);
-        }));
-        [dragCost] = await Promise.all([t.frameCost(700), dragSweep]);
-        const afterDrag = await t.game('act', 'perf');
-        await t.page.evaluate(() => cancelDrag({ animate: false }));
-        t.log(`4x-cpu o9 drag: ${JSON.stringify(dragCost)}, spriteAllocs +${afterDrag.spriteAllocs - beforeDrag.spriteAllocs}`);
-        t.expect(dragCost.frames > 0 && Number.isFinite(dragCost.taskMs), '4x-cpu o9 drag frameCost valid');
-        t.expect(dragCost.taskMs < 10, `4x-cpu o9 drag taskMs < 10 ms (got ${dragCost.taskMs} ms)`);
-        t.equal(afterDrag.spriteAllocs - beforeDrag.spriteAllocs, 0, '0 mid-drag offscreen canvas allocations');
-        t.expect(afterDrag.spriteCount <= 22, `spriteCache <= 22 after drag (${afterDrag.spriteCount})`);
+        // 1. Original 1-row singleton control (accurately labeled; 9 cells, 0 vents, 0 stones, +73)
+        {
+          const w = WORKLOADS.control;
+          const { actual, beforePerf } = await runBrowserWorkload(t, w);
+          const s = await samplePacingAndCost(t, 700);
+          const allocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+          t.log(`4x-cpu ${w.label}: ${JSON.stringify(s.cost)} pacing=${JSON.stringify(s.pacing)} cb=${s.callbacksDelta} draws=${s.drawsDelta} wDraws=${s.waterDrawsDelta} spriteAllocs=+${allocs} sprites=${s.spriteCount} fx=${actual.fxCount}`);
+          t.expect(s.cost.frames > 0 && Number.isFinite(s.cost.taskMs), '4x-cpu 1-row control frameCost valid');
+          t.expect(s.cost.taskMs < 10, `4x-cpu 1-row control taskMs < 10 ms (got ${s.cost.taskMs} ms)`);
+          t.equal(allocs, 0, '0 mid-clear offscreen canvas allocations (1-row control)');
+          t.expect(s.spriteCount <= 22, `spriteCache <= 22 after 1-row control (${s.spriteCount})`);
+          t.expect(actual.fxCount <= 180, `FX <= 180 after 1-row control (${actual.fxCount})`);
+        }
+
+        // 2. Canonical 17-cell Classic crossing (2 groups, +838)
+        {
+          const w = WORKLOADS.crossing;
+          const { actual, beforePerf } = await runBrowserWorkload(t, w);
+          const s = await samplePacingAndCost(t, 700);
+          const allocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+          t.log(`4x-cpu ${w.label}: ${JSON.stringify(s.cost)} pacing=${JSON.stringify(s.pacing)} cb=${s.callbacksDelta} draws=${s.drawsDelta} wDraws=${s.waterDrawsDelta} spriteAllocs=+${allocs} sprites=${s.spriteCount} fx=${actual.fxCount}`);
+          t.expect(s.cost.frames > 0 && Number.isFinite(s.cost.taskMs), '4x-cpu 17-cell crossing frameCost valid');
+          t.expect(s.cost.taskMs < 10, `4x-cpu 17-cell crossing taskMs < 10 ms (got ${s.cost.taskMs} ms)`);
+          t.equal(allocs, 0, '0 mid-clear offscreen canvas allocations (17-cell crossing)');
+          t.expect(s.spriteCount <= 22, `spriteCache <= 22 after crossing (${s.spriteCount})`);
+          t.expect(actual.fxCount <= 180, `FX <= 180 after crossing (${actual.fxCount})`);
+        }
+
+        // 3. Locked WF-3 four-group Springs 4-vent clear (33 cells, 4 vents, 0 stones, +2,997) + remaining o9 drag
+        {
+          const w = WORKLOADS.fourVents;
+          const { actual, beforePerf } = await runBrowserWorkload(t, w);
+          const s = await samplePacingAndCost(t, 750);
+          const allocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+          t.log(`4x-cpu ${w.label}: ${JSON.stringify(s.cost)} pacing=${JSON.stringify(s.pacing)} cb=${s.callbacksDelta} draws=${s.drawsDelta} wDraws=${s.waterDrawsDelta} spriteAllocs=+${allocs} sprites=${s.spriteCount} fx=${actual.fxCount}`);
+          t.expect(s.cost.frames > 0 && Number.isFinite(s.cost.taskMs), '4x-cpu 4-vent 33-cell clear frameCost valid');
+          t.expect(s.cost.taskMs < 10, `4x-cpu 4-vent 33-cell clear taskMs < 10 ms (got ${s.cost.taskMs} ms)`);
+          t.equal(allocs, 0, '0 mid-clear offscreen canvas allocations (4-vent 33-cell)');
+          t.expect(s.spriteCount <= 22, `spriteCache <= 22 after 4-vent clear (${s.spriteCount})`);
+          t.expect(actual.fxCount <= 180, `FX <= 180 after 4-vent clear (${actual.fxCount})`);
+
+          const drag = await sweepO9Drag(t, 650);
+          t.log(`4x-cpu o9 drag (after 4-vent): ${JSON.stringify(drag.cost)} pacing=${JSON.stringify(drag.pacing)} spriteAllocs=+${drag.spriteAllocsDelta} sprites=${drag.spriteCount}`);
+          t.expect(drag.cost.frames > 0 && Number.isFinite(drag.cost.taskMs), '4x-cpu o9 drag frameCost valid (4-vent)');
+          t.expect(drag.cost.taskMs < 10, `4x-cpu o9 drag taskMs < 10 ms (4-vent, got ${drag.cost.taskMs} ms)`);
+          t.equal(drag.spriteAllocsDelta, 0, '0 mid-drag offscreen canvas allocations (4-vent)');
+          t.expect(drag.spriteCount <= 22, `spriteCache <= 22 after o9 drag (${drag.spriteCount})`);
+        }
+
+        // 4. Locked WF-3 synthetic mixed-effects clear (33 cells, 1 vent, 4 stones, +2,837; diagnostic only) + remaining o9 drag
+        {
+          const w = WORKLOADS.mixedSynthetic;
+          const { actual, beforePerf } = await runBrowserWorkload(t, w);
+          const s = await samplePacingAndCost(t, 750);
+          const allocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+          t.log(`4x-cpu ${w.label}: ${JSON.stringify(s.cost)} pacing=${JSON.stringify(s.pacing)} cb=${s.callbacksDelta} draws=${s.drawsDelta} wDraws=${s.waterDrawsDelta} spriteAllocs=+${allocs} sprites=${s.spriteCount} fx=${actual.fxCount}`);
+          t.expect(s.cost.frames > 0 && Number.isFinite(s.cost.taskMs), '4x-cpu mixed 33-cell clear frameCost valid');
+          t.expect(s.cost.taskMs < 10, `4x-cpu mixed 33-cell clear taskMs < 10 ms (got ${s.cost.taskMs} ms)`);
+          t.equal(allocs, 0, '0 mid-clear offscreen canvas allocations (mixed 33-cell)');
+          t.expect(s.spriteCount <= 22, `spriteCache <= 22 after mixed clear (${s.spriteCount})`);
+          t.expect(actual.fxCount <= 180, `FX <= 180 after mixed clear (${actual.fxCount})`);
+
+          const drag = await sweepO9Drag(t, 650);
+          t.log(`4x-cpu o9 drag (after mixed): ${JSON.stringify(drag.cost)} pacing=${JSON.stringify(drag.pacing)} spriteAllocs=+${drag.spriteAllocsDelta} sprites=${drag.spriteCount}`);
+          t.expect(drag.cost.frames > 0 && Number.isFinite(drag.cost.taskMs), '4x-cpu o9 drag frameCost valid (mixed)');
+          t.expect(drag.cost.taskMs < 10, `4x-cpu o9 drag taskMs < 10 ms (mixed, got ${drag.cost.taskMs} ms)`);
+          t.equal(drag.spriteAllocsDelta, 0, '0 mid-drag offscreen canvas allocations (mixed)');
+          t.expect(drag.spriteCount <= 22, `spriteCache <= 22 after o9 drag (${drag.spriteCount})`);
+        }
       } finally {
         await t.cpuThrottle(1);
       }

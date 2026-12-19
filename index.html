@@ -3626,7 +3626,7 @@ let bgKey = '', boardCache = null, boardKey = '';
 const FX = [];          // transient effects
 const MAX_FX = 180;     // harmonized runtime particle ceiling with tertiary-only eviction (CD-WF4-05 / CD-WF6-05)
 const TERTIARY_FX = new Set(['shard', 'drop', 'steam']);
-const PERF = { n: 0, sum: 0, slowWindows: 0, autoLite: false, draws: 0, waterDraws: 0, spriteAllocs: 0, canvasReallocs: 0 };
+const PERF = { n: 0, sum: 0, slowWindows: 0, autoLite: false, callbacks: 0, draws: 0, waterDraws: 0, spriteAllocs: 0, canvasReallocs: 0 };
 function resetPerfWatch() { PERF.n = 0; PERF.sum = 0; PERF.slowWindows = 0; }
 const LIGHT_SHADOW_DIR = { dx: 0.55, dy: 0.83 }; // matches Cycles upper-left key light (-2.6, 2.9, 2.4) (CD-WF3-04)
 const FONT_DISPLAY = '"Fraunces","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif';
@@ -7409,6 +7409,7 @@ function failSafe() {
   toast('Something went wrong', 'Back at the title screen. Start a new game to keep playing.', 7000, { above: true });
 }
 function loop(now) {
+  PERF.callbacks++;
   requestAnimationFrame(loop);
   if (document.hidden) return;
   try {
@@ -12006,7 +12007,7 @@ window.__game = {
   newGame(opts) { newGame(opts || {}); return this.getState(); },
   act(name, ...a) {
     switch (name) {
-      case 'place': { const r = doPlace(a[0], a[1], a[2]); return { ok: !!r.ok, G: r.G || 0, points: r.points || 0, cleared: (r.cleared || []).length }; }
+      case 'place': { const r = doPlace(a[0], a[1], a[2]); return { ok: !!r.ok, G: r.G || 0, points: r.points || 0, cleared: (r.cleared || []).length, groups: (r.groups || []).map(g => g.type + g.i), vents: r.vents || 0, stones: r.stones || 0 }; }
       case 'select': selectSlot(a[0]); return { sel: UI.sel, ghost: UI.ghost };
       case 'move': moveCursor(a[0], a[1]); return { sel: UI.sel, ghost: UI.ghost };
       case 'confirm': { const r = confirmPlace(); return { ok: !!r.ok }; }
@@ -12023,6 +12024,7 @@ window.__game = {
       case 'art': return { on: ART.on, files: ART_FILES, loaded: [...ART.decoded], residentBackdrops: Object.keys(ART.img).filter(k => !isTileArt(k) && ART.img[k] && ART.img[k].ok), residentBackdropCount: Object.keys(ART.img).filter(k => !isTileArt(k)).length, fallbackDraws: ART.fallbackDraws, failed: ART.failed, loading: ART.loading, water: WATER.on, gl: !!WATER.gl, software: !!WATER.software, autoLite: PERF.autoLite, ripples: WATER.ripples.length };
       case 'loadAllArt': ART_FILES.forEach(n => loadArt(n)); return ART.loading;
       case 'perf': return {
+        callbacks: PERF.callbacks,
         draws: PERF.draws,
         waterDraws: PERF.waterDraws,
         spriteAllocs: PERF.spriteAllocs,
