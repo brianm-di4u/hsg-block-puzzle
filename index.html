@@ -2872,8 +2872,9 @@ function playCue(name, o, t) {
     }
     case 'win': {
       const hrm = activeHarmony(SCORES.win), root = hrm ? hrm.tonicNear(60) : 392, tailBase = hrm ? hrm.tonicNear(60) : MOTIF_BASE;
-      [0, 4, 7, 12, 16, 19, 24].forEach((st, k) => tone(semi(root, st), t + k * 0.08, 0.5, 'sine', 0.274));
-      tone(root / 2, t, 1.2, 'sine', 0.135); hiss(t, 1.2, 0.105, 800, 4000); motif(t + 0.8, tailBase, 0.09);
+      const g = JIT.g || 1, winScale = 0.962 * (g > 0.91 ? (0.91 + (g - 0.91) * 0.52) / g : 1);
+      [0, 4, 7, 12, 16, 19, 24].forEach((st, k) => tone(semi(root, st), t + k * 0.08, 0.5, 'sine', 0.274 * winScale));
+      tone(root / 2, t, 1.2, 'sine', 0.135 * winScale); hiss(t, 1.2, 0.105 * winScale, 800, 4000); motif(t + 0.8, tailBase, 0.09);
       break;   // ends on the game's motif, softly
     }
     case 'ach': {      // a goal earned: three bell notes (brass-bright) with a little shimmer
