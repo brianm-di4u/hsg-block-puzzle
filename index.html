@@ -3943,7 +3943,7 @@ function reprojectTurn(old, board) {
     f.size = Math.max(12, Math.round(f.size * ratio));
     ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY;
     const half = ctx.measureText(f.text).width / 2 + 10;
-    f.x = Math.max(board.x + half, Math.min(board.x + board.size - half, f.x));
+    f.x = half * 2 >= board.size ? board.x + board.size / 2 : Math.max(board.x + half, Math.min(board.x + board.size - half, f.x));
     f.y = Math.max(board.y + f.size + (f.rise === false ? 0 : board.cell * .7), Math.min(board.y + board.size - f.size, f.y));
   }
 }
@@ -6266,14 +6266,14 @@ function popup(textStr, x, y, col = '#FFFFFF', size = 22, opts = {}) {
   const b = LAY.board; ctx.font = '800 ' + size + 'px ' + FONT_DISPLAY;
   const half = ctx.measureText(textStr).width / 2 + 10;
   const riseRoom = opts.rise === false ? 0 : b.cell * 0.7;
-  x = Math.max(b.x + half, Math.min(b.x + b.size - half, x));
+  x = half * 2 >= b.size ? b.x + b.size / 2 : Math.max(b.x + half, Math.min(b.x + b.size - half, x));
   y = Math.max(b.y + size + riseRoom, Math.min(b.y + b.size - size, y));
   const red = reducedMotion();
   return addFx(Object.assign({ type: 'popup', text: textStr, x, y, col, size, staticOnly: red, dur: red ? 800 : 1150 }, opts));
 }
 function pointParts(res) {
-  return [[PIECES[res.id].n,'placement'],[res.clearPts,'groups'],[res.ventPts,'vents'],
-    [res.stonePts,'tufa'],[res.bonus,'empty board'],[res.tufaSweep,'sweep']].filter(([value])=>value);
+  return [[PIECES[res.id].n, 'placement'], [res.clearPts, 'groups'], [res.ventPts, 'vents'],
+    [res.stonePts, 'tufa'], [res.bonus, 'empty board bonus'], [res.tufaSweep, '8-tufa sweep bonus']].filter(([value]) => value);
 }
 // Feedback for a clearing placement: score popup at the clear, a centred combo banner that escalates with
 // groups cleared at once and with the water's heat word (Warm, Hot, Steaming, Scalding, Boiling).
@@ -6282,35 +6282,42 @@ const COMBO_WORDS = ['', '', 'Soak!', 'Steam!', 'Cascade!', 'Spring Surge!'];
 function clearFeedback(res, cx, cy, prevHeat) {
   const b = LAY.board, cell = b.cell;
   if (S.mode === 'trail') {
+    for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner' || FX[i].material) FX.splice(i, 1);
     const head = COMBO_WORDS[Math.min(5, res.G)];
     if (head) addFx({ type: 'banner', text: head, sub: res.G + ' groups', level: Math.min(5, res.G), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1200 });
-    if (res.vents) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)));
+    if (res.vents) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { material: true, rise: false });
     return;
   }
   const springsWin = S.mode === 'springs' && S.won;
   const word = heatWord(S.heat), rose = word && word !== heatWord(prevHeat);
   const head = COMBO_WORDS[Math.min(5, res.G)], banner = !springsWin && !!(head || rose || res.bonus);
+  const mStr = res.mult.toFixed(2).replace(/0$/, '');
   const pts = '+' + res.points, psize = Math.max(12, Math.round(cell * 0.62 + res.G * 3));
   let px = 0, py = 0; for (const { i } of res.cleared) { px += i % 9 + 0.5; py += Math.floor(i / 9) + 0.5; }
   px = b.gx + px / res.cleared.length * cell; py = b.gy + py / res.cleared.length * cell;
   if (banner || springsWin) { const by = b.y + b.size * 0.42, bs = bannerSize(Math.min(5, res.G)); if (Math.abs(py - by) < bs * 1.6) py = by + bs * 1.9; }
-  for (let i=FX.length-1;i>=0;i--) if (FX[i].gain || FX[i].gainCaption || FX[i].type==='banner') FX.splice(i,1);
+  for (let i = FX.length - 1; i >= 0; i--) if (FX[i].gain || FX[i].gainCaption || FX[i].type === 'banner' || FX[i].material) FX.splice(i, 1);
   const gain = pointParts(res);
-  const label = popup(pts, px, py, '#FFFFFF', psize, { gain, banner:banner||springsWin, rise:false, dur:reducedMotion()?900:1300 });
+  const label = popup(pts, px, py, '#FFFFFF', psize, {
+    gain,
+    meta: { G: res.G, mult: mStr, heat: S.heat, bonus: res.bonus },
+    banner: banner || springsWin,
+    rise: false,
+    dur: reducedMotion() ? 900 : 1300,
+  });
   if (!banner && !springsWin) {
-    const why = res.G + (res.G > 1 ? ' groups' : ' group') + ' · heat ×' + res.mult.toFixed(2).replace(/0$/, '');
-    label.caption = popup(why,px,py,'#E9F4F1',Math.max(12,Math.round(cell*.3)),{gainCaption:true,dur:label.dur});
+    const why = res.G + (res.G > 1 ? ' groups' : ' group') + ' · heat ×' + mStr;
+    label.caption = popup(why, px, py, '#E9F4F1', Math.max(12, Math.round(cell * 0.3)), { gainCaption: true, dur: label.dur });
   }
   if (banner) {
     const main = res.bonus ? 'Clear Spring!' : head || word + '!';
-    const mStr = res.mult.toFixed(2).replace(/0$/, '');
     const sub = res.bonus
-      ? 'Empty +' + res.bonus + ' · ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
+      ? 'Empty bonus +' + res.bonus + ' · ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
       : (head ? res.G + ' groups · ' : '') + (head && word ? word + ' · ×' : '×') + mStr;
     addFx({ type: 'banner', text: main, sub, level: Math.min(5, res.G + (S.heat >= 12 ? 1 : 0)), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1300 });
   }
-  if (res.tufaSweep) popup('8-Tufa Cleared! +' + res.tufaSweep, b.x + b.size / 2, b.y + b.size * 0.25, '#F7CF62', Math.max(14, Math.round(cell * 0.42)), { delay: reducedMotion() ? 0 : 160, dur: reducedMotion() ? 900 : 1400 });
-  if (res.vents && !springsWin) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)));
+  if (res.tufaSweep) popup('8-Tufa Cleared! +' + res.tufaSweep, b.x + b.size / 2, b.y + b.size * 0.25, '#F7CF62', Math.max(14, Math.round(cell * 0.42)), { material: true, rise: false, delay: reducedMotion() ? 0 : 160, dur: reducedMotion() ? 900 : 1400 });
+  if (res.vents && !springsWin) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { material: true, rise: false });
 }
 function bannerSize(level) { const b = LAY.board; return Math.min(b.size * 0.13, b.cell * (0.75 + level * 0.08)); }
 function landSpec(n) {
@@ -6665,81 +6672,222 @@ function drawFx(now) {
     }
   }
 }
+// Wrap overlay explanation lines strictly within maxW so narrow phone boards never squish text (W2-S5-10 / W2-S1-04).
+function wrapOverlayLines(str, font, maxW) {
+  const parts = String(str || '').split(' · ').map(s => s.trim()).filter(Boolean);
+  if (!parts.length) return [];
+  const lines = [];
+  const pushWords = seg => {
+    if (measureW(font, seg) <= maxW) { lines.push(seg); return; }
+    const words = seg.split(/\s+/);
+    let cur = '';
+    for (let i = 0; i < words.length; i++) {
+      const next = cur ? cur + ' ' + words[i] : words[i];
+      if (cur && measureW(font, next) > maxW) { lines.push(cur); cur = words[i]; }
+      else cur = next;
+    }
+    if (cur) lines.push(cur);
+  };
+  for (let i = 0; i < parts.length; i++) {
+    const last = lines[lines.length - 1];
+    const cand = last ? last + ' · ' + parts[i] : parts[i];
+    if (last && measureW(font, cand) <= maxW) lines[lines.length - 1] = cand;
+    else pushWords(parts[i]);
+  }
+  return lines;
+}
+function measureGain(f, b, aim, includeMeta = true) {
+  const big = SAVE.settings.bigText;
+  const detail = Math.max(big ? 14 : 12, Math.round(b.cell * (big ? 0.34 : 0.28)));
+  const size = Math.max(big ? 20 : 17, Math.round(b.cell * (big ? 0.81 : 0.70)));
+  const line = detail + 3, fontD = '700 ' + detail + 'px ' + FONT_SANS;
+  const maxW = Math.max(76, b.size - 24);
+  const parts = f.gain.map(([n, key]) => n + ' ' + ({
+    placement: n === 1 ? 'tile' : 'tiles',
+    groups: 'clear',
+    'empty board bonus': 'empty bonus',
+    '8-tufa sweep bonus': 'sweep bonus',
+  }[key] || key));
+  const rows = wrapOverlayLines(parts.join(' · '), fontD, maxW);
+  if (f.caption && !aim) rows.push(...wrapOverlayLines(f.caption.text, fontD, maxW));
+  if (aim && includeMeta && f.banner && f.meta) {
+    const metaTxt = f.meta.G + (f.meta.G > 1 ? ' groups' : ' group') + ' · ×' + f.meta.mult;
+    const last = rows[rows.length - 1];
+    if (last && measureW(fontD, last + ' · ' + metaTxt) <= maxW) rows[rows.length - 1] = last + ' · ' + metaTxt;
+    else rows.push(...wrapOverlayLines(metaTxt, fontD, maxW));
+  }
+  const h = size + rows.length * line + 8;
+  const w = Math.min(b.size - 6, 16 + Math.max(measureW('800 ' + size + 'px ' + FONT_DISPLAY, f.text), ...rows.map(s => measureW(fontD, s))));
+  return { size, detail, line, rows, h, w };
+}
 // The committed amount never scales in from zero. Anchor its explanation to
 // the opposite side of the board when a new footprint appears.
-function drawGain(f,b,q,aim) {
-  const big=SAVE.settings.bigText, detail=Math.max(big?14:12,Math.round(b.cell*(big ? .34 : .28)));
-  const size=Math.max(big?20:17,Math.round(b.cell*(big ? .81 : .7)));
-  const line=detail+3, cx=b.x+b.size/2;
-  const parts=f.gain.map(([n,key])=>n+' '+({placement:n===1?'tile':'tiles',groups:'clear','empty board':'empty'}[key]||key));
-  const rows=[];
-  for (let i=0;i<parts.length;i++) {
-    if (f.gain[i][1]==='empty board' && f.banner && !aim) continue;
-    const last=rows.at(-1), next=last+' · '+parts[i];
-    if (last && measureW('700 '+detail+'px '+FONT_SANS,next)<b.size-22) rows[rows.length-1]=next;
-    else rows.push(parts[i]);
+function drawGain(f, b, q, aim, yOverride = null, now = performance.now()) {
+  let m = measureGain(f, b, aim, true);
+  let y;
+  if (aim) {
+    let tTop = null, tBot = null;
+    const gh = UI.ghost;
+    if (gh && S.tray[gh.slot]) {
+      const p = PIECES[S.tray[gh.slot].id];
+      tTop = b.gy + gh.r * b.cell;
+      tBot = b.gy + (gh.r + p.h) * b.cell;
+    } else if (UI.drag && UI.drag.moved && S.tray[UI.drag.slot]) {
+      const db = dragBody(UI.drag, now);
+      if (db) {
+        const p = PIECES[db.id];
+        tTop = db.y;
+        tBot = db.y + p.h * db.s;
+      }
+    }
+    const topSpace = tTop != null ? Math.max(0, tTop - (b.y + 4)) : 0;
+    const botSpace = tBot != null ? Math.max(0, (b.y + b.size - 4) - tBot) : b.size;
+    if (m.h > Math.max(topSpace, botSpace) - 2) m = measureGain(f, b, true, false);
+    const bottom = tTop == null || botSpace >= topSpace;
+    y = bottom ? b.y + b.size - m.h - 4 : b.y + 4;
+  } else {
+    y = yOverride != null ? yOverride : Math.max(b.y + 4, Math.min(b.y + b.size - m.h - 4, f.y - m.h / 2));
   }
-  if (f.caption && !aim) rows.push(f.caption.text);
-  const h=size+rows.length*line+8;
-  const gh=UI.ghost, bottom=!gh||gh.r+PIECES[S.tray[gh.slot]?.id]?.h/2<=4.5;
-  const y=aim ? (bottom?b.y+b.size-h-5:b.y+5) :
-    f.banner ? Math.min(b.y+b.size-h-4,b.y+b.size*.56) : Math.max(b.y+4,Math.min(b.y+b.size-h-4,f.y-h/2));
-  const width=Math.min(b.size-4,16+Math.max(measureW('800 '+size+'px '+FONT_DISPLAY,f.text),
-    ...rows.map(s=>measureW('700 '+detail+'px '+FONT_SANS,s))));
-  ctx.save();ctx.globalAlpha=clamp01((1-q)*5);
-  ctx.fillStyle='rgba(8,24,28,.93)';rr(ctx,cx-width/2,y,width,h,10);ctx.fill();
-  text(f.text,cx,y+size/2+4,size,'#FFFFFF','center','display','800',false);
-  rows.forEach((s,i)=>text(s,cx,y+size+4+line*(i+.5),detail,'#F4F2EC','center','sans','700',false));
+  const cx = b.x + b.size / 2;
+  ctx.save(); ctx.globalAlpha = clamp01((1 - q) * 5);
+  ctx.fillStyle = 'rgba(8,24,28,.94)'; rr(ctx, cx - m.w / 2, y, m.w, m.h, 10); ctx.fill();
+  text(f.text, cx, y + m.size / 2 + 4, m.size, '#FFFFFF', 'center', 'display', '800', false);
+  m.rows.forEach((s, i) => text(s, cx, y + m.size + 4 + m.line * (i + 0.5), m.detail, '#F4F2EC', 'center', 'sans', '700', false));
   ctx.restore();
 }
 function drawOverlayFx(now) { // popups and banners above everything on the board
-  const t = fxNow(now), b = LAY.board, cell = b.cell, red = reducedMotion();
-  const aim = !!(UI.ghost || UI.drag || UI.sel>=0);
-  for (const f of FX) {
-    const q = (t - f.t0) / f.dur; if (q < 0 || q > 1) continue;
+  const t = fxNow(now), b = LAY.board, cell = b.cell, red = reducedMotion(), big = SAVE.settings.bigText;
+  const aim = isAiming();
+  const cx = b.x + b.size / 2;
+  let bannerItem = null, gainItem = null;
+  const matItems = [], otherPopups = [];
+  for (let i = 0; i < FX.length; i++) {
+    const f = FX[i], q = (t - f.t0) / f.dur;
+    if (q < 0 || q > 1) continue;
     const Q = clamp01(q);
     if (f.type === 'popup') {
-      if (f.gain) { drawGain(f,b,Q,aim); continue; }
-      if (f.gainCaption || (aim && !S.over)) continue;
-      const still = red || !!f.staticOnly;
-      const y = f.y - (still || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
-      const sc = still ? 1 : (Q < 0.18 ? easeBack(Q / 0.18) : 1);
-      ctx.save(); ctx.globalAlpha = Q < 0.7 ? 1 : 1 - (Q - 0.7) / 0.3;
-      ctx.translate(f.x, y); ctx.scale(sc, sc);
-      ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, f.size * 0.18); ctx.strokeStyle = 'rgba(10,28,32,.92)';
-      ctx.strokeText(f.text, 0, 0); ctx.fillStyle = f.col; ctx.fillText(f.text, 0, 0);
-      ctx.restore();
+      if (f.gain) gainItem = { f, Q };
+      else if (f.gainCaption || (aim && !S.over)) continue;
+      else if (f.material) matItems.push({ f, Q });
+      else otherPopups.push({ f, Q });
     } else if (f.type === 'banner') {
       if (aim && !S.over) continue;
-      const still = red || !!f.staticOnly;
-      const cx = b.x + b.size / 2, cy = b.y + b.size * 0.36, size = bannerSize(f.level);
-      const sc = still ? 1 : (Q < 0.22 ? easeBack(Q / 0.22) : 1 + 0.03 * (Q - 0.22));
-      const a = Q < 0.75 ? 1 : 1 - (Q - 0.75) / 0.25;
-      ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.rotate(-0.04);
-      if (!still && f.level >= 3) { // refined restrained warm amber halo behind big combos (<=0.22 alpha, 3.6x2.0, CD-WF4-05)
-        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * Math.min(0.22, 0.10 + 0.025 * f.level);
-        ctx.drawImage(getGlowSprite(), -size * 1.8, -size * 1.0, size * 3.6, size * 2.0); ctx.restore();
+      bannerItem = { f, Q };
+    }
+  }
+  // Draw any generic non-material, non-gain popups first
+  for (let i = 0; i < otherPopups.length; i++) {
+    const { f, Q } = otherPopups[i];
+    const still = red || !!f.staticOnly;
+    const y = f.y - (still || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
+    const sc = still ? 1 : (Q < 0.18 ? easeBack(Q / 0.18) : 1);
+    ctx.save(); ctx.globalAlpha = Q < 0.7 ? 1 : 1 - (Q - 0.7) / 0.3;
+    ctx.translate(f.x, y); ctx.scale(sc, sc);
+    ctx.font = '800 ' + f.size + 'px ' + FONT_DISPLAY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, f.size * 0.18); ctx.strokeStyle = 'rgba(10,28,32,.92)';
+    ctx.strokeText(f.text, 0, 0); ctx.fillStyle = f.col; ctx.fillText(f.text, 0, 0);
+    ctx.restore();
+  }
+  if (aim) {
+    if (gainItem) drawGain(gainItem.f, b, gainItem.Q, true, null, now);
+  } else {
+    // Coordinate non-overlapping vertical layout for material callouts, banner (+ unscaled/wrapped subtitle pill), and reconciled gain card (W2-S5-10)
+    const stack = [];
+    const maxW = Math.max(76, b.size - 24);
+    for (let i = 0; i < matItems.length; i++) {
+      const { f, Q } = matItems[i];
+      const mSize = Math.max(big ? 14 : 12, Math.round(cell * (big ? 0.38 : 0.32)));
+      const mFont = '700 ' + mSize + 'px ' + FONT_SANS;
+      const mLines = wrapOverlayLines(f.text, mFont, maxW);
+      const mLineH = mSize + 3;
+      const mH = mLines.length * mLineH + 6;
+      const mW = Math.min(b.size - 8, 16 + Math.max(...mLines.map(s => measureW(mFont, s))));
+      stack.push({ kind: 'mat', f, Q, mSize, mLines, mLineH, w: mW, h: mH });
+    }
+    let banBlock = null;
+    if (bannerItem) {
+      const { f, Q } = bannerItem;
+      let headSize = Math.round(bannerSize(f.level));
+      const subSize = Math.max(big ? 14 : 12, Math.round(headSize * (big ? 0.46 : 0.38)));
+      const subFont = '700 ' + subSize + 'px ' + FONT_SANS;
+      const subLines = f.sub ? wrapOverlayLines(f.sub, subFont, maxW) : [];
+      const subLineH = subSize + 3;
+      const subPillH = subLines.length ? subLines.length * subLineH + 6 : 0;
+      const subPillW = subLines.length ? Math.min(b.size - 8, 16 + Math.max(...subLines.map(s => measureW(subFont, s)))) : 0;
+      const headH = Math.ceil(headSize * 1.12);
+      banBlock = { kind: 'banner', f, Q, headSize, headH, subSize, subLines, subLineH, subPillH, subPillW, h: headH + (subPillH ? 3 + subPillH : 0) };
+      stack.push(banBlock);
+    }
+    let gainBlock = null;
+    if (gainItem) {
+      const gm = measureGain(gainItem.f, b, false, false);
+      gainBlock = { kind: 'gain', f: gainItem.f, Q: gainItem.Q, gm, h: gm.h };
+      stack.push(gainBlock);
+    }
+    if (stack.length === 1 && gainBlock) {
+      drawGain(gainBlock.f, b, gainBlock.Q, false, null, now);
+    } else if (stack.length) {
+      let gap = Math.max(4, Math.round(b.size * 0.022));
+      let totalH = stack.reduce((s, bl) => s + bl.h, 0) + gap * (stack.length - 1);
+      const availH = b.size - 8;
+      if (totalH > availH) {
+        gap = 3;
+        totalH = stack.reduce((s, bl) => s + bl.h, 0) + gap * (stack.length - 1);
       }
-      ctx.font = '900 ' + Math.round(size) + 'px ' + FONT_DISPLAY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      const bKey = 'ban' + f.level;
-      let gr = GRAD_CACHE[bKey];
-      if (!gr) {
-        gr = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
-        const tier = [['#FFFBEA', '#BFEFE6', '#5FB8B0'], ['#FFFBEA', '#BFEFE6', '#5FB8B0'], ['#FFFBEA', '#F7D77A', '#B9852A'], ['#FFF6D8', '#FFC84A', '#D97A22'], ['#FFF1C8', '#FF9E3D', '#C9401E'], ['#FFFFFF', '#FFD36B', '#E0482A']][f.level] || ['#FFFBEA', '#F7D77A', '#B9852A'];
-        gr.addColorStop(0, tier[0]); gr.addColorStop(0.45, tier[1]); gr.addColorStop(1, tier[2]);
-        GRAD_CACHE[bKey] = gr;
+      if (totalH > availH && banBlock) {
+        const shrink = Math.min(banBlock.headH - 16, totalH - availH);
+        if (shrink > 0) {
+          banBlock.headH -= shrink;
+          banBlock.headSize = Math.max(14, Math.floor(banBlock.headH / 1.12));
+          banBlock.h -= shrink;
+          totalH -= shrink;
+        }
       }
-      ctx.lineWidth = size * 0.17; ctx.strokeStyle = 'rgba(10,32,36,.94)'; ctx.strokeText(f.text, 0, 0);
-      ctx.fillStyle = gr; ctx.fillText(f.text, 0, 0);
-      if (f.sub) {
-        const subSize=Math.max(SAVE.settings.bigText?14:12,Math.round(size*(SAVE.settings.bigText ? .46 : .38)));
-        ctx.font = '700 ' + subSize + 'px ' + FONT_SANS; ctx.lineWidth = Math.max(4,size * 0.1);
-        const subY=size*.58+subSize*.64;
-        ctx.strokeText(f.sub, 0, subY,b.size-10); ctx.fillStyle = '#FFFFFF'; ctx.fillText(f.sub, 0, subY,b.size-10);
-        if (TEXT_LOG) TEXT_LOG.push({text:f.sub,x:cx,y:cy+subY,size:subSize,align:'center',width:Math.min(ctx.measureText(f.sub).width,b.size-10)});
+      let curY = Math.max(b.y + 4, Math.min(b.y + b.size - 4 - totalH, b.y + (b.size - totalH) * 0.46));
+      for (let i = 0; i < stack.length; i++) {
+        const bl = stack[i];
+        if (bl.kind === 'mat') {
+          const a = bl.Q < 0.72 ? 1 : 1 - (bl.Q - 0.72) / 0.28;
+          ctx.save(); ctx.globalAlpha = a;
+          ctx.fillStyle = 'rgba(8,24,28,.93)'; rr(ctx, cx - bl.w / 2, curY, bl.w, bl.h, 8); ctx.fill();
+          bl.mLines.forEach((s, li) => text(s, cx, curY + 3 + bl.mLineH * (li + 0.5), bl.mSize, bl.f.col, 'center', 'sans', '700', false));
+          ctx.restore();
+        } else if (bl.kind === 'banner') {
+          const { f, Q } = bl, still = red || !!f.staticOnly;
+          const size = bl.headSize;
+          const cy = curY + bl.headH / 2;
+          const sc = still ? 1 : (Q < 0.22 ? easeBack(Q / 0.22) : 1 + 0.03 * (Q - 0.22));
+          const a = Q < 0.75 ? 1 : 1 - (Q - 0.75) / 0.25;
+          ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.rotate(-0.04);
+          if (!still && f.level >= 3) { // refined restrained warm amber halo behind big combos (<=0.22 alpha, 3.6x2.0, CD-WF4-05)
+            ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * Math.min(0.22, 0.10 + 0.025 * f.level);
+            ctx.drawImage(getGlowSprite(), -size * 1.8, -size * 1.0, size * 3.6, size * 2.0); ctx.restore();
+          }
+          ctx.font = '900 ' + size + 'px ' + FONT_DISPLAY; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+          const bKey = 'ban' + f.level + '_' + size;
+          let gr = GRAD_CACHE[bKey];
+          if (!gr) {
+            gr = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
+            const tier = [['#FFFBEA', '#BFEFE6', '#5FB8B0'], ['#FFFBEA', '#BFEFE6', '#5FB8B0'], ['#FFFBEA', '#F7D77A', '#B9852A'], ['#FFF6D8', '#FFC84A', '#D97A22'], ['#FFF1C8', '#FF9E3D', '#C9401E'], ['#FFFFFF', '#FFD36B', '#E0482A']][f.level] || ['#FFFBEA', '#F7D77A', '#B9852A'];
+            gr.addColorStop(0, tier[0]); gr.addColorStop(0.45, tier[1]); gr.addColorStop(1, tier[2]);
+            GRAD_CACHE[bKey] = gr;
+          }
+          ctx.lineWidth = size * 0.17; ctx.strokeStyle = 'rgba(10,32,36,.94)'; ctx.strokeText(f.text, 0, 0, b.size - 12);
+          ctx.fillStyle = gr; ctx.fillText(f.text, 0, 0, b.size - 12);
+          ctx.restore();
+          // Subtitle rendered unscaled & unrotated inside a high-contrast dark pill >= 12px (>=14px bigText) with zero horizontal squishing
+          if (bl.subLines.length) {
+            const sy = curY + bl.headH + 3;
+            ctx.save(); ctx.globalAlpha = a;
+            ctx.fillStyle = 'rgba(8,24,28,.93)'; rr(ctx, cx - bl.subPillW / 2, sy, bl.subPillW, bl.subPillH, 8); ctx.fill();
+            bl.subLines.forEach((s, li) => text(s, cx, sy + 3 + bl.subLineH * (li + 0.5), bl.subSize, '#FFFFFF', 'center', 'sans', '700', false));
+            ctx.restore();
+          }
+        } else if (bl.kind === 'gain') {
+          drawGain(bl.f, b, bl.Q, false, curY, now);
+        }
+        curY += bl.h + gap;
       }
-      ctx.restore();
     }
   }
   // Calm dark-glass bottom caption during end-of-game loss waits (W6-S5-01 / wf-4 §2A.3, >= 12px floor CD-WF5-03)
@@ -7361,23 +7509,31 @@ void main(){
 const $ = id => document.getElementById(id);
 let liveTimer = 0, liveQueue = [], liveGen = 0;
 const committedTurns = [];
-function retireSpeech() {
-  clearTimeout(liveTimer); liveTimer=0; liveGen++;
-  committedTurns.length=0;liveQueue=[];
-  $('live').textContent='';
+function retireSpeech(fromTurnId = null) {
+  if (fromTurnId != null) {
+    for (let i = committedTurns.length - 1; i >= 0; i--) {
+      if (committedTurns[i].turnId >= fromTurnId) committedTurns.splice(i, 1);
+    }
+    liveQueue = [];
+    if (committedTurns.length) return;
+  }
+  clearTimeout(liveTimer); liveTimer = 0; liveGen++;
+  committedTurns.length = 0; liveQueue = [];
+  $('live').textContent = '';
 }
 function deliverSpeech(gen) {
   if (gen !== liveGen) return;
-  liveTimer=0;
-  const turn=committedTurns.shift();
-  const spoken=turn || liveQueue.join(' ').trim();
-  if (!turn) liveQueue=[];
+  liveTimer = 0;
+  const entry = committedTurns.shift();
+  const turn = entry ? entry.text : '';
+  const spoken = turn || liveQueue.join(' ').trim();
+  if (!turn) liveQueue = [];
   if (spoken) $('live').replaceChildren(document.createTextNode(spoken));
   // A newer preview can coalesce with another preview, but never withdraw
   // a placement waiting to be read or cancel its write during a second timer.
   if (turn) {
     const nextGen = ++liveGen;
-    liveTimer=setTimeout(()=>deliverSpeech(nextGen),320);
+    liveTimer = setTimeout(() => deliverSpeech(nextGen), 320);
   }
 }
 function announce(msg, opts = null) {
@@ -7390,8 +7546,8 @@ function announce(msg, opts = null) {
     if (!text) return;
   }
   if (opts?.commit) {
-    committedTurns.push(text);
-    liveQueue=[];
+    committedTurns.push({ text, turnId: opts.turnId ?? UI.turnSeq });
+    liveQueue = [];
   } else if (opts?.replace) {
     liveQueue = [text];
   } else {
@@ -7402,7 +7558,7 @@ function announce(msg, opts = null) {
   }
   if (!liveTimer) {
     const gen = liveGen;
-    liveTimer=setTimeout(()=>deliverSpeech(gen),35);
+    liveTimer = setTimeout(() => deliverSpeech(gen), 35);
   }
 }
 let toastTimer = 0, toastEndsAt = 0, pausedToast = null, pausedAboveRem = 0;
@@ -7829,6 +7985,7 @@ function doPlace(slot, r, c) {
   res.at = [r + (PIECES[res.id].h - 1) / 2, c + (PIECES[res.id].wd - 1) / 2];
   const pn = PIECES[res.id];
   const turnId = ++UI.turnSeq;
+  snap._turnId = turnId;
   retireClearCells(pn.cells.map(([dr, dc]) => (r + dr) * 9 + (c + dc)), turnId, false);
   const pan = (c + pn.wd / 2 - 4.5) / 4.5 * 0.6;
   // Sample-accurate turn cue choreography via WebAudio o.at offsets (W6-S5-02 / wf-4 §4C) + unified clearing haptic (OQ-WF4-01 / OQ-WF6-03):
@@ -7932,7 +8089,7 @@ function doPlace(slot, r, c) {
   }
   else msg += (res.newRound ? 'New tray dealt. ' : '') + trayDesc();
   if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over) msg+=' '+tipText(UI.tip.cur);
-  announce(msg,{commit:true});
+  announce(msg, { commit: true, turnId });
   syncGauges(false, { prevHeat: snap.heat, G: res.G });
   if (S.over) endGame(res);
   else saveResume();
@@ -8060,7 +8217,8 @@ function doUndo() {
     if (S.scene === 'game' && S.mode === 'daily') announce('Nothing to undo.' + (dailyPureEligible() ? ' Pure Soak still eligible.' : ''));
     return { ok: false };
   }
-  retireSpeech();
+  const undoneTurnId = S.undoStack[S.undoStack.length - 1]?._turnId ?? null;
+  retireSpeech(undoneTurnId);
   cancelDrag({ animate: false });
   cancelEndCues();
   cancelTurnTimers();
@@ -8073,6 +8231,7 @@ function doUndo() {
   const snap = S.undoStack.pop();
   const mv = snap._move || null;
   delete snap._move;
+  delete snap._turnId;
   UI.skipEnd = false;
   const stack = S.undoStack, left = S.undoLeft, used = S.undosUsed || 0, hintsUsed = S.hintsUsed || 0;
   const priorBest = Number.isFinite(S.priorBest) ? S.priorBest : bestFor(S.mode);
@@ -11705,6 +11864,7 @@ window.__game = {
     return o;
   },
   setState(s) {
+    retireSpeech();
     cancelDrag({ animate: false });
     cancelEndCues();
     cancelTurnTimers();
