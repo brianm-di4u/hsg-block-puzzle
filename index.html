@@ -219,6 +219,7 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 .row>button{flex:1 1 110px;min-width:0;overflow-wrap:anywhere}
 .row.col{flex-direction:column}
 .row.col>button{flex:0 0 auto}
+#sc-win .panel-foot #b-next{flex:1 1 100%}
 .muted{color:var(--color-muted)}
 
 /* Title: logo on the painting, a compact menu panel (bottom right; a bottom sheet on phones) */
@@ -728,7 +729,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <p class="muted" id="win-sub" style="margin:0 0 8px"></p>
       <div id="win-card"></div>
     </div>
-    <div class="row panel-foot"><button class="primary" id="b-next">Next puzzle</button><button id="b-replay3" style="display:none">Replay for 3★</button><button id="b-trail2">Spring Trail</button><button id="b-menu2">Menu</button></div>
+    <div class="row panel-foot"><button class="primary" id="b-next">Next puzzle</button><button id="b-replay3" style="display:none">Replay for 3★</button><button id="b-trail2">Spring Trail</button><button id="b-win-cards" style="display:none">Fact cards</button><button id="b-menu2">Menu</button></div>
   </div>
 </section>
 
@@ -2334,7 +2335,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null }, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -6941,6 +6942,7 @@ function newGame(opts = {}) {
     g.hintRound = -1;
     g.ledger = normalizeLedger(freshLedger());
     UI.trailWin = null;
+    UI.winNextOffer = null;
     const useStarter = opts.starter !== undefined ? !!opts.starter : (!seeded && mode === 'classic' && SAVE.stats.games === 0);
     setupGame(g, useStarter ? Object.assign({}, opts, { starter: true }) : opts);
     g.refilledRound = Math.max(1, g.round || 1);
@@ -7655,14 +7657,18 @@ function endGame(res) {
   } else if (S.won) {
     const stars = trailStars(S.undosUsed || 0), prev = trailStarsFor(S.level);
     const titled = !!trailTitle(), finished = trailAllDone();
+    const hadRing2 = ring1Complete() && trailStarTotal() >= TRAIL_RING2_STARS;
+    const wasOpen = LEVELS.map((_, i) => unlocked(i));
     UI.trailWin = { stars, prev, undos: S.undosUsed || 0, first: !SAVE.trail.done.includes(S.level) };
     if (UI.trailWin.first) {
       SAVE.trail.done.push(S.level);
       UI.justLitLevel = S.level;
       if (CARDS[S.level]) UI.freshCards.add('place:' + S.level);
     }
-    UI.trailWin.crown = !finished && trailAllDone() ? 'all' : !titled && trailTitle() ? 'title' : '';   // the solve that finishes the first ring, or the whole Trail (S4-04)
     if (stars > prev) SAVE.trail.stars[S.level] = stars;
+    UI.trailWin.crown = !finished && trailAllDone() ? 'all' : !titled && trailTitle() ? 'title' : '';   // the solve that finishes the first ring, or the whole Trail (S4-04)
+    UI.trailWin.ring2Opened = !hadRing2 && ring1Complete() && trailStarTotal() >= TRAIL_RING2_STARS;
+    UI.trailWin.newlyOpen = LEVELS.map((l, i) => (!wasOpen[i] && unlocked(i) && !SAVE.trail.done.includes(l.id)) ? i : -1).filter(i => i >= 0);
   }
   goalsOnEnd(boiledNow);
   const streakNow = dailyLongest();
@@ -7999,14 +8005,17 @@ function showWinTrail() {
   const next = w.stars < 3 ? ' Solve it again with ' + (w.stars === 2 ? 'no undos' : 'two undos or fewer') + ' for ' + (w.stars + 1) + ' stars.' : '';
   const best = w.stars > w.prev && w.prev > 0 ? ' New best: up from ' + w.prev + '.' : '';
   const crown = w.crown === 'all' ? LEVELS[idx].name + ' was the last one: every puzzle is solved. You earned the ' + TRAIL_MASTER_TITLE + ' title. ' : w.crown === 'title' ? LEVELS[idx].name + ' was the last of the first ring, and every first-ring puzzle is solved. ' : '';
-  const hasNext = idx >= 0 && idx < LEVELS.length - 1 && unlocked(idx + 1);
+  const dest = idx >= 0 ? trailNextDestination(idx) : null;
+  const offerNow = savesLocked() ? null : savedOffer('trail');
+  UI.winNextOffer = dest ? { id: dest.level.id, offer: offerNow } : null;
   let gateNote = '';
-  if (idx >= 0 && idx < LEVELS.length - 1 && !hasNext && ring2Gate(idx + 1)) {
-    const needStars = Math.max(0, TRAIL_RING2_STARS - trailStarTotal());
-    const r1Done = ring1Complete();
-    if (!r1Done && needStars > 0) gateNote = ' Finish Ring 1 and earn ' + needStars + ' more stars to open the second ring.';
-    else if (!r1Done) gateNote = ' Finish the rest of Ring 1 to open the second ring.';
-    else gateNote = ' Earn ' + needStars + ' more stars to open the second ring.';
+  const openStops = w.ring2Opened && Array.isArray(w.newlyOpen) && w.newlyOpen.length
+    ? w.newlyOpen
+    : (w.ring2Opened ? trailOpenUnsolved().filter(x => x.l.ring === 2).map(x => x.i) : []);
+  if (openStops.length) {
+    gateNote = ' Spring Science is open: ' + formatTrailStopList(openStops) + '.';
+  } else if (idx >= 0 && !trailAllDone() && !(ring1Complete() && trailStarTotal() >= TRAIL_RING2_STARS)) {
+    if (ring1Complete() || (idx < LEVELS.length - 1 && ring2Gate(idx + 1))) gateNote = trailRing2DeficitNote();
   }
   $('win-sub').textContent = crown + how + best + next + ' ' + SAVE.trail.done.length + ' of ' + LEVELS.length + ' solved, ' + trailStarTotal() + ' stars.' + gateNote;
   announce(LEVELS[idx].name + ' solved with ' + w.stars + ' stars.');
@@ -8014,9 +8023,13 @@ function showWinTrail() {
   const cardNode = CARDS[S.level] ? cardEl(S.level, false) : factEl(LEVELS[idx]);
   if (!redSt) cardNode.classList.add('win-card-in');
   box.appendChild(cardNode);
-  $('b-next').style.display = hasNext ? '' : 'none';
+  const nextBtn = $('b-next');
+  nextBtn.style.display = dest ? '' : 'none';
+  nextBtn.textContent = dest ? (dest.resume ? 'Resume #' + (dest.idx + 1) + ' ' + dest.level.name : 'Next: #' + (dest.idx + 1) + ' ' + dest.level.name) : 'Next puzzle';
   const rep3 = $('b-replay3');
   if (rep3) rep3.style.display = w.stars < 3 ? '' : 'none';
+  const winCards = $('b-win-cards');
+  if (winCards) winCards.style.display = trailAllDone() ? '' : 'none';
   showScene('win');
   bumpUiSettle(540);
 }
@@ -8198,10 +8211,11 @@ function showScene(name, restoreEl = null) {
     else if (subScenes.includes(prev) && UI.returnTo === 'pause') UI.returnTo = 'pause';
     else if (prev === 'trail' && name !== 'trail') { UI.returnTo = 'trail'; if (opener) UI.returnFocus.trail = opener; }
     else if (prev === 'over' && name === 'cards') { UI.returnTo = 'over'; if (opener) UI.returnFocus.over = opener; }
+    else if (prev === 'win' && name === 'cards') { UI.returnTo = 'win'; if (opener) UI.returnFocus.win = opener; }
     else { UI.returnTo = 'title'; if (opener && prev === 'title') UI.returnFocus.title = opener; }
   } else if (name === 'title' || name === 'game' || name === 'over' || name === 'win') {
     UI.returnTo = 'title';
-    if (name === 'game') UI.returnFocus = { title: null, pause: null, trail: null, over: null };
+    if (name === 'game') UI.returnFocus = { title: null, pause: null, trail: null, over: null, win: null };
   }
   S.scene = name;
   const pauseChain = name === 'pause' || (UI.pausedAt != null && subScenes.includes(name));
@@ -8290,7 +8304,7 @@ function focusFirst(id) {
   if (el) el.focus({ preventScroll: true });
 }
 function back() {
-  const target = (UI.returnTo === 'pause' && S.tray) ? 'pause' : UI.returnTo === 'trail' ? 'trail' : (UI.returnTo === 'over' && S.over) ? 'over' : 'title';
+  const target = (UI.returnTo === 'pause' && S.tray) ? 'pause' : UI.returnTo === 'trail' ? 'trail' : (UI.returnTo === 'over' && S.over) ? 'over' : (UI.returnTo === 'win' && S.over && S.won) ? 'win' : 'title';
   const restore = UI.returnFocus[target] || null;
   UI.returnFocus[target] = null;
   showScene(target, restore);
@@ -8581,6 +8595,41 @@ function trailLockHint(i, total, r1Done, rowSolved) {
   if (total < TRAIL_RING2_STARS) return 'Needs ' + TRAIL_RING2_STARS + ' stars (' + total + ')';
   return 'Solve an open Ring 2 puzzle (3 open at a time)';
 }
+function formatTrailStopList(idxs) {
+  const names = idxs.map(k => '#' + (k + 1) + ' ' + LEVELS[k].name);
+  return names.length <= 1 ? (names[0] || '') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+}
+function trailOpenUnsolved() {
+  return LEVELS.map((l, i) => ({ l, i })).filter(({ l, i }) => unlocked(i) && !SAVE.trail.done.includes(l.id));
+}
+function trailNextDestination(fromIdx = -1) {
+  const fromRing2 = fromIdx >= 0 && LEVELS[fromIdx]?.ring === 2;
+  const open = trailOpenUnsolved().filter(x => !(fromRing2 && x.l.ring !== 2));
+  if (!open.length) return null;
+  const offer = savesLocked() ? null : savedOffer('trail');
+  const savedIdx = offer && offer.key
+    ? LEVELS.findIndex((l, i) => l.id === offer.key && unlocked(i) && !SAVE.trail.done.includes(l.id) && savedRun('trail', l.id))
+    : -1;
+  const nextIdx = fromIdx >= 0 ? fromIdx + 1 : -1;
+  if (nextIdx >= 0 && nextIdx < LEVELS.length && open.some(x => x.i === nextIdx)) {
+    const isRes = savedIdx === nextIdx;
+    return { idx: nextIdx, level: LEVELS[nextIdx], resume: isRes, offer: isRes ? offer : null, consecutive: true };
+  }
+  if (savedIdx >= 0 && !(fromRing2 && LEVELS[savedIdx].ring !== 2)) {
+    return { idx: savedIdx, level: LEVELS[savedIdx], resume: true, offer, consecutive: false };
+  }
+  const pick = open.find(x => x.i > fromIdx) || open[0];
+  return { idx: pick.i, level: pick.l, resume: false, offer: null, consecutive: false };
+}
+function trailRing2DeficitNote() {
+  const total = trailStarTotal(), need = Math.max(0, TRAIL_RING2_STARS - total);
+  const r1Done = ring1Complete(), r1Count = LEVELS.slice(0, 12).filter(l => SAVE.trail.done.includes(l.id)).length;
+  const starWord = need === 1 ? '1 more star' : need + ' more stars';
+  if (!r1Done && need > 0) return ' Finish Ring 1 (' + r1Count + '/12) and earn ' + starWord + ' to open the second ring (' + total + '/' + TRAIL_RING2_STARS + '★).';
+  if (!r1Done) return ' Finish the rest of Ring 1 (' + r1Count + '/12) to open the second ring.';
+  if (need > 0) return ' Earn ' + starWord + ' in Ring 1 to open Spring Science (' + total + '/' + TRAIL_RING2_STARS + '★).';
+  return '';
+}
 // A Trail destination is a level, not permission to take the single save slot.
 // Browsing and one-turn solves need no replacement. Longer visits can choose
 // to replace a different stop when leaving via Pause.
@@ -8686,7 +8735,7 @@ function fillTrail() {
 
   const total = trailStarTotal(), r1Done = ring1Complete(), r1Count = LEVELS.slice(0, 12).filter(l => SAVE.trail.done.includes(l.id)).length, rowSolved = rowPromenadeSolved();
   const allDone = trailAllDone();
-  const openUnsolved = LEVELS.map((l, i) => ({ l, i })).filter(({ l, i }) => unlocked(i) && !SAVE.trail.done.includes(l.id));
+  const openUnsolved = trailOpenUnsolved();
 
   if (target) {
     leadBtn.hidden = true;
@@ -8754,7 +8803,7 @@ function fillTrail() {
     const meta = document.createElement('div'); meta.className = 'lv-meta';
     const n = document.createElement('b'); n.textContent = (i + 1) + '. ' + L.name;
     const st = document.createElement('span'); st.className = 'st';
-    st.textContent = savedRun('trail', L.id) ? 'In progress · tap to continue' : done ? (stars ? '\u2713 Solved' : '\u2713 Solved · replay for stars') : open ? goalLabel(L.goal) + ' · ' + L.pieces.length + ' pieces'
+    st.textContent = savedRun('trail', L.id) ? 'In progress · tap to continue' : done ? (stars ? '\u2713 Solved · Replay' : '\u2713 Solved · replay for stars') : open ? goalLabel(L.goal) + ' · ' + L.pieces.length + ' pieces'
       : trailLockHint(i, total, r1Done, rowSolved);
     meta.append(n, st);
     if (stars) meta.appendChild(starsEl(stars));
@@ -9348,11 +9397,15 @@ function wireDom() {
   $('b-tips-help').addEventListener('click', replayTips);
   $('b-menu2').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });
   $('b-trail2').addEventListener('click', () => { sfx('click'); showScene('trail'); });
+  $('b-win-cards').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); showScene('cards'); });
   $('b-replay3').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openTrail(S.level, true); });
   $('b-next').addEventListener('click', () => {
     sfx('click', { dir: 1 });
     const i = LEVELS.findIndex(l => l.id === S.level);
-    openTrail(i < 0 ? null : LEVELS[i + 1]?.id);
+    const dest = i < 0 ? null : trailNextDestination(i);
+    if (!dest || !unlocked(dest.idx)) { showScene('trail'); return; }
+    const exp = !savesLocked() && UI.winNextOffer && UI.winNextOffer.offer ? UI.winNextOffer.offer : null;
+    openTrail(dest.level.id, false, exp, $('b-next'));
   });
   $('b-undo').addEventListener('click', () => { audioInit(); doUndo(); cv.focus({ preventScroll: true }); });
   $('b-hint').addEventListener('click', () => { audioInit(); useHint(); cv.focus({ preventScroll: true }); });
