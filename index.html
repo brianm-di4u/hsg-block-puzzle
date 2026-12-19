@@ -5687,46 +5687,125 @@ function drawTray(now) {
     }
   }
 }
-const GHOST_CLEAR_CACHE = { h1: -1, h2: -1, id: '', r: -1, c: -1, groups: [] };
-function ghostClearGroups(id, r, c) {
+const GHOST_CLEAR_CACHE = { h1: -1, h2: -1, id: '', r: -1, c: -1, groups: [], union: [], vents: [] };
+function ghostClearInfo(id, r, c) {
   const p = PIECES[id];
-  if (!p) return [];
-  const [h1, h2] = boardOccHash(S.board);
+  if (!p) return { groups: [], union: [], vents: [] };
+  const [h1, h2] = boardStateHash(S.board);
   if (GHOST_CLEAR_CACHE.h1 === h1 && GHOST_CLEAR_CACHE.h2 === h2 && GHOST_CLEAR_CACHE.id === id && GHOST_CLEAR_CACHE.r === r && GHOST_CLEAR_CACHE.c === c) {
-    return GHOST_CLEAR_CACHE.groups;
+    return GHOST_CLEAR_CACHE;
   }
   const tmp = S.board.slice();
   for (const [dr, dc] of p.cells) tmp[(r + dr) * 9 + c + dc] = p.color;
   const groups = findClears(tmp);
-  GHOST_CLEAR_CACHE.h1 = h1; GHOST_CLEAR_CACHE.h2 = h2; GHOST_CLEAR_CACHE.id = id; GHOST_CLEAR_CACHE.r = r; GHOST_CLEAR_CACHE.c = c; GHOST_CLEAR_CACHE.groups = groups;
-  return groups;
+  const seen = new Set(), union = [], vents = [];
+  for (let gi = 0; gi < groups.length; gi++) {
+    const cells = groups[gi].cells;
+    for (let ci = 0; ci < cells.length; ci++) {
+      const idx = cells[ci];
+      if (seen.has(idx)) continue;
+      seen.add(idx);
+      union.push(idx);
+      if (S.board[idx] === 8) vents.push(idx);
+    }
+  }
+  GHOST_CLEAR_CACHE.h1 = h1; GHOST_CLEAR_CACHE.h2 = h2; GHOST_CLEAR_CACHE.id = id;
+  GHOST_CLEAR_CACHE.r = r; GHOST_CLEAR_CACHE.c = c;
+  GHOST_CLEAR_CACHE.groups = groups; GHOST_CLEAR_CACHE.union = union; GHOST_CLEAR_CACHE.vents = vents;
+  return GHOST_CLEAR_CACHE;
 }
+function ghostClearGroups(id, r, c) { return ghostClearInfo(id, r, c).groups; }
 function checkClearLock(gh, pan = 0) {
   const t = gh && gh.valid && S.tray[gh.slot];
   const nowClears = !!(t && ghostClearGroups(t.id, gh.r, gh.c).length > 0);
   if (nowClears && !UI.ghostCleared) sfx('clearLock', { pan });
   UI.ghostCleared = nowClears;
 }
+function traceClearGroupContour(g, b, cell) {
+  const lineIn = Math.max(1.5, cell * 0.045);
+  const boxIn = Math.max(2.5, cell * 0.085);
+  const radLine = Math.max(2.5, cell * 0.11);
+  const radBox = Math.max(4, cell * 0.22);
+  if (g.type === 'row') {
+    const x0 = b.gx + lineIn, y0 = b.gy + g.i * cell + lineIn;
+    const w = cell * 9 - lineIn * 2, h = cell - lineIn * 2;
+    rr(ctx, x0, y0, w, h, radLine);
+    const cap = Math.max(4, Math.min(10, cell * 0.26));
+    const my = y0 + h * 0.5, ty0 = y0 + h * 0.22, ty1 = y0 + h * 0.78;
+    ctx.moveTo(x0, ty0); ctx.lineTo(x0 + cap * 0.55, my); ctx.lineTo(x0, ty1);
+    ctx.moveTo(x0 + w, ty0); ctx.lineTo(x0 + w - cap * 0.55, my); ctx.lineTo(x0 + w, ty1);
+  } else if (g.type === 'col') {
+    const x0 = b.gx + g.i * cell + lineIn, y0 = b.gy + lineIn;
+    const w = cell - lineIn * 2, h = cell * 9 - lineIn * 2;
+    rr(ctx, x0, y0, w, h, radLine);
+    const cap = Math.max(4, Math.min(10, cell * 0.26));
+    const mx = x0 + w * 0.5, tx0 = x0 + w * 0.22, tx1 = x0 + w * 0.78;
+    ctx.moveTo(tx0, y0); ctx.lineTo(mx, y0 + cap * 0.55); ctx.lineTo(tx1, y0);
+    ctx.moveTo(tx0, y0 + h); ctx.lineTo(mx, y0 + h - cap * 0.55); ctx.lineTo(tx1, y0 + h);
+  } else {
+    const br = Math.floor(g.i / 3) * 3, bc = (g.i % 3) * 3;
+    const x0 = b.gx + bc * cell + boxIn, y0 = b.gy + br * cell + boxIn;
+    const w = cell * 3 - boxIn * 2, h = cell * 3 - boxIn * 2;
+    rr(ctx, x0, y0, w, h, radBox);
+    const ck = Math.max(4, Math.min(9, cell * 0.22));
+    ctx.moveTo(x0 + 1, y0 + ck); ctx.lineTo(x0 + ck, y0 + 1);
+    ctx.moveTo(x0 + w - ck, y0 + 1); ctx.lineTo(x0 + w - 1, y0 + ck);
+    ctx.moveTo(x0 + 1, y0 + h - ck); ctx.lineTo(x0 + ck, y0 + h - 1);
+    ctx.moveTo(x0 + w - ck, y0 + h - 1); ctx.lineTo(x0 + w - 1, y0 + h - ck);
+  }
+}
 function drawClearPreview(id, r, c, now) {
-  // Shared pulsing-gold would-clear preview + pulsing cyan-gold target corona on opening Spring Vents (wf-2:67,81,85)
+  // Single union fill per unique cell, order-independent two-tone group contours + end/corner marks, and single ring per affected vent (W2-S1-02 / CD-WF2-11)
   const b = LAY.board, cell = b.cell;
-  const groups = ghostClearGroups(id, r, c);
+  const info = ghostClearInfo(id, r, c);
+  const groups = info.groups;
   if (!groups.length) return;
   const pulse = reducedMotion() ? 0.5 : 0.5 + 0.5 * Math.sin(fxNow(now) / 140);
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  ctx.fillStyle = 'rgba(247,207,98,' + (0.16 + 0.14 * pulse) + ')';
-  for (const g of groups) {
-    for (const i of g.cells) {
-      const gx = b.gx + (i % 9) * cell, gy = b.gy + Math.floor(i / 9) * cell;
-      ctx.fillRect(gx, gy, cell, cell);
-      if (S.board[i] === 8) { // pulsing cyan-gold target corona on vents about to open
-        ctx.strokeStyle = 'rgba(130,250,232,' + (0.55 + 0.35 * pulse) + ')';
-        ctx.lineWidth = Math.max(2, cell * 0.06);
-        ctx.beginPath(); ctx.arc(gx + cell / 2, gy + cell / 2, cell * (0.37 + 0.04 * pulse), 0, Math.PI * 2); ctx.stroke();
-      }
-    }
+  // Pass 1: restrained warm fill once per unique union cell (zero double-wash on intersections)
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = 'rgba(247,207,98,' + (0.14 + 0.10 * pulse).toFixed(3) + ')';
+  for (let ui = 0; ui < info.union.length; ui++) {
+    const i = info.union[ui];
+    ctx.fillRect(b.gx + (i % 9) * cell, b.gy + Math.floor(i / 9) * cell, cell, cell);
   }
   ctx.restore();
+  // Pass 2 & 3: order-independent two-tone dark casing + bright warm-gold contour per completed group (>=3:1 monochrome contrast on all 6 glazes)
+  const lwDark = Math.max(3.6, Math.min(5.2, cell * 0.095));
+  const lwLight = Math.max(1.6, Math.min(2.6, cell * 0.048));
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(8,24,28,.90)'; ctx.lineWidth = lwDark;
+  for (let gi = 0; gi < groups.length; gi++) {
+    ctx.globalAlpha = 1;
+    traceClearGroupContour(groups[gi], b, cell);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(255,229,148,' + (0.86 + 0.14 * pulse).toFixed(3) + ')'; ctx.lineWidth = lwLight;
+  for (let gi = 0; gi < groups.length; gi++) {
+    ctx.globalAlpha = 1;
+    traceClearGroupContour(groups[gi], b, cell);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Pass 4: single dark-backed aqua corona ring per unique affected Spring Vent
+  if (info.vents.length) {
+    const vlw = Math.max(2, cell * 0.06), vrad = cell * (0.37 + 0.04 * pulse);
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    for (let vi = 0; vi < info.vents.length; vi++) {
+      const i = info.vents[vi];
+      const vx = b.gx + (i % 9 + 0.5) * cell, vy = b.gy + (Math.floor(i / 9) + 0.5) * cell;
+      ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(vx, vy, vrad, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(8,24,28,.86)'; ctx.lineWidth = vlw + 2.2; ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(130,250,232,' + (0.72 + 0.24 * pulse).toFixed(3) + ')'; ctx.lineWidth = vlw; ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 function drawHint(now) {
   const h = visibleHint(); if (!h) return;
@@ -5922,27 +6001,34 @@ function drawGhostPreview(now) {
   const t = S.tray[gh.slot]; if (!t) return;
   drawClearPreview(t.id, gh.r, gh.c, now);
 }
+function drawGhostKeyline(gh) {
+  if (!gh || !gh.valid) return;
+  const t = S.tray[gh.slot]; if (!t) return;
+  const b = LAY.board, p = PIECES[t.id], cell = b.cell;
+  // Warm-ivory snap footprint keyline over dark outer casing + subtle outer snap-lock corners (CD-WF2-05, W2-S1-02)
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = 'rgba(8,22,26,.82)'; ctx.lineWidth = 3.4;
+  for (const [dr, dc] of p.cells) { rr(ctx, b.gx + (gh.c + dc) * cell + 2, b.gy + (gh.r + dr) * cell + 2, cell - 4, cell - 4, cell * 0.15); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(255,253,242,.95)'; ctx.lineWidth = 1.9;
+  for (const [dr, dc] of p.cells) { rr(ctx, b.gx + (gh.c + dc) * cell + 2, b.gy + (gh.r + dr) * cell + 2, cell - 4, cell - 4, cell * 0.15); ctx.stroke(); }
+  const x0 = b.gx + gh.c * cell - 2, y0 = b.gy + gh.r * cell - 2, bw = p.wd * cell + 4, bh = p.h * cell + 4, tk = Math.min(9, cell * 0.22);
+  ctx.strokeStyle = UI.kbd ? 'rgba(247,207,98,.95)' : 'rgba(255,253,242,.82)'; ctx.lineWidth = UI.kbd ? 2.4 : 1.7;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0 + tk); ctx.lineTo(x0, y0); ctx.lineTo(x0 + tk, y0);
+  ctx.moveTo(x0 + bw - tk, y0); ctx.lineTo(x0 + bw, y0); ctx.lineTo(x0 + bw, y0 + tk);
+  ctx.moveTo(x0, y0 + bh - tk); ctx.lineTo(x0, y0 + bh); ctx.lineTo(x0 + tk, y0 + bh);
+  ctx.moveTo(x0 + bw - tk, y0 + bh); ctx.lineTo(x0 + bw, y0 + bh); ctx.lineTo(x0 + bw, y0 + bh - tk);
+  ctx.stroke();
+  ctx.restore();
+}
 function drawGhost(now) {
   const gh = UI.ghost; if (!gh) return;
   const t = S.tray[gh.slot]; if (!t) return;
   const b = LAY.board, p = PIECES[t.id], cell = b.cell;
   if (gh.valid) {
     drawPiece(t.id, b.gx + gh.c * cell, b.gy + gh.r * cell, cell, 0.44);
-    // Warm-ivory snap footprint keyline over dark 1px outer keyline + subtle outer snap-lock corners (CD-WF2-05)
-    ctx.save();
-    ctx.strokeStyle = 'rgba(8,22,26,.78)'; ctx.lineWidth = 3.2;
-    for (const [dr, dc] of p.cells) { rr(ctx, b.gx + (gh.c + dc) * cell + 2, b.gy + (gh.r + dr) * cell + 2, cell - 4, cell - 4, cell * 0.15); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(255,253,242,.92)'; ctx.lineWidth = 1.8;
-    for (const [dr, dc] of p.cells) { rr(ctx, b.gx + (gh.c + dc) * cell + 2, b.gy + (gh.r + dr) * cell + 2, cell - 4, cell - 4, cell * 0.15); ctx.stroke(); }
-    const x0 = b.gx + gh.c * cell - 2, y0 = b.gy + gh.r * cell - 2, bw = p.wd * cell + 4, bh = p.h * cell + 4, tk = Math.min(9, cell * 0.22);
-    ctx.strokeStyle = UI.kbd ? 'rgba(247,207,98,.95)' : 'rgba(255,253,242,.72)'; ctx.lineWidth = UI.kbd ? 2.4 : 1.6;
-    ctx.beginPath();
-    ctx.moveTo(x0, y0 + tk); ctx.lineTo(x0, y0); ctx.lineTo(x0 + tk, y0);
-    ctx.moveTo(x0 + bw - tk, y0); ctx.lineTo(x0 + bw, y0); ctx.lineTo(x0 + bw, y0 + tk);
-    ctx.moveTo(x0, y0 + bh - tk); ctx.lineTo(x0, y0 + bh); ctx.lineTo(x0 + tk, y0 + bh);
-    ctx.moveTo(x0 + bw - tk, y0 + bh); ctx.lineTo(x0 + bw, y0 + bh); ctx.lineTo(x0 + bw, y0 + bh - tk);
-    ctx.stroke();
-    ctx.restore();
+    drawGhostKeyline(gh);
   } else {
     // Reserved Coral-Crimson #FF6B5B + dashed border for blocked placements (CD-WF2-05),
     // with 160 ms damped horizontal recoil (+/-4 px; static flash under reducedMotion(), wf-4 §2C)
@@ -6978,6 +7064,9 @@ function draw(now) {
       const visLift = (!d.touch && !reducedMotion()) ? -0.12 * LAY.board.cell : 0;
       drawDragSilhouetteShadow(db.id, db.x, db.y, db.s);
       drawPiece(db.id, db.x, db.y + visLift, db.s, blockedDrag ? 0.60 : (d.touch ? 0.97 : 0.86));
+      if (!blockedDrag && UI.ghost && UI.ghost.slot === d.slot && UI.ghost.valid) {
+        drawGhostKeyline(UI.ghost);
+      }
       if (blockedDrag) { // bold Coral-Crimson dashed perimeter + wash drawn OVER dimmed dragBody (CD-WF2-05 / W6-S4-04)
         const p = PIECES[db.id], ds = db.s;
         ctx.save();
