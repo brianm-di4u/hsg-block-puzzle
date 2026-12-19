@@ -338,7 +338,18 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 }
 
 /* Summary */
-.ov-hero{position:relative;width:100%;height:118px;margin:0 0 12px;padding:0;border-radius:10px;border:1.5px solid rgba(201,162,63,.65);background:#1F5F6B center 72%/cover no-repeat;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);display:none;overflow:hidden;cursor:pointer}
+#sc-over .panel{width:min(420px,100%)}
+#sc-over #ov-title{margin:0 0 4px}
+.ov-trail-goal{margin:10px 0 6px;padding:10px 12px;border-radius:var(--radius-md);border:2px solid var(--brass-ink);background:var(--color-surface);color:var(--color-text);font-family:var(--font-display);font-weight:700;font-size:1.08em;text-align:center;line-height:1.3}
+.ov-trail-goal[hidden],.big-score[hidden],.newbest[hidden],#ov-era[hidden]{display:none}
+.ov-hero{position:relative;width:100%;height:118px;margin:12px 0 8px;padding:0;border-radius:10px;border:1.5px solid rgba(201,162,63,.65);background:#1F5F6B center 72%/cover no-repeat;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);display:none;overflow:hidden;cursor:pointer}
+@media (max-height:480px){
+  #sc-over .panel{padding:12px 14px;width:min(520px,100%)}
+  #sc-over .panel-foot{margin-top:8px;padding-top:8px;gap:8px}
+  #sc-over #ov-title{margin:0 0 2px;font-size:1.32em}
+  #sc-over .big-score{font-size:2.35em;margin:0}
+  #sc-over .ov-trail-goal{margin:6px 0 4px;padding:7px 10px;font-size:.96em}
+}
 .ov-hero.on{display:block}
 .ov-hero:hover{border-color:#F7CF62}
 .ov-hero:active:not(:disabled){transform:none}
@@ -738,17 +749,18 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   </div>
 </section>
 <section class="screen overlay" id="sc-over" role="dialog" aria-modal="true" aria-labelledby="ov-title" aria-describedby="ov-score ov-new">
-  <div class="panel" style="width:min(420px,100%)">
+  <div class="panel">
     <div class="panel-body">
-      <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span id="ov-hero-txt">View postcard</span></span></button>
       <h2 id="ov-title">No room left</h2>
       <p class="muted" id="ov-sub" style="margin:0"></p>
-      <p class="muted" id="ov-era" style="margin:6px 0 0"></p>
-      <div class="big-score"><span id="ov-count" aria-hidden="true">0</span><span class="sr" id="ov-score">0</span></div>
+      <div class="big-score" id="ov-score-wrap"><span id="ov-count" aria-hidden="true">0</span><span class="sr" id="ov-score">0</span></div>
       <div class="newbest" id="ov-new"></div>
-      <div class="share-row" id="ov-share-row" hidden></div>
+      <div class="ov-trail-goal" id="ov-trail-goal" hidden></div>
       <p class="muted" id="ov-tip" style="margin:8px 0 0"></p>
       <dl class="grid2" id="ov-stats"></dl>
+      <div class="share-row" id="ov-share-row" hidden></div>
+      <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span id="ov-hero-txt">View postcard</span></span></button>
+      <p class="muted" id="ov-era" style="margin:6px 0 0"></p>
     </div>
     <div class="row panel-foot"><button class="primary" id="b-again">Play again</button><button id="b-ovundo" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo last move</button><button id="b-ov-trail" style="display:none">Spring Trail</button><button id="b-menu1">Menu</button></div>
   </div>
@@ -3044,7 +3056,7 @@ function sfx(name, o = {}) {
     const delaySec = o.at || 0;
     const baseStart = (typeof o.baseAt === 'number' && Number.isFinite(o.baseAt)) ? Math.max(now, o.baseAt) : (now + AU.lead);
     const start = baseStart + delaySec;
-    const isEnd = name === 'over' || name === 'win' || name === 'trailStar';
+    const isEnd = name === 'over' || name === 'win' || name === 'trailStar' || name === 'best' || name === 'card' || (name === 'ach' && S.over);
     if ((name === 'over' || name === 'win') && delaySec > 0 && AU.duck) duckTails(baseStart, start);
     const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend, start);
     const trackList = isEnd ? AU.endCues : delaySec > 0 ? AU.turnCues : null;
@@ -4516,6 +4528,42 @@ function goalText() {
   }
   if (S.mode === 'daily') return 'Daily Soak · ' + dayLabel(S.daily);
   return 'Lines ' + S.groups;
+}
+function trailObjectiveText(g = S) {
+  const goal = trailGoalStr(g);
+  if (goal === 'stones') return count(g.board, 7) + ' tufa left';
+  if (goal === 'vents') {
+    const vn = count(g.board, 8);
+    return vn + (vn === 1 ? ' vent left' : ' vents left');
+  }
+  if (goal === 'stones+vents') {
+    const st = count(g.board, 7), vn = count(g.board, 8), parts = [];
+    if (st > 0) parts.push(st + ' tufa left');
+    if (vn > 0) parts.push(vn + (vn === 1 ? ' vent left' : ' vents left'));
+    return parts.length ? parts.join(' · ') : 'Goal not reached';
+  }
+  if (goal.startsWith('lines:')) {
+    const need = Number(goal.slice(6)) || 0, rem = Math.max(0, need - (g.groups || 0));
+    return rem + (rem === 1 ? ' group left' : ' groups left') + ' (' + (g.groups || 0) + '/' + need + ')';
+  }
+  return 'Goal not reached';
+}
+function trailEndInfo(g = S) {
+  const lv = LEVELS.find(l => l.id === g.level) || null;
+  const leftPieces = (g.tray ? g.tray.filter(Boolean).length : 0) + (g.queue ? g.queue.length : 0);
+  const outOf = !g.tray || !g.tray.some(Boolean);
+  const reason = outOf ? 'Out of pieces' : 'No room left';
+  const objective = trailObjectiveText(g);
+  const used = g.undosUsed || 0;
+  const curStars = trailStars(used);
+  const nextStars = trailStars(used + 1);
+  const canRev = undoAvail();
+  const undoSentence = canRev
+    ? (nextStars < curStars
+        ? 'Undo last move (drops to ' + nextStars + (nextStars === 1 ? ' star' : ' stars') + ') or try again.'
+        : 'Undo last move (stays at ' + nextStars + (nextStars === 1 ? ' star' : ' stars') + ') or try again.')
+    : 'Try again.';
+  return { lv, leftPieces, outOf, reason, objective, used, curStars, nextStars, canRev, undoSentence };
 }
 function heatCol(frac) { return frac < 0.5 ? mix('#4FC3D9', '#F2A541', frac * 2) : mix('#F2A541', '#FF4A2B', (frac - 0.5) * 2); }
 const HEAT_WORDS = [[0, ''], [90, 'Warm'], [105, 'Hot'], [120, 'Steaming'], [135, 'Scalding'], [143, 'Boiling']];
@@ -7180,7 +7228,7 @@ function doPlace(slot, r, c) {
   if (res.G) {
     spawnClearFx(res);
     const clearAt = (res.G >= 2 || res.bonus) ? 0.04 : 0;
-    sfx('clear', { G: res.G, heat: S.heat, pan, run: CLEAR_RUN.get(S), at: clearAt, skipHaptic: true });
+    sfx('clear', { G: res.G, heat: S.mode === 'trail' ? 0 : S.heat, pan, run: CLEAR_RUN.get(S), at: clearAt, skipHaptic: true });
     clearFeedback(res, cx, cy, snap.heat);
     if (res.vents) sfx('vent', { pan, at: 0.14 });
     if (res.stones) sfx('tufa', { pan, at: 0.14 });
@@ -7190,7 +7238,7 @@ function doPlace(slot, r, c) {
     if (!S.over && S.mode !== 'trail' && S.heat >= 12 && snap.heat < 12) {
       sfx('boil', { at: 0.34 });
     }
-    if (res.bonus || res.tufaSweep) sfx('bonus', { at: 0.28 });
+    if (S.mode !== 'trail' && (res.bonus || res.tufaSweep)) sfx('bonus', { at: 0.28 });
   } else if (!S.over && S.mode !== 'trail' && heatTier(S.heat) < heatTier(snap.heat)) {
     sfx('cool', { at: 0.08 });
   }
@@ -7252,7 +7300,19 @@ function doPlace(slot, r, c) {
     msg += 'Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees. ×'+res.mult.toFixed(2).replace(/0$/,'')+'. ';
   }
   if (res.ventsSpawned && res.ventsSpawned.length) msg += res.ventsSpawned.length > 1 ? res.ventsSpawned.length + ' new vents surfaced. ' : 'New vent surfaced. ';
-  if (S.over) msg += S.won ? 'Goal reached!' : 'No room left. Game over.';
+  if (S.over) {
+    if (S.won) {
+      if (S.mode === 'trail') {
+        const st = trailStars(S.undosUsed || 0);
+        msg += 'Goal reached! ' + st + (st === 1 ? ' star.' : ' stars.');
+      } else msg += 'Goal reached!';
+    } else if (S.mode === 'trail') {
+      const ts = trailEndInfo();
+      msg += ts.reason + '. ' + ts.undoSentence;
+    } else {
+      msg += 'No room left. Game over.';
+    }
+  }
   else msg += (res.newRound ? 'New tray dealt. ' : '') + trayDesc();
   if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over) msg+=' '+tipText(UI.tip.cur);
   announce(msg,{commit:true});
@@ -7784,12 +7844,12 @@ function showEnd() {
   else {
     showScene('over'); // single fillOver() invocation inside showScene('over') (W6-S5-01 / CD-WF5-06)
     const ovTitle = $('ov-title').textContent.replace(/[.!]$/, '');
-    if (S.mode === 'trail') announce(ovTitle + '. ' + goalText() + '. Undo a move or try again.');
+    if (S.mode === 'trail') announce(ovTitle + '. ' + $('ov-sub').textContent);
     else announce(ovTitle + '. Score ' + S.score.toLocaleString('en-US') + (UI.newBest ? '. New best!' : '. ' + $('ov-new').textContent));
   }
 }
 function overResultSig() {
-  return [S.mode, S.score, S.groups, S.placed, S.bestHeat, S.era, S.springs || 0, S.won ? 1 : 0, UI.newBest ? 1 : 0, UI.prevBest || 0, (UI.newEras || []).join(','), (UI.newCards || []).join(','), (UI.earned || []).join(','), undoAvail() ? 1 : 0].join('|');
+  return [S.mode, S.score, S.groups, S.placed, S.bestHeat, S.era, S.springs || 0, S.won ? 1 : 0, UI.newBest ? 1 : 0, UI.prevBest || 0, (UI.newEras || []).join(','), (UI.newCards || []).join(','), (UI.earned || []).join(','), undoAvail() ? 1 : 0, S.undosUsed || 0, S.tray ? S.tray.filter(Boolean).length : 0].join('|');
 }
 function fillOver() {
   if (!UI.resultId) UI.resultId = nextRevision();
@@ -7797,37 +7857,47 @@ function fillOver() {
   UI.overShownId = UI.resultId;
   UI.overShownSig = overResultSig();
   const won = S.won;
-  const trail = S.mode === 'trail', outOf = trail && !S.tray.some(Boolean);
+  const trail = S.mode === 'trail';
+  const ts = trail ? trailEndInfo() : null;
   const spAct = S.mode === 'springs' ? springsAct(S.springs || 0) : 1;
   const spCount = Math.min(47, S.springs || 0);
-  const trailLv = trail ? LEVELS.find(l => l.id === S.level) : null;
-  $('ov-title').textContent = won ? 'All 47 springs flowing!' : outOf ? 'Out of pieces' : 'No room left';
-  $('ov-sub').textContent = trail ? ((trailLv ? trailLv.name : 'Spring Trail') + ' · goal not reached. Undo a move or try again.')
+  const trailLv = ts ? ts.lv : null;
+  $('ov-title').textContent = won ? 'All 47 springs flowing!' : trail ? ts.reason : 'No room left';
+  $('ov-sub').textContent = trail
+    ? ((trailLv ? trailLv.name : 'Spring Trail') + ' · ' + ts.objective + ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left. ' : ' pieces left. ') + ts.undoSentence)
     : modeLabel() + (S.mode === 'daily' ? ' · ' + dayLabel(S.daily) : '') + (won ? ' · you opened every spring' : ' · none of your pieces fits');
-  const era = ERAS[S.era];
+  const era = ERAS[S.era], ovEra = $('ov-era');
   if (trail) {
-    $('ov-era').textContent = '';
-  } else if (S.mode === 'springs') {
-    $('ov-era').textContent = won
-      ? 'All 47 thermal springs are flowing across the Valley of Vapors — 143°F water rising from the Ouachita hills after 4,400 years underground.'
-      : 'Valley of Vapors · ' + SPRINGS_ACTS[spAct].sub + '. ' + spCount + ' of 47 springs opened.';
-  } else if (S.mode === 'daily') {
-    $('ov-era').textContent = 'Era of the Day: ' + era.name + ' (' + era.years + '). ' + era.cap;
+    ovEra.textContent = '';
+    ovEra.hidden = true;
   } else {
-    $('ov-era').textContent = 'You reached ' + era.name + ' (' + era.years + '). ' + era.cap;
+    ovEra.hidden = false;
+    if (S.mode === 'springs') {
+      ovEra.textContent = won
+        ? 'All 47 thermal springs are flowing across the Valley of Vapors — 143°F water rising from the Ouachita hills after 4,400 years underground.'
+        : 'Valley of Vapors · ' + SPRINGS_ACTS[spAct].sub + '. ' + spCount + ' of 47 springs opened.';
+    } else if (S.mode === 'daily') {
+      ovEra.textContent = 'Era of the Day: ' + era.name + ' (' + era.years + '). ' + era.cap;
+    } else {
+      ovEra.textContent = 'You reached ' + era.name + ' (' + era.years + '). ' + era.cap;
+    }
   }
-  $('b-ovundo').style.display = undoAvail() ? '' : 'none';
+  const ovUndoBtn = $('b-ovundo');
+  ovUndoBtn.style.display = undoAvail() ? '' : 'none';
   if (S.mode === 'daily' && undoAvail() && dailyPureEligible()) {
-    $('b-ovundo').setAttribute('aria-description', 'Using Undo forfeits today’s Pure Soak badge.');
-    $('b-ovundo').title = 'Undo last move (forfeits Pure Soak)';
+    ovUndoBtn.setAttribute('aria-description', 'Using Undo forfeits today’s Pure Soak badge.');
+    ovUndoBtn.title = 'Undo last move (forfeits Pure Soak)';
+  } else if (trail && ts.canRev) {
+    if (ts.nextStars < ts.curStars) ovUndoBtn.setAttribute('aria-description', 'Using Undo drops this puzzle to ' + ts.nextStars + (ts.nextStars === 1 ? ' star.' : ' stars.'));
+    else ovUndoBtn.removeAttribute('aria-description');
+    ovUndoBtn.title = 'Undo last move (' + ts.nextStars + (ts.nextStars === 1 ? ' star)' : ' stars)');
   } else {
-    $('b-ovundo').removeAttribute('aria-description');
-    $('b-ovundo').title = '';
+    ovUndoBtn.removeAttribute('aria-description');
+    ovUndoBtn.title = '';
   }
   const ovTrailBtn = $('b-ov-trail');
   if (ovTrailBtn) ovTrailBtn.style.display = trail ? '' : 'none';
   $('b-again').textContent = trail ? 'Try again' : 'Play again';
-  $('ov-score').textContent = S.score.toLocaleString('en-US');
   const hero = $('ov-hero'), curEraId = eraId(), eraName = 'era-' + curEraId;
   const heroOk = ART.on && !ART.failed.includes(eraName);
   hero.classList.toggle('on', heroOk);
@@ -7846,50 +7916,73 @@ function fillOver() {
       ? 'Preview ' + heroEra.name + ' painting (unlocks at ' + heroEra.at.toLocaleString('en-US') + ' points in Classic)'
       : 'View ' + heroEra.name + ' postcard full size');
   }
+  const scoreWrap = $('ov-score-wrap'), ovNew = $('ov-new'), trailGoalEl = $('ov-trail-goal');
   const redOver = reducedMotion();
-  const countDur = countUp($('ov-count'), S.score);
-  const ovNew = $('ov-new');
-  ovNew.textContent = UI.newBest ? 'New best!' : 'Best: ' + bestFor(S.mode).toLocaleString('en-US');
-  ovNew.classList.toggle('hit', !!UI.newBest);
-  ovNew.classList.toggle('settled', redOver);
-  ovNew.style.animationDelay = '';
-  if (UI.newBest && countDur > 0 && !redOver) ovNew.style.setProperty('--shine-delay', Math.round(countDur) + 'ms');
-  else ovNew.style.removeProperty('--shine-delay');
-  const rows = [['Groups cleared', S.groups], ['Pieces placed', S.placed]];
-  if (trail && !won) rows.unshift(['Remaining goal', goalText()]);
-  if (!trail) {
+  if (trail) {
+    cancelCountUp();
+    scoreWrap.hidden = true;
+    $('ov-count').textContent = '';
+    $('ov-score').textContent = '';
+    ovNew.hidden = true;
+    ovNew.textContent = '';
+    ovNew.classList.remove('hit', 'settled');
+    ovNew.style.removeProperty('--shine-delay');
+    ovNew.style.animationDelay = '';
+    trailGoalEl.hidden = false;
+    trailGoalEl.textContent = ts.objective + (ts.leftPieces > 0 ? ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left' : ' pieces left') : '') + (ts.canRev ? ' · Next undo: ' + ts.nextStars + '★' : '');
+    $('sc-over').setAttribute('aria-describedby', ['ov-sub', 'ov-trail-goal', trailLv && trailLv.hint ? 'ov-tip' : ''].filter(Boolean).join(' '));
+  } else {
+    trailGoalEl.hidden = true;
+    trailGoalEl.textContent = '';
+    scoreWrap.hidden = false;
+    ovNew.hidden = false;
+    $('sc-over').setAttribute('aria-describedby', 'ov-score ov-new');
+    $('ov-score').textContent = S.score.toLocaleString('en-US');
+    const countDur = countUp($('ov-count'), S.score);
+    ovNew.textContent = UI.newBest ? 'New best!' : 'Best: ' + bestFor(S.mode).toLocaleString('en-US');
+    ovNew.classList.toggle('hit', !!UI.newBest);
+    ovNew.classList.toggle('settled', redOver);
+    ovNew.style.animationDelay = '';
+    if (UI.newBest && countDur > 0 && !redOver) ovNew.style.setProperty('--shine-delay', Math.round(countDur) + 'ms');
+    else ovNew.style.removeProperty('--shine-delay');
+  }
+  let rows;
+  if (trail) {
+    rows = [['Remaining goal', ts.objective], ['Pieces left', ts.leftPieces]];
+    if (ts.canRev) rows.push(['Undo star stake', ts.nextStars < ts.curStars ? ts.nextStars + '★ after undo (' + ts.curStars + '★ before)' : ts.nextStars + '★ after undo']);
+    rows.push(['Pieces placed', S.placed], ['Groups cleared', S.groups]);
+  } else {
+    rows = [['Groups cleared', S.groups], ['Pieces placed', S.placed]];
     rows.push(['Hottest water', S.bestHeat >= 12 ? '143°F (boiling)' : tempF(S.bestHeat) + '°F']);
     if (S.mode === 'classic') rows.push(['Era reached', ERAS[S.era].name]);
     else if (S.mode === 'springs') rows.push(['Act reached', SPRINGS_ACTS[spAct].name]);
     else if (S.mode === 'daily') rows.push(['Era of the Day', era.name]);
-  }
-  if (S.mode === 'springs') rows.unshift(['Springs opened', spCount + ' / 47']);
-  if (!trail) {   // exclusive Classic era distance + per-mode best delta (S3-08 / W6-S1-01)
+    if (S.mode === 'springs') rows.unshift(['Springs opened', spCount + ' / 47']);
     const anchor = rows.findIndex(r => r[0] === 'Era reached' || r[0] === 'Act reached' || r[0] === 'Era of the Day');
     const at = anchor >= 0 ? anchor + 1 : rows.length;
     if (S.mode === 'classic' && !won && S.era < ERAS.length - 1) rows.splice(at, 0, ['To ' + ERAS[S.era + 1].name, (ERAS[S.era + 1].at - S.score).toLocaleString('en-US') + ' points']);
     const prev = UI.prevBest | 0;
     if (prev > 0) rows.splice(at, 0, UI.newBest ? ['Best beaten by', (S.score - prev).toLocaleString('en-US') + ' points'] : ['Short of best by', (prev - S.score).toLocaleString('en-US') + ' points']);
-  }
-  const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
-  if (!trail && pp + pc + pb === S.score && S.score > 0) {
-    rows.splice(1, 0, ['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
-    if (pb) rows.splice(3, 0, [S.mode === 'daily' && S.tufaSwept ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
-  }
-  if (S.mode === 'daily') {
-    const par = dailyPar(S.score), next = dailyNextPar(S.score);
-    const tufaLeft = count(S.board, 7);
-    rows.push(['Tufa stones', tufaLeft > 0 ? tufaLeft + ' of 8 left' : 'All 8 cleared']);
-    const parVal = !par ? 'Next: ' + next.name + ' (' + next.at.toLocaleString('en-US') + ')'
-      : next ? par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Next: ' + next.name + ' (' + next.at.toLocaleString('en-US') + ')'
-      : par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Complete';
-    rows.push(['Daily par', parVal]);
-    if (dailyPureEligible() && S.placed > 0) rows.push(['Badge', 'Pure Soak (no undo or hint)']);
-    rows.push(['Daily streak', dailyStreak(S.daily) + (dailyStreak(S.daily) === 1 ? ' day' : ' days')]);
+    const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
+    if (pp + pc + pb === S.score && S.score > 0) {
+      rows.splice(1, 0, ['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
+      if (pb) rows.splice(3, 0, [S.mode === 'daily' && S.tufaSwept ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
+    }
+    if (S.mode === 'daily') {
+      const par = dailyPar(S.score), next = dailyNextPar(S.score);
+      const tufaLeft = count(S.board, 7);
+      rows.push(['Tufa stones', tufaLeft > 0 ? tufaLeft + ' of 8 left' : 'All 8 cleared']);
+      const parVal = !par ? 'Next: ' + next.name + ' (' + next.at.toLocaleString('en-US') + ')'
+        : next ? par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Next: ' + next.name + ' (' + next.at.toLocaleString('en-US') + ')'
+        : par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Complete';
+      rows.push(['Daily par', parVal]);
+      if (dailyPureEligible() && S.placed > 0) rows.push(['Badge', 'Pure Soak (no undo or hint)']);
+      rows.push(['Daily streak', dailyStreak(S.daily) + (dailyStreak(S.daily) === 1 ? ' day' : ' days')]);
+    }
   }
   if (UI.earned && UI.earned.length) rows.push(['Goals earned', UI.earned.join(', ')]);
-  if (UI.newEras && UI.newEras.length) rows.push(['Era postcard collected', UI.newEras.join(', '), { jump: 'cards-era' }]);
-  if (UI.newCards && UI.newCards.length) rows.push(['Fact card collected', UI.newCards.join(', '), { jump: 'cards-water' }]);
+  if (!trail && UI.newEras && UI.newEras.length) rows.push(['Era postcard collected', UI.newEras.join(', '), { jump: 'cards-era' }]);
+  if (!trail && UI.newCards && UI.newCards.length) rows.push(['Fact card collected', UI.newCards.join(', '), { jump: 'cards-water' }]);
   if (S.mode === 'classic' && !SAVE.best.daily[todayStr()] && !savedRun('daily', todayStr())) {
     rows.push(['Daily Soak', 'Play today’s board →', { daily: true }]);
   }
