@@ -193,7 +193,7 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 }
 
 /* Screens & sticky flex modals (CD-WF5-04, CD-WF5-06) */
-.screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));overflow:auto;z-index:10}
+.screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:max(16px,var(--ins-t,env(safe-area-inset-top))) max(16px,var(--ins-r,env(safe-area-inset-right))) max(16px,var(--ins-b,env(safe-area-inset-bottom))) max(16px,var(--ins-l,env(safe-area-inset-left)));overflow:auto;z-index:10}
 .screen.on{display:flex}
 .screen.overlay{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .screen.overlay::before{content:"";position:fixed;inset:0;background:var(--scrim);pointer-events:none;z-index:0}
@@ -210,7 +210,16 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 .btn-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;min-width:45px;min-height:45px;padding:0;border-radius:999px;border:2px solid var(--color-border);background:var(--color-surface);color:var(--color-text)}
 .btn-close:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .btn-close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
-.panel-body{flex:1 1 auto;min-height:0;overflow:auto;padding:5px 5px 6px}
+.panel-body{position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:5px 6px 12px;scrollbar-width:thin;scrollbar-color:var(--brass-ink) transparent}
+.panel-body::-webkit-scrollbar{width:6px;height:6px}
+.panel-body::-webkit-scrollbar-thumb{background:var(--brass-ink);border-radius:999px}
+.panel-body::-webkit-scrollbar-track{background:transparent}
+.panel-body.can-scroll-bottom{box-shadow:inset 0 -16px 12px -12px rgba(8,24,28,.34)}
+.panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34)}
+.panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34),inset 0 -16px 12px -12px rgba(8,24,28,.34)}
+:root.theme-dark .panel-body.can-scroll-bottom{box-shadow:inset 0 -16px 12px -12px rgba(0,0,0,.62),inset 0 -2px 0 rgba(232,201,116,.38)}
+:root.theme-dark .panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38)}
+:root.theme-dark .panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 -16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38),inset 0 -2px 0 rgba(232,201,116,.38)}
 .panel-foot{flex:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)}
 .panel h2{flex:none;font-family:var(--font-display);font-weight:900;margin:0 0 12px;font-size:1.75em;color:var(--color-primary);letter-spacing:.005em}
 .panel h3{font-family:var(--font-display);font-weight:700;font-size:1.25em;color:var(--color-primary);margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--color-border)}
@@ -297,7 +306,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   .set input[type=range]{max-width:100%;width:min(140px,100%)}
 }
 @media (max-width:380px){
-  .screen{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .screen{padding:max(10px,var(--ins-t,env(safe-area-inset-top))) max(10px,var(--ins-r,env(safe-area-inset-right))) max(10px,var(--ins-b,env(safe-area-inset-bottom))) max(10px,var(--ins-l,env(safe-area-inset-left)))}
   .panel{padding:16px}
   .play-cont,.play-other{gap:7px;padding:8px 10px}
   .play-cont svg,.play-other svg{width:18px!important;height:18px!important}
@@ -341,21 +350,48 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #sc-over .panel{width:min(420px,100%)}
 #sc-over #ov-title{margin:0 0 4px}
 .ov-trail-goal{margin:10px 0 6px;padding:10px 12px;border-radius:var(--radius-md);border:2px solid var(--brass-ink);background:var(--color-surface);color:var(--color-text);font-family:var(--font-display);font-weight:700;font-size:1.08em;text-align:center;line-height:1.3}
-.ov-trail-goal[hidden],.big-score[hidden],.newbest[hidden],#ov-era[hidden]{display:none}
+.ov-trail-goal[hidden],.big-score[hidden],.newbest[hidden],#ov-era[hidden],.ov-recovery[hidden]{display:none}
+.ov-recovery{margin:4px 0 0;text-align:center;font-size:.86em;font-weight:700;color:var(--color-highlight);line-height:1.3}
 .ov-hero{position:relative;width:100%;height:118px;margin:12px 0 8px;padding:0;border-radius:10px;border:1.5px solid rgba(201,162,63,.65);background:#1F5F6B center 72%/cover no-repeat;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);display:none;overflow:hidden;cursor:pointer}
+@media (max-height:580px){
+  #sc-over .panel,#sc-win .panel{padding:12px 14px}
+  #sc-over .panel-foot,#sc-win .panel-foot{margin-top:8px;padding-top:8px;gap:6px}
+  #sc-over #ov-title,#sc-win #win-title{margin:0 0 2px;font-size:1.36em}
+  #sc-over #ov-sub{font-size:.88em;line-height:1.3}
+  #sc-over .big-score{font-size:2.45em;margin:1px 0}
+  #sc-over .newbest{min-height:1.2em;font-size:.9em}
+  #sc-over .newbest.hit{padding:3px 16px;font-size:1.05em;margin:2px auto 4px}
+  #sc-over .ov-trail-goal{margin:5px 0 3px;padding:6px 10px;font-size:.94em}
+  #sc-over .ov-recovery{margin:3px 0 0;font-size:.82em;line-height:1.25}
+  #sc-over .ov-hero{height:88px;margin:8px 0 6px}
+  #sc-win .winstars{font-size:1.55em;margin:0 0 2px}
+  #sc-win #win-sub{font-size:.88em;line-height:1.3;margin:0 0 6px}
+  :root.big #sc-over .panel,:root.big #sc-win .panel{padding:10px 12px}
+  :root.big #sc-over #ov-title,:root.big #sc-win #win-title{font-size:1.18em}
+  :root.big #sc-over #ov-sub{font-size:.78em;line-height:1.25}
+  :root.big #sc-over .big-score{font-size:1.95em;margin:0}
+  :root.big #sc-over .newbest{font-size:.8em}
+  :root.big #sc-over .ov-trail-goal{padding:5px 8px;font-size:.82em;margin:4px 0 2px}
+  :root.big #sc-over .ov-recovery{font-size:.76em;margin:2px 0 0}
+  :root.big #sc-over .panel-foot button,:root.big #sc-win .panel-foot button{padding:6px 10px;font-size:.84em}
+}
 @media (max-height:480px){
-  #sc-over .panel{padding:12px 14px;width:min(520px,100%)}
-  #sc-over .panel-foot{margin-top:8px;padding-top:8px;gap:8px}
-  #sc-over #ov-title{margin:0 0 2px;font-size:1.32em}
-  #sc-over .big-score{font-size:2.35em;margin:0}
-  #sc-over .ov-trail-goal{margin:6px 0 4px;padding:7px 10px;font-size:.96em}
+  #sc-over .panel,#sc-win .panel{padding:10px 12px;width:min(520px,100%)}
+  #sc-over .panel-foot,#sc-win .panel-foot{margin-top:6px;padding-top:6px;gap:6px}
+  #sc-over .panel-foot button,#sc-win .panel-foot button{padding:5px 10px;font-size:.88em}
+  #sc-over #ov-title,#sc-win #win-title{margin:0 0 2px;font-size:1.22em}
+  #sc-over .big-score{font-size:2.05em;margin:0}
+  #sc-over .ov-trail-goal{margin:4px 0 2px;padding:5px 8px;font-size:.88em}
+  #sc-over .ov-recovery{font-size:.8em}
+  #sc-over .ov-hero{height:76px;margin:6px 0 4px}
 }
 .ov-hero.on{display:block}
 .ov-hero:hover{border-color:#F7CF62}
 .ov-hero:active:not(:disabled){transform:none}
 .ov-hero-tag{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:rgba(8,24,28,.9);color:#F4F2EC;border:1px solid rgba(240,207,117,.6);font-size:.75em;font-weight:700;letter-spacing:.02em;pointer-events:none}
 .ov-hero-tag svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#b-ovundo{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-color:var(--brass-ink);font-weight:700}
+#b-ovundo{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;border-color:var(--brass-ink);font-weight:700}
+#b-ovundo .undo-cost{font-size:.86em;font-weight:700;color:var(--color-highlight)}
 #b-ovundo svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .big-score{font-family:var(--font-display);font-size:3.6em;font-weight:900;text-align:center;margin:2px 0;line-height:1.05;font-variant-numeric:lining-nums tabular-nums}
 .newbest{text-align:center;color:var(--color-muted);font-weight:700;min-height:1.4em}
@@ -364,12 +400,26 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   border:2px solid #8C5A12;border-radius:6px;box-shadow:0 3px 0 #8C5A12,0 0 24px rgba(255,200,90,.65)}
 .newbest.hit::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 25%,rgba(255,255,255,.72) 50%,transparent 75%);transform:translateX(-120%);opacity:0;animation:shine 1.6s var(--shine-delay,.3s) ease-out 2}
 @keyframes shine{0%{transform:translateX(-120%);opacity:0}18%{opacity:1}82%{opacity:1}100%{transform:translateX(120%);opacity:0}}
-.grid2{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;margin:12px 0}
-.grid2 dt{color:var(--color-muted);overflow-wrap:anywhere;align-self:center}
-.grid2 dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:anywhere;align-self:center}
+.grid2{display:grid;grid-template-columns:minmax(108px,1fr) minmax(0,1.25fr);gap:6px 12px;margin:10px 0}
+.grid2 dt{color:var(--color-muted);min-width:0;overflow-wrap:break-word;align-self:center}
+.grid2 dd{margin:0;min-width:0;font-weight:700;text-align:right;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:break-word;align-self:center}
 #ov-stats>dt,#ov-stats>dd{animation:rowIn var(--dur-panel) var(--ease-settle) both}
-.stat-link{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;min-height:44px;min-width:44px;padding:4px 10px;border:1.5px solid var(--color-primary);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-primary);font-weight:700;text-align:right;max-width:100%}
+.stat-link{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-height:44px;min-width:44px;padding:4px 10px;border:1.5px solid var(--color-primary);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-primary);font-weight:700;text-align:right;max-width:100%;overflow-wrap:break-word;white-space:normal}
 .stat-link:hover{background:var(--color-surface)}
+@media (max-width:360px){
+  .grid2{grid-template-columns:minmax(0,1fr);gap:2px 0}
+  .grid2 dt{margin-top:6px;font-size:.9em}
+  .grid2 dt:first-child{margin-top:0}
+  .grid2 dd{text-align:left}
+  .grid2 .stat-link{justify-content:flex-start;text-align:left}
+}
+@media (max-width:460px){
+  :root.big .grid2{grid-template-columns:minmax(0,1fr);gap:2px 0}
+  :root.big .grid2 dt{margin-top:6px;font-size:.88em}
+  :root.big .grid2 dt:first-child{margin-top:0}
+  :root.big .grid2 dd{text-align:left}
+  :root.big .grid2 .stat-link{justify-content:flex-start;text-align:left}
+}
 
 /* Trail + cards */
 #b-trail-resume,.trail-lead{margin:0 0 10px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:10px 14px;min-height:48px}
@@ -756,13 +806,14 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <div class="big-score" id="ov-score-wrap"><span id="ov-count" aria-hidden="true">0</span><span class="sr" id="ov-score">0</span></div>
       <div class="newbest" id="ov-new"></div>
       <div class="ov-trail-goal" id="ov-trail-goal" hidden></div>
-      <p class="muted" id="ov-tip" style="margin:8px 0 0"></p>
-      <dl class="grid2" id="ov-stats"></dl>
+      <p class="ov-recovery" id="ov-recovery" hidden></p>
       <div class="share-row" id="ov-share-row" hidden></div>
       <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span id="ov-hero-txt">View postcard</span></span></button>
       <p class="muted" id="ov-era" style="margin:6px 0 0"></p>
+      <p class="muted" id="ov-tip" style="margin:8px 0 0"></p>
+      <dl class="grid2" id="ov-stats"></dl>
     </div>
-    <div class="row panel-foot"><button class="primary" id="b-again">Play again</button><button id="b-ovundo" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Undo last move</button><button id="b-ov-trail" style="display:none">Spring Trail</button><button id="b-menu1">Menu</button></div>
+    <div class="row panel-foot"><button class="primary" id="b-again">Play again</button><button id="b-ovundo" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span>Undo last move</span><span class="undo-cost" id="ov-undo-cost"></span></button><button id="b-ov-trail" style="display:none">Spring Trail</button><button id="b-menu1">Menu</button></div>
   </div>
 </section>
 
@@ -3705,6 +3756,19 @@ let INS = { l: 0, r: 0, b: 0, t: 0 };
 function readInsets() {
   const cs = getComputedStyle(document.getElementById('inset')), px = v => Math.max(0, parseFloat(v) || 0);
   INS = { l: px(cs.paddingLeft), r: px(cs.paddingRight), b: px(cs.paddingBottom), t: px(cs.paddingTop) };
+  const rs = document.documentElement.style;
+  for (const [k, v] of [['--ins-t', INS.t], ['--ins-r', INS.r], ['--ins-b', INS.b], ['--ins-l', INS.l]]) {
+    if (v > 0) rs.setProperty(k, v + 'px'); else rs.removeProperty(k);
+  }
+}
+function syncScrollCue(pb) {
+  if (!pb) return;
+  const max = pb.scrollHeight - pb.clientHeight;
+  pb.classList.toggle('can-scroll-top', max > 2 && pb.scrollTop > 2);
+  pb.classList.toggle('can-scroll-bottom', max > 2 && pb.scrollTop < max - 2);
+}
+function syncAllScrollCues() {
+  document.querySelectorAll('.screen.on .panel-body').forEach(syncScrollCue);
 }
 // Tray pieces on a wide screen, as a share of a board cell (was 0.62). A piece grows from this to a full cell when it is picked up, so the nearer to 1 the smaller the jump.
 const TRAY_LAND_SCALE = 0.75;
@@ -3945,6 +4009,7 @@ function resize(force = false) {
   dirty = true;
   if (spriteCache.size < 19 && !tileArtPending()) scheduleWarmSprites();
   if (typeof syncTickerTimer === 'function') syncTickerTimer();
+  if (typeof syncAllScrollCues === 'function') { syncAllScrollCues(); requestAnimationFrame(syncAllScrollCues); }
 }
 function warmSprites() { // build strictly 2 canonical mip tiers + 3 un-rotated Tufa overlays (<=19/22 permanent sprites, W3-P-N04 / W6-S6-06)
   if (!LAY) return;
@@ -8231,7 +8296,7 @@ function fillOver() {
   $('ov-title').textContent = won ? 'All 47 springs flowing!' : trail ? ts.reason : 'No room left';
   $('ov-sub').textContent = trail
     ? ((trailLv ? trailLv.name : 'Spring Trail') + ' · ' + ts.objective + ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left. ' : ' pieces left. ') + ts.undoSentence)
-    : modeLabel() + (S.mode === 'daily' ? ' · ' + dayLabel(S.daily) : '') + (won ? ' · you opened every spring' : ' · none of your pieces fits');
+    : modeLabel() + (S.mode === 'daily' ? ' · ' + dayLabel(S.daily) : '') + (won ? ' · 47 / 47 · you opened every spring' : S.mode === 'springs' ? ' · ' + spCount + ' / 47 · none of your pieces fits' : ' · none of your pieces fits');
   const era = ERAS[S.era], ovEra = $('ov-era');
   if (trail) {
     ovEra.textContent = '';
@@ -8248,18 +8313,36 @@ function fillOver() {
       ovEra.textContent = 'You reached ' + era.name + ' (' + era.years + '). ' + era.cap;
     }
   }
-  const ovUndoBtn = $('b-ovundo');
-  ovUndoBtn.style.display = undoAvail() ? '' : 'none';
-  if (S.mode === 'daily' && undoAvail() && dailyPureEligible()) {
+  const ovUndoBtn = $('b-ovundo'), ovUndoCost = $('ov-undo-cost'), ovRec = $('ov-recovery');
+  const canRevNow = undoAvail();
+  ovUndoBtn.style.display = canRevNow ? '' : 'none';
+  if (S.mode === 'daily' && canRevNow && dailyPureEligible()) {
     ovUndoBtn.setAttribute('aria-description', 'Using Undo forfeits today’s Pure Soak badge.');
     ovUndoBtn.title = 'Undo last move (forfeits Pure Soak)';
+    if (ovUndoCost) ovUndoCost.textContent = '(no Pure Soak)';
+    if (ovRec) { ovRec.hidden = false; ovRec.textContent = 'Undo available: 1 left · forfeits Pure Soak'; }
   } else if (trail && ts.canRev) {
     if (ts.nextStars < ts.curStars) ovUndoBtn.setAttribute('aria-description', 'Using Undo drops this puzzle to ' + ts.nextStars + (ts.nextStars === 1 ? ' star.' : ' stars.'));
     else ovUndoBtn.removeAttribute('aria-description');
     ovUndoBtn.title = 'Undo last move (' + ts.nextStars + (ts.nextStars === 1 ? ' star)' : ' stars)');
+    if (ovUndoCost) ovUndoCost.textContent = '(' + ts.nextStars + '★)';
+    if (ovRec) {
+      ovRec.hidden = false;
+      ovRec.textContent = ts.nextStars < ts.curStars
+        ? 'Undo available · drops rating to ' + ts.nextStars + '★'
+        : 'Undo available · keeps ' + ts.nextStars + '★ rating';
+    }
+  } else if (canRevNow) {
+    const leftNow = Math.max(1, S.undoLeft | 0);
+    ovUndoBtn.removeAttribute('aria-description');
+    ovUndoBtn.title = 'Undo last move (' + leftNow + ' left this round)';
+    if (ovUndoCost) ovUndoCost.textContent = '(' + leftNow + ' left)';
+    if (ovRec) { ovRec.hidden = false; ovRec.textContent = 'Undo available: ' + leftNow + ' left this round (free)'; }
   } else {
     ovUndoBtn.removeAttribute('aria-description');
     ovUndoBtn.title = '';
+    if (ovUndoCost) ovUndoCost.textContent = '';
+    if (ovRec) { ovRec.hidden = true; ovRec.textContent = ''; }
   }
   const ovTrailBtn = $('b-ov-trail');
   if (ovTrailBtn) ovTrailBtn.style.display = trail ? '' : 'none';
@@ -8384,6 +8467,8 @@ function fillOver() {
     dl.append(dt, dd);
   });
   bumpUiSettle(450);
+  syncAllScrollCues();
+  requestAnimationFrame(syncAllScrollCues);
 }
 // One line on what to try next, picked from how this game went (S3-12, W6-S2-04). Only the game's own rules are quoted.
 function overTip() {
@@ -8581,6 +8666,8 @@ function showWinTrail() {
   if (!UI.shareSnapshot || UI.shareSnapshot.resultId !== UI.resultId) UI.shareSnapshot = buildShareSnapshot(UI.resultId);
   showScene('win');
   syncPortalControls();
+  syncAllScrollCues();
+  requestAnimationFrame(syncAllScrollCues);
   bumpUiSettle(540);
 }
 
@@ -8640,12 +8727,14 @@ function renderLightbox() {
 function openLightbox(eraIdx, fromEl = null) {
   const list = lightboxEraList(eraIdx);
   const pos = Math.max(0, list.indexOf(eraIdx));
-  UI.lightbox = { list, pos, from: fromEl || document.activeElement };
+  const opener = fromEl || document.activeElement;
+  const openerPb = opener && opener.closest ? opener.closest('.panel-body') : null;
+  UI.lightbox = { list, pos, from: opener, pb: openerPb, scrollTop: openerPb ? openerPb.scrollTop : 0 };
   const st = renderLightbox();
   const sc = $('sc-lightbox');
   sc.classList.toggle('settled', reducedMotion());
   sc.classList.add('on');
-  const pb = sc.querySelector('.panel-body'); if (pb) pb.scrollTop = 0;
+  const pb = sc.querySelector('.panel-body'); if (pb) { pb.scrollTop = 0; syncScrollCue(pb); }
   syncInertness();
   syncTickerTimer();
   bumpUiSettle(200);
@@ -8668,6 +8757,7 @@ function closeLightbox(restore = true) {
   syncInertness();
   syncTickerTimer();
   if (restore) {
+    if (lb.pb && document.contains(lb.pb)) { lb.pb.scrollTop = lb.scrollTop || 0; syncScrollCue(lb.pb); }
     if (lb.from && lb.from.focus && document.contains(lb.from) && isVisibleControl(lb.from)) lb.from.focus({ preventScroll: true });
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
@@ -8853,6 +8943,7 @@ function syncPortalControls() {
       winRow.innerHTML = '';
     }
   }
+  syncAllScrollCues();
 }
 function beginPortalDialog(triggerEl, payload) {
   if (!PORTAL.active || !PORTAL.ready || PORTAL.open) return false;
@@ -10240,6 +10331,7 @@ function wirePostDragTap(button) {
   }, { passive:false });
 }
 function wireDom() {
+  document.querySelectorAll('.panel-body').forEach(pb => pb.addEventListener('scroll', () => syncScrollCue(pb), { passive: true }));
   wirePostDragTap($('b-pause'));
   wirePostDragTap($('b-ovundo'));
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
