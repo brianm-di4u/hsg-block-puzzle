@@ -268,4 +268,114 @@ export const tests=[{
     await ax.detach();await p.clock.resume();await trace(t,'voice',rows);
     t.expect(!issues.length,JSON.stringify(issues.slice(0,4)));
   }
+},{
+  name:'Spacious desktop rails show full ordinary toasts and Springs Act III uses accurate surge copy',
+  async run(t){
+    const p=t.page,mobile=t.viewport==='mobile',rows=[];
+    if(!mobile){
+      for(const [w,h] of [[1280,800],[1440,900]])for(const big of [false,true])for(const left of [false,true]){
+        await view(p,w,h,big,true,left);
+        await p.evaluate(()=>{SAVE.settings.tipsSeen=true;tipEnd();});
+        // 1. Trail opening clues (Display Spring and Valley of Vapors)
+        for(const id of ['display-spring','valley-of-vapors']){
+          const expected=await p.evaluate(id=>{
+            newGame({mode:'trail',level:id,seed:321});
+            const lv=LEVELS.find(l=>l.id===id);
+            return {name:lv.name,hint:lv.hint};
+          },id);
+          const row=await p.evaluate(sample,'desk-trail-'+id);
+          rows.push({w,h,big,left,...row});
+          const m=row.messages[0];
+          t.expect(!row.issues.length&&m&&m.text.includes(expected.name)&&m.text.includes(expected.hint)&&!/Open Clue to read/.test(m.text),
+            `desktop ${w}x${h} big=${big} left=${left} trail ${id}: ${JSON.stringify(m)} issues=${JSON.stringify(row.issues)}`);
+          if(w===1280&&!big&&!left&&id==='display-spring')await t.shot('b11-desktop-1280-trail-open',{wait:false});
+        }
+        // 2. Classic Era arrival captions (Frontier Springs & Roaring Spa Town) + Goal toasts (First Soak & Clear Spring)
+        await p.evaluate(()=>{
+          newGame({mode:'classic',seed:321});hideToast();clearGoalToasts();
+        });
+        for(const idx of [1,3]){
+          const e=await p.evaluate(i=>{
+            const era=ERAS[i];
+            toast(era.name+' · '+era.years,'Your score moved the town forward; higher scores also bring trickier pieces. '+era.cap+' Postcard added to Fact cards.');
+            return {name:era.name,years:era.years,cap:era.cap};
+          },idx);
+          const row=await p.evaluate(sample,'desk-era-'+idx);
+          rows.push({w,h,big,left,...row});
+          const m=row.messages[0];
+          t.expect(!row.issues.length&&m&&m.text.includes(e.name)&&m.text.includes(e.years)&&m.text.includes(e.cap)&&m.text.includes('Postcard added to Fact cards.'),
+            `desktop ${w}x${h} big=${big} left=${left} era ${e.name}: ${JSON.stringify(m)} issues=${JSON.stringify(row.issues)}`);
+          if(w===1280&&!big&&!left&&idx===3)await t.shot('b11-desktop-1280-era-toast',{wait:false});
+        }
+        for(const gid of ['first-soak','clear-spring']){
+          const g=await p.evaluate(id=>{
+            hideToast();clearGoalToasts();delete SAVE.ach[id];earn(id);
+            const row=GOALS.find(x=>x[0]===id);
+            return {title:'Goal: '+row[1],desc:row[2]};
+          },gid);
+          const row=await p.evaluate(sample,'desk-goal-'+gid);
+          rows.push({w,h,big,left,...row});
+          const m=row.messages[0];
+          t.expect(!row.issues.length&&m&&m.text.includes(g.title)&&m.text.includes(g.desc)&&!/Goal reached/.test(m.text),
+            `desktop ${w}x${h} big=${big} left=${left} goal ${gid}: ${JSON.stringify(m)} issues=${JSON.stringify(row.issues)}`);
+          if(w===1280&&!big&&!left&&gid==='clear-spring')await t.shot('b11-desktop-1280-goal-toast',{wait:false});
+        }
+        // 3. Daily Soak, Springs start, water cooled, Undo used, Springs Act II & Act III
+        const cases=[
+          ['daily',()=>newGame({mode:'daily',date:'2026-11-12',seed:321}),'Today’s board on this device, Nov 12. A new one comes at midnight here. One best score per day.'],
+          ['springs',()=>newGame({mode:'springs',seed:321}),'Open all 47 vents: complete a vent’s row, column or pool.'],
+          ['cool',()=>{newGame({mode:'classic',seed:321});hideToast();toast('The water cooled','A piece that clears nothing cools the water, and cooler water scores less. Clear a group to heat it up.');},'cooler water scores less'],
+          ['undo',()=>{newGame({mode:'classic',seed:321});hideToast();toast('Undo used','Undo refills with each new tray.');},'Undo refills with each new tray.'],
+          ['act2',()=>{newGame({mode:'springs',seed:321});hideToast();toast('Rising Vapors · Act II','Valley pressure rises; two vents surface each round.');},'Valley pressure rises; two vents surface each round.'],
+          ['act3',()=>{newGame({mode:'springs',seed:321});hideToast();toast('Final 10 Springs · Act III','Final 10 surge: vents rise faster across the valley.');},'Final 10 surge: vents rise faster across the valley.'],
+        ];
+        for(const [tag,fn,need] of cases){
+          await p.evaluate(()=>{clearGoalToasts();hideToast();});
+          await p.evaluate(fn);
+          const r=await p.evaluate(sample,'desk-'+tag);
+          rows.push({w,h,big,left,...r});
+          const m=r.messages[0];
+          t.expect(!r.issues.length&&m&&m.text.includes(need),
+            `desktop ${w}x${h} big=${big} left=${left} ${tag}: ${JSON.stringify(m)} issues=${JSON.stringify(r.issues)}`);
+        }
+        if(w===1280&&!big&&!left)await t.shot('b11-desktop-1280-act3-toast',{wait:false});
+      }
+      // 4. Shrinking a live desktop toast into compact landscape with active #tip refits cleanly using --notice-room
+      await view(p,1280,800,true,true,false);
+      await p.evaluate(()=>{
+        SAVE.settings.tipsSeen=false;newGame({mode:'classic',seed:321});tipShow('verb');
+        const e=ERAS[3];
+        toast(e.name+' · '+e.years,'Your score moved the town forward; higher scores also bring trickier pieces. '+e.cap+' Postcard added to Fact cards.');
+      });
+      const wideRow=await p.evaluate(sample,'shrink-wide');
+      t.expect(!wideRow.issues.length&&wideRow.messages[0]?.text.includes(await p.evaluate(()=>ERAS[3].cap)),'wide 1280x800 shows full era text alongside tip');
+      await p.setViewportSize({width:568,height:320});
+      await p.waitForFunction(()=>VW===568&&VH===320);
+      const tightRow=await p.evaluate(sample,'shrink-568x320');
+      rows.push(wideRow,tightRow);
+      t.expect(!tightRow.issues.length&&tightRow.messages.length===1,'shrinking into 568x320 with active tip refits without scroll or overlap: '+JSON.stringify(tightRow.issues)+' '+JSON.stringify(tightRow.messages));
+    }else{
+      // Mobile: verify Springs Act II & Act III compact fallback copy at 320x568 Android bigText, 390x844, 568x320, and 863x256
+      for(const [w,h,big] of [[320,568,false],[320,568,true],[390,844,true],[568,320,true],[863,256,true]]){
+        await view(p,w,h,big,true,false);
+        await p.evaluate(()=>{
+          SAVE.settings.tipsSeen=false;newGame({mode:'springs',seed:321});
+          if(LAY.land)tipShow('verb'); else tipEnd();
+        });
+        await p.evaluate(()=>toast('Rising Vapors · Act II','Valley pressure rises; two vents surface each round.'));
+        const act2=await p.evaluate(sample,'act2');
+        await p.evaluate(()=>toast('Final 10 Springs · Act III','Final 10 surge: vents rise faster across the valley.'));
+        const act3=await p.evaluate(sample,'act3');
+        rows.push({w,h,big,act2,act3});
+        const m2=act2.messages[0],m3=act3.messages[0];
+        t.expect(!act2.issues.length&&m2&&/two vents/i.test(m2.text)&&m2.full.includes('Valley pressure rises; two vents surface each round.'),
+          `mobile ${w}x${h} big=${big} act2: ${JSON.stringify(m2)} issues=${JSON.stringify(act2.issues)}`);
+        t.expect(!act3.issues.length&&m3&&/vents rise faster/i.test(m3.text)&&!/two vents/i.test(m3.text)&&m3.full.includes('Final 10 surge: vents rise faster across the valley.'),
+          `mobile ${w}x${h} big=${big} act3: ${JSON.stringify(m3)} issues=${JSON.stringify(act3.issues)}`);
+        if(w===320&&big)await t.shot('b11-mobile-320-act3-big',{wait:false});
+        if(w===863&&big)await t.shot('b11-mobile-863x256-act3-big',{wait:false});
+      }
+    }
+    await trace(t,'b11-notices',rows);
+  }
 }];

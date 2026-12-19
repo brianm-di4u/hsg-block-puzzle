@@ -172,8 +172,9 @@ tests.push({
     }
     await t.shot('P-N05-title');
     await t.game('newGame', { mode: 'daily', date: '2026-11-12' });
-    const toast = await t.page.evaluate(() => document.getElementById('toast').ariaLabel);
-    t.expect((await t.page.textContent('#toast')).includes('Nov 12'),'the date fits in the visible strip');
+    const visToast = await t.page.textContent('#toast');
+    const toast = t.viewport === 'desktop' ? visToast : await t.page.evaluate(() => document.getElementById('toast').ariaLabel);
+    t.expect(visToast.includes('Nov 12'), 'the date fits in the visible strip');
     t.expect(toast.includes('Today’s board on this device, Nov 12') && toast.includes('midnight'), 'the opening toast: ' + toast);
     const help = await t.page.evaluate(() => document.getElementById('sc-help').textContent);
     t.expect(help.includes('on this device') && help.includes('your midnight'), 'Help says the same');
@@ -509,8 +510,9 @@ tests.push(
         return { after1, after2, txt, short, tipOn };
       });
       t.equal(twoTap.after1, false, 'single touch tap while tips active does not immediately fire toast');
-      t.expect(/Tap to place in Settings/.test(twoTap.short),'the visible lesson names the setting');
-      t.expect(twoTap.after2 && /Tap to place in Settings/.test(twoTap.txt) && twoTap.tipOn, '2nd un-dragged touch tap surfaces Tap-to-place discovery toast alongside active #tip');
+      const tapVis = t.viewport === 'desktop' ? twoTap.short : twoTap.txt;
+      t.expect(/Tap to place in Settings/.test(twoTap.short), 'the visible lesson names the setting');
+      t.expect(twoTap.after2 && /Tap to place in Settings/.test(tapVis) && (t.viewport !== 'desktop' || /Hold a piece and slide it onto the board/.test(twoTap.short)) && twoTap.tipOn, '2nd un-dragged touch tap surfaces Tap-to-place discovery toast alongside active #tip');
       await t.game('act', 'setting', 'tipsSeen', true);
       await t.game('act', 'hideToast');
 

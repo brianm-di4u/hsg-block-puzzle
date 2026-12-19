@@ -3545,6 +3545,7 @@ function noticeCopy(el,title,body) {
   else if (title === 'The water cooled') detail = 'Clear to heat it up';
   else if (title === 'Try Undo') detail = 'These pieces won’t all fit';
   else if (title === 'Undo used') detail = body.includes('star') ? body.replace('This puzzle is ','') : 'Refills next tray';
+  else if (title.includes(' · Act III')) detail = 'Vents rise faster';
   else if (title.includes(' · Act ')) detail = 'Two vents each round';
   else if (S.mode === 'trail') detail = 'Open Clue to read';
   el.notice = { title, body, shortTitle, detail };
@@ -3555,26 +3556,33 @@ function noticeCopy(el,title,body) {
 }
 function fitNotices() {
   if (!LAY) return;
-  if (LAY.land) {
-    const room = LAY.H - LAY.hud - 10 - $('tip').offsetHeight;
-    document.documentElement.style.setProperty('--notice-room',Math.max(0,room)+'px');
-  }
-  for (const el of [$('toast'),$('achtoast')]) {
+  const room = LAY.land ? Math.max(0, LAY.H - LAY.hud - 10 - $('tip').offsetHeight) : 0;
+  if (LAY.land) document.documentElement.style.setProperty('--notice-room', room + 'px');
+  for (const el of [$('toast'), $('achtoast')]) {
     if (!el.notice || !el.classList.contains('on') || el.classList.contains('above')) continue;
-    const n=el.notice, [head,line]=el.children;
-    const width=el.clientWidth, key=[width,LAY.land,SAVE.settings.bigText].join('/');
-    if (n.key!==key) {
-      n.key=key;
-      head.textContent=n.title;line.textContent=n.body;
-      if (LAY.land ? width<260 : head.scrollWidth>head.clientWidth) head.textContent=n.shortTitle;
-      if (LAY.land ? width<260 : line.scrollWidth>line.clientWidth) line.textContent=n.detail;
-      if (!LAY.land && head.scrollWidth>head.clientWidth) {
-        if (n.title==='Go back again to leave the game.') {
-          head.textContent='Go back again';line.textContent='to leave the game.';
-        } else head.textContent=S.mode==='trail'?'Spring Trail':'New goal';
+    const n = el.notice, [head, line] = el.children;
+    const width = el.clientWidth, key = [width, room, LAY.land, SAVE.settings.bigText].join('/');
+    if (n.key !== key) {
+      n.key = key;
+      head.textContent = n.title; line.textContent = n.body;
+      if (LAY.land) {
+        const over = () => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+        if (over()) line.textContent = n.detail;
+        if (over()) head.textContent = n.shortTitle;
+        if (over() && n.title === 'Go back again to leave the game.') {
+          head.textContent = 'Go back again'; line.textContent = 'to leave the game.';
+        }
+      } else {
+        if (head.scrollWidth > head.clientWidth) head.textContent = n.shortTitle;
+        if (line.scrollWidth > line.clientWidth) line.textContent = n.detail;
+        if (head.scrollWidth > head.clientWidth) {
+          if (n.title === 'Go back again to leave the game.') {
+            head.textContent = 'Go back again'; line.textContent = 'to leave the game.';
+          } else head.textContent = S.mode === 'trail' ? 'Spring Trail' : 'New goal';
+        }
       }
     }
-    el.classList.toggle('scrollable',el.scrollHeight>el.clientHeight+1);
+    el.classList.toggle('scrollable', el.scrollHeight > el.clientHeight + 1);
   }
 }
 function computeLayout() {

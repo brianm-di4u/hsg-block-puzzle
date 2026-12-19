@@ -212,10 +212,11 @@ export const tests = [
         for (const e of ERAS) {
           window.__game.act('toast', e.name + ' · ' + e.years, 'Your score moved the town forward; eras are scenery only. ' + e.cap + ' Postcard added to Fact cards.');
           const r = document.getElementById('toast').getBoundingClientRect();
-          const el=document.getElementById('toast');
+          const el = document.getElementById('toast');
+          const desktopVis = !LAY.land || (el.textContent.includes(e.years) && el.textContent.includes(e.cap) && el.textContent.includes('Postcard added to Fact cards.'));
           out.push({ id: e.id, top: r.top, left: r.left, right: r.right, bottom: r.bottom, vw: innerWidth, vh: innerHeight,
-            fits:el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1&&el.ariaLabel.includes(e.cap)
-              &&(LAY.land||r.bottom<=LAY.info.y+LAY.info.h+1) });
+            fits: el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1 && el.ariaLabel.includes(e.cap) && desktopVis
+              && (LAY.land || r.bottom <= LAY.info.y + LAY.info.h + 1) });
         }
         return out;
       });
