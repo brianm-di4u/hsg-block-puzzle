@@ -346,6 +346,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .stat-link:hover{background:var(--color-surface)}
 
 /* Trail + cards */
+#b-trail-resume,.trail-lead{margin:0 0 10px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:10px 14px;min-height:48px}
+#b-trail-resume[hidden],.trail-lead[hidden]{display:none}
+.trail-lead .lead-sub{font-size:.78em;font-weight:500;opacity:1;line-height:1.2}
 .levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:10px}
 .levels button{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:6px;min-height:76px;min-width:0;padding:10px}
 .levels .lv-top{display:flex;align-items:flex-start;gap:9px;min-width:0}
@@ -733,8 +736,9 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   <div class="panel" style="width:min(760px,100%)">
     <div class="panel-head"><h2 id="trail-title">Spring Trail</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
-      <button type="button" class="primary big" id="b-trail-resume" style="margin-bottom:12px" hidden></button>
-      <p class="muted" style="margin-top:0" id="trail-intro"></p>
+      <button type="button" class="primary big" id="b-trail-resume" hidden></button>
+      <button type="button" class="primary big trail-lead" id="b-trail-lead" hidden></button>
+      <p class="muted" style="margin:0 0 10px" id="trail-intro"></p>
       <div class="rowstrip" id="row-strip" role="group" aria-label="Bathhouse Row, north to south"></div>
       <div class="levels" id="levels"></div>
     </div>
@@ -826,7 +830,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
         <li><b>Daily Soak</b>: today’s board is made on this device from your clock’s date under a date-seeded Era of the Day, with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), escalating rounds, Bronze (2,500), Silver (5,500) and Gold (9,000) par milestones, and the same dated sequence of pieces for everyone on that day — redrawing a fresh tray only if none of its three pieces can fit on the floor, without shifting later trays. A new board comes at your midnight, and one best score per day counts; finish without Undo or Hint for a Pure Soak badge.</li>
         <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Acts I–III across 0–19, 20–35, and Act III Full Surge at 36–47 — the final 11 springs). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Open all 47 to win. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
         <li><b>Difficulty</b> (Settings): Relaxed serves more small pieces and keeps the rescue deal strong; Master serves more big ones and thins it. It applies to Classic and Springs, each difficulty keeps its own best, and Daily Soak and Spring Trail are the same for everyone.</li>
-        <li><b>Spring Trail</b>: 12 Bathhouse Row landmarks plus 12 Spring Science mastery boards — pure spatial deduction with a visible Up Next piece queue, zero arcade Score or Heat, and unlimited Undo graded by stars (earn Row Walker on Ring 1 and Trail Master on all 24).</li>
+        <li><b>Spring Trail</b>: 12 Bathhouse Row landmarks (#1–#3 open the full Bathhouse Row Promenade #4–#9; any 4 Row solves open #10–#12) plus 12 Spring Science mastery boards — pure spatial deduction with a visible Up Next piece queue, zero arcade Score or Heat, and unlimited Undo graded by stars (0 undos for 3★, 1–2 for 2★, more for 1★). Completing Ring 1 with 18 stars opens Ring 2 in a rolling 3-puzzle window (earn Row Walker on Ring 1 and Trail Master on all 24).</li>
       </ul>
       <h3>Controls</h3>
       <table class="keys">
@@ -8302,21 +8306,18 @@ function trailLockHint(i, total, r1Done, rowSolved) {
   if (i <= 2) return 'Solve #' + i + ' ' + LEVELS[i - 1].name.replace(/ Bathhouse$/, '') + ' first';
   if (i <= 8) return 'Solve #3 Maurice to open Bathhouse Row';
   if (i <= 11) return 'Solve ' + Math.max(1, 4 - rowSolved) + ' more on Bathhouse Row (' + rowSolved + '/4)';
-  if (ring2Gate(i)) {
-    if (!r1Done && total >= TRAIL_RING2_STARS) return 'Finish Ring 1';
-    if (!r1Done) return 'Needs ' + TRAIL_RING2_STARS + ' stars (' + total + ') · Finish Ring 1';
-    return 'Needs ' + TRAIL_RING2_STARS + ' stars (' + total + ')';
-  }
-  if (!r1Done && total >= TRAIL_RING2_STARS) return 'Finish Ring 1';
+  const r1Count = LEVELS.slice(0, 12).filter(l => SAVE.trail.done.includes(l.id)).length;
+  if (!r1Done && total < TRAIL_RING2_STARS) return 'Needs ' + TRAIL_RING2_STARS + ' stars (' + total + ') · Finish Ring 1 (' + r1Count + '/12)';
+  if (!r1Done) return 'Finish Ring 1 (' + r1Count + '/12)';
   if (total < TRAIL_RING2_STARS) return 'Needs ' + TRAIL_RING2_STARS + ' stars (' + total + ')';
-  return 'Solve an open Ring 2 puzzle';
+  return 'Solve an open Ring 2 puzzle (3 open at a time)';
 }
 // A Trail destination is a level, not permission to take the single save slot.
 // Browsing and one-turn solves need no replacement. Longer visits can choose
 // to replace a different stop when leaving via Pause.
-function openTrail(level, fresh = false, expected = null) {
+function openTrail(level, fresh = false, expected = null, caller = document.activeElement) {
   const i = LEVELS.findIndex(l => l.id === level);
-  if (expected && !offerCurrent(expected)) return changedTrailOffer();
+  if (expected && !offerCurrent(expected)) return changedTrailOffer(caller);
   if (!unlocked(i)) return showScene('trail');
   if (!fresh && !savesLocked() && dropBadRunSlot('trail', level)) {
     if (S.scene === 'trail') fillTrail();
@@ -8330,15 +8331,15 @@ function openTrail(level, fresh = false, expected = null) {
   const matching = offer && offer.key === level;
   const active = !S.over && (S.placed || S.undosUsed);
   if (!matching && !active) return newGame(opts);
-  const caller = document.activeElement;
+  const from = caller || document.activeElement;
   const name = LEVELS[i].name;
   const rival = matching && (S.over || offer.token !== RUN_ACK.trail);
   const body = rival ? 'Starting over will erase the saved position for ' + name + '.'
     : 'Your moves and Undo history for this puzzle will be lost.';
   askConfirm('Restart ' + name + '?', body, 'Restart', S.over ? 'Keep saved puzzle' : 'Keep playing', () => {
-    if (matching && !offerCurrent(offer)) return changedTrailOffer(caller);
+    if (matching && !offerCurrent(offer)) return changedTrailOffer(from);
     newGame({ ...opts, replace:matching ? offer : null });
-  }, 'Resume ' + name, rival ? () => openTrail(level, false, offer) : null);
+  }, 'Resume ' + name, rival ? () => openTrail(level, false, offer, from) : null, from);
 }
 function changedTrailOffer(caller = document.activeElement) {
   resumeNotices();
@@ -8351,8 +8352,8 @@ function changedTrailOffer(caller = document.activeElement) {
     askConfirm('Saved puzzle changed', name + ' changed in another tab. Resume it and leave this board behind?',
       'Resume ' + name, 'Stay here', () => {
         if (!offerCurrent(offer)) return changedTrailOffer(caller);
-        openTrail(offer.key);
-      });
+        openTrail(offer.key, false, null, caller);
+      }, '', null, caller);
   } else {
     staleOffer();
     if (isVisibleControl(caller)) caller.focus({ preventScroll:true });
@@ -8370,31 +8371,94 @@ function fillRowStrip() {
     const stars = trailStarsFor(id);
     b.type = 'button';
     b.dataset.num = '#' + (i + 1);
+    b.dataset.level = id;
     const lbl = document.createElement('span');
     lbl.textContent = LEVELS[i].name.replace(/ Bathhouse$/, '');
     b.append(svgCrestEl(id, 'row-svg'), lbl);
-    b.setAttribute('aria-label', LEVELS[i].name + (done ? ', solved' : open ? '' : ', locked'));
-    b.title = '#' + (i + 1) + ' ' + LEVELS[i].name + (done ? ' — Solved' + (stars ? ' (' + stars + '★)' : '') : open ? ' — ' + goalLabel(LEVELS[i].goal) : ' — ' + trailLockHint(i, total, r1Done, rowSolved));
+    const lockHint = !open ? trailLockHint(i, total, r1Done, rowSolved) : '';
+    b.setAttribute('aria-label', LEVELS[i].name + (done ? ', solved' : open ? ', ' + goalLabel(LEVELS[i].goal) : ', locked, ' + lockHint));
+    b.title = '#' + (i + 1) + ' ' + LEVELS[i].name + (done ? ' — Solved' + (stars ? ' (' + stars + '★)' : '') : open ? ' — ' + goalLabel(LEVELS[i].goal) : ' — ' + lockHint);
     if (done) {
       b.classList.add('done');
       if (UI.justLitLevel === id) b.classList.add('just-lit');
     }
     b.disabled = !open;
-    b.addEventListener('click', () => { sfx('click'); openTrail(id); });
+    b.addEventListener('click', () => { sfx('click'); openTrail(id, false, null, b); });
     strip.appendChild(b);
   });
   strip.appendChild(end('S'));
   UI.justLitLevel = '';
 }
+function jumpToTrailStop(idx, name) {
+  const L = LEVELS[idx];
+  const btn = L ? $('levels')?.querySelector('button[data-level="' + L.id + '"]') : null;
+  if (!btn) return;
+  try { btn.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' }); } catch (_) { btn.scrollIntoView(); }
+  btn.focus({ preventScroll: true });
+  announce('Moved to #' + (idx + 1) + ' ' + name + '.');
+}
+function setTrailLead(btn, mainText, subText, action, targetLevel, handler) {
+  btn.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = mainText;
+  const sub = document.createElement('span'); sub.className = 'lead-sub'; sub.textContent = subText;
+  btn.append(b, ' ', sub);
+  btn.dataset.action = action;
+  if (targetLevel) btn.dataset.targetLevel = targetLevel; else delete btn.dataset.targetLevel;
+  btn.hidden = false;
+  btn.onclick = handler;
+}
 function fillTrail() {
   const box = $('levels'); box.innerHTML = '';
-  const lead = $('b-trail-resume'), offer = savedOffer('trail');
-  const target = LEVELS.find((l,i) => l.id === offer.key && unlocked(i) && savedRun('trail', l.id));
-  lead.hidden = !target;
-  lead.textContent = target ? 'Resume ' + target.name : '';
-  lead.onclick = target ? () => { sfx('click'); openTrail(target.id, false, offer); } : null;
+  const resBtn = $('b-trail-resume'), leadBtn = $('b-trail-lead'), offer = savedOffer('trail');
+  const target = LEVELS.find((l, i) => l.id === offer.key && unlocked(i) && savedRun('trail', l.id));
+  resBtn.hidden = !target;
+  resBtn.textContent = target ? 'Resume ' + target.name : '';
+  resBtn.onclick = target ? () => { sfx('click'); openTrail(target.id, false, offer, resBtn); } : null;
+
   const total = trailStarTotal(), r1Done = ring1Complete(), r1Count = LEVELS.slice(0, 12).filter(l => SAVE.trail.done.includes(l.id)).length, rowSolved = rowPromenadeSolved();
-  $('trail-intro').textContent = '12 Bathhouse Row landmarks (#1–#3 open the full Bathhouse Row Promenade #4–#9; any 4 Row solves open #10–#12) plus 12 Spring Science mastery boards. Finish with no undos for 3★, up to 2 for 2★, more for 1★. Completing Ring 1 with ' + TRAIL_RING2_STARS + ' stars opens Ring 2 in a rolling 3-puzzle window. You have ' + r1Count + '/12 Ring 1 solved and ' + total + ' stars.';
+  const allDone = trailAllDone();
+  const openUnsolved = LEVELS.map((l, i) => ({ l, i })).filter(({ l, i }) => unlocked(i) && !SAVE.trail.done.includes(l.id));
+
+  if (target) {
+    leadBtn.hidden = true;
+    leadBtn.onclick = null;
+  } else if (openUnsolved.length === 1) {
+    const { l, i } = openUnsolved[0];
+    const exp = savesLocked() ? null : offer;
+    setTrailLead(leadBtn, 'Start #' + (i + 1) + ' ' + l.name, goalLabel(l.goal) + ' · ' + l.pieces.length + ' pieces', 'launch', l.id,
+      () => { sfx('click'); openTrail(l.id, false, exp, leadBtn); });
+  } else if (openUnsolved.length > 1) {
+    const first = openUnsolved[0];
+    let main = 'Jump to ' + openUnsolved.length + ' open Trail stops';
+    if (first.l.ring === 2) main = 'Jump to ' + openUnsolved.length + ' open Spring Science stops';
+    else if (openUnsolved.every(x => x.i >= 3 && x.i <= 8)) main = 'Jump to ' + openUnsolved.length + ' open Bathhouse Row stops';
+    else if (openUnsolved.some(x => x.i >= 9 && x.i <= 11)) {
+      const rowOpen = openUnsolved.filter(x => x.i >= 3 && x.i <= 8).length;
+      const parkOpen = openUnsolved.filter(x => x.i >= 9 && x.i <= 11).length;
+      main = rowOpen > 0 ? 'Jump to ' + openUnsolved.length + ' open stops (' + rowOpen + ' Row, ' + parkOpen + ' Park)'
+        : 'Jump to ' + parkOpen + ' open Park Finale stops';
+    }
+    setTrailLead(leadBtn, main, 'First open: #' + (first.i + 1) + ' ' + first.l.name, 'jump', first.l.id,
+      () => { sfx('click'); jumpToTrailStop(first.i, first.l.name); });
+  } else if (!allDone) {
+    const need = Math.max(1, TRAIL_RING2_STARS - total);
+    let rIdx = LEVELS.slice(0, 12).findIndex(l => trailStarsFor(l.id) < 3);
+    if (rIdx < 0) rIdx = 0;
+    const rl = LEVELS[rIdx];
+    setTrailLead(leadBtn, 'Earn ' + need + ' more ' + (need === 1 ? 'star' : 'stars') + ' for Spring Science',
+      'Jump to #' + (rIdx + 1) + ' ' + rl.name + ' (' + trailStarsFor(rl.id) + '/3★)', 'jump', rl.id,
+      () => { sfx('click'); jumpToTrailStop(rIdx, rl.name); });
+  } else {
+    setTrailLead(leadBtn, 'View Fact cards collection', 'All ' + LEVELS.length + ' Trail puzzles solved · ' + total + '/' + (LEVELS.length * 3) + '★', 'cards', '',
+      () => { sfx('click', { dir: 1 }); showScene('cards'); });
+  }
+
+  let nextReq = 'Ring 1: ' + r1Count + '/12 solved · ' + total + ' stars (18 stars & Ring 1 open Ring 2).';
+  if (allDone) nextReq = 'All 24 solved · ' + total + ' stars.';
+  else if (r1Done && total >= TRAIL_RING2_STARS) nextReq = 'Ring 2 open (3 at a time) · ' + trailDoneCount() + '/24 solved · ' + total + ' stars.';
+  else if (r1Done) nextReq = 'Ring 1 complete (' + total + ' stars) · need ' + (TRAIL_RING2_STARS - total) + ' more for Ring 2.';
+  $('trail-intro').textContent = '12 Bathhouse Row + 12 Spring Science puzzles. ' + nextReq;
+
   fillRowStrip();
   LEVELS.forEach((L, i) => {
     if (ring2Gate(i)) {
@@ -8413,6 +8477,7 @@ function fillTrail() {
     }
     const b = document.createElement('button');
     b.type = 'button';
+    b.dataset.level = L.id;
     const done = SAVE.trail.done.includes(L.id), open = unlocked(i), stars = trailStarsFor(L.id);
     if (done) b.className = 'done';
     b.disabled = !open;
@@ -8420,13 +8485,13 @@ function fillTrail() {
     const meta = document.createElement('div'); meta.className = 'lv-meta';
     const n = document.createElement('b'); n.textContent = (i + 1) + '. ' + L.name;
     const st = document.createElement('span'); st.className = 'st';
-    st.textContent = savedRun('trail', L.id) ? 'In progress · tap to continue' : done ? (stars ? 'Solved' : 'Solved · replay for stars') : open ? goalLabel(L.goal) + ' · ' + L.pieces.length + ' pieces'
+    st.textContent = savedRun('trail', L.id) ? 'In progress · tap to continue' : done ? (stars ? '\u2713 Solved' : '\u2713 Solved · replay for stars') : open ? goalLabel(L.goal) + ' · ' + L.pieces.length + ' pieces'
       : trailLockHint(i, total, r1Done, rowSolved);
     meta.append(n, st);
     if (stars) meta.appendChild(starsEl(stars));
     top.append(miniBoardSvg(L, !open), meta);
     b.appendChild(top);
-    b.addEventListener('click', () => { sfx('click'); openTrail(L.id); });
+    b.addEventListener('click', () => { sfx('click'); openTrail(L.id, false, null, b); });
     box.appendChild(b);
   });
 }
@@ -8962,9 +9027,9 @@ function wireDom() {
   $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeSaved(); });
   $('b-pause').addEventListener('click', () => { audioInit(); pauseGame(); });
   $('b-resume').addEventListener('click', resumeGame);
-  $('b-restart').addEventListener('click', () => { sfx('click'); askRestart(); });
-  $('b-pause-trail').addEventListener('click', () => { audioInit(); sfx('click'); saveAndLeave('trail'); });
-  $('b-quit').addEventListener('click', () => { sfx('click', { dir: -1 }); saveAndLeave('title'); });
+  $('b-restart').addEventListener('click', () => { sfx('click'); askRestart($('b-restart')); });
+  $('b-pause-trail').addEventListener('click', () => { audioInit(); sfx('click'); saveAndLeave('trail', $('b-pause-trail')); });
+  $('b-quit').addEventListener('click', () => { sfx('click', { dir: -1 }); saveAndLeave('title', $('b-quit')); });
   $('b-again').addEventListener('click', () => { sfx('click', { dir: 1 }); restart(); });
   $('b-ov-trail').addEventListener('click', () => { audioInit(); sfx('click'); showScene('trail'); });
   $('b-menu1').addEventListener('click', () => { sfx('click', { dir: -1 }); showScene('title'); });
@@ -9068,11 +9133,11 @@ function goalSentence() {
   return 'Goal: fill a row, column or 3×3 pool to clear it, and keep going until no piece fits.';
 }
 // A small yes/no card for the two actions that throw a run away. The safe answer has the focus; Escape means no.
-function askConfirm(title, body, yes, no, onYes, otherLabel = '', other = null) {
+function askConfirm(title, body, yes, no, onYes, otherLabel = '', other = null, from = null) {
   $('cf-title').textContent = title; $('cf-body').textContent = body; $('cf-yes').textContent = yes; $('cf-no').textContent = no;
   $('cf-other').hidden = !other;
   $('cf-other').textContent = otherLabel;
-  UI.confirm = { onYes, other, from: document.activeElement };
+  UI.confirm = { onYes, other, from: from || document.activeElement };
   suspendNotices(false);
   const cf = $('sc-confirm');
   cf.classList.toggle('settled', reducedMotion());
@@ -9124,7 +9189,7 @@ function staleOffer() {
   resumeNotices();
   if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
 }
-function saveAndLeave(destination) {
+function saveAndLeave(destination, caller = document.activeElement) {
   const leave = () => showScene(destination);
   const status = meaningfulRun(S) ? saveResume() : 'unchanged';
   if (status === 'saved' || status === 'unchanged') return leave();
@@ -9140,10 +9205,10 @@ function saveAndLeave(destination) {
       if (S.mode === 'classic') SAVE_STORE.discardPendingResume();
       leave();
     }, 'Replace saved game', other ? () => {
-      if (!offerCurrent(offer)) return offer.mode === 'trail' ? changedTrailOffer() : staleOffer();
+      if (!offerCurrent(offer)) return offer.mode === 'trail' ? changedTrailOffer(caller) : staleOffer();
       if (saveRun(offer) === 'saved') leave();
       else saveNotice('blocked');
-    } : null);
+    } : null, caller);
 }
 // A button keeps the offer actually pressed, even when the local day changes
 // between pointerdown (or Space) and click. Never infer permission from a date.
@@ -9218,13 +9283,13 @@ function startMode(mode, button) {
     'Start new game', 'Keep my saved run', () => newGame({ mode, replace:offer }),
     'Resume ' + name, () => offerCurrent(offer) ? resumeSaved(mode) : staleOffer());
 }
-function askRestart() {
-  if (S.mode === 'trail') return openTrail(S.level, true);
+function askRestart(caller = document.activeElement) {
+  if (S.mode === 'trail') return openTrail(S.level, true, null, caller);
   if (S.over || !meaningfulRun(S)) return restart();
   const what = S.mode === 'daily' ? 'Daily Soak' : 'game';
   const offer = savedOffer(S.mode);
   const owns = S.mode === 'classic' ? SAVE_STORE.ownsResume() && SAVE_STORE.matches(offer.classic) : ownsRun(S.mode, readRunStore()?.[S.mode], runKey(S.mode, S.level, S.daily));
-  askConfirm('Restart this ' + what + '?', 'You are at ' + S.score.toLocaleString('en-US') + ' points. They will be lost.', 'Restart', 'Keep playing', () => restart(owns ? offer : null));
+  askConfirm('Restart this ' + what + '?', 'You are at ' + S.score.toLocaleString('en-US') + ' points. They will be lost.', 'Restart', 'Keep playing', () => restart(owns ? offer : null), '', null, caller);
 }
 function pauseGame() { if (S.scene === 'game' && !S.over) { AU.pendingResumeSfx = false; cancelDrag({ animate: false }); clearHintExpireTimer(); UI.sel = -1; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; if (UI.pausedAt == null) UI.pausedAt = performance.now(); PERF.n = 0; PERF.sum = 0; $('pause-goal').textContent = goalSentence(); sfx('pause'); showScene('pause'); } }
 function resumeGame() {
