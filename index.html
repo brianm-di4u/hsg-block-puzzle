@@ -2444,7 +2444,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -5871,19 +5871,38 @@ function clearModePulse() {
   if (modePulseTimer) { clearTimeout(modePulseTimer); modePulseTimer = 0; }
   if (UI.modePulse) { UI.modePulse = null; dirty = true; }
 }
+function scheduleModePulseExpire(now = performance.now()) {
+  if (modePulseTimer) { clearTimeout(modePulseTimer); modePulseTimer = 0; }
+  const mp = UI.modePulse;
+  if (!mp || mp.mode !== S.mode || S.scene !== 'game' || S.over || UI.confirm || document.hidden || UI.pausedAt != null) return;
+  const rem = mp.pausedRem > 0 ? mp.pausedRem : (mp.dur - Math.max(0, fxNow(now) - mp.t0));
+  if (rem <= 0) { UI.modePulse = null; dirty = true; return; }
+  mp.pausedRem = 0;
+  mp.endsAt = now + rem;
+  modePulseTimer = setTimeout(() => {
+    modePulseTimer = 0;
+    if (UI.modePulse !== mp) return;
+    if (S.scene !== 'game' || S.over || UI.confirm || document.hidden || UI.pausedAt != null || UI.fxFrozen != null) {
+      mp.pausedRem = Math.max(mp.pausedRem || 0, 400);
+      return;
+    }
+    UI.modePulse = null;
+    dirty = true;
+  }, rem + 20);
+}
 function startModePulse(mode, dur = 4500) {
   clearModePulse();
   if (mode !== 'daily' && mode !== 'springs') return;
   const now = performance.now();
-  UI.modePulse = { mode, t0: now, dur };
+  UI.modePulse = { mode, t0: now, dur, endsAt: 0, pausedRem: 0 };
   dirty = true;
-  modePulseTimer = setTimeout(() => {
-    modePulseTimer = 0;
-    if (UI.modePulse && UI.modePulse.mode === mode) { UI.modePulse = null; dirty = true; }
-  }, dur + 20);
+  scheduleModePulseExpire(now);
 }
 function modePulseActive(now = performance.now()) {
-  return !!(UI.modePulse && UI.modePulse.mode === S.mode && (fxNow(now) - UI.modePulse.t0) < UI.modePulse.dur);
+  const mp = UI.modePulse;
+  if (!mp || mp.mode !== S.mode) return false;
+  if (mp.pausedRem > 0) return true;
+  return (fxNow(now) - mp.t0) < mp.dur;
 }
 function tipMarkedCells(now = performance.now()) {
   if (S.scene !== 'game' || S.over || isAiming() || !!visibleHint()) return [];
@@ -5900,10 +5919,10 @@ function tipMarkedCells(now = performance.now()) {
     for (let i = 0; i < 81; i++) if (S.board[i] === 7) out.push(i);
     return out;
   }
-  return tipGoalOn ? ['center-pool'] : [];
+  return (tipGoalOn && S.mode === 'classic') ? ['center-pool'] : [];
 }
 function drawTipZonePulseBoard(now) {
-  // Subtle in-canvas board zone pulses anchored to real mode targets with shape + color (CD-WF2-03, CD-WF2-13, W2-S4-13 / W6-S2-02)
+  // Subtle in-canvas board zone pulses anchored to real mode targets with shape + color (CD-WF2-03, CD-WF2-13, W2-S4-11 / W2-S4-13)
   if (S.scene !== 'game' || S.over || isAiming() || !!visibleHint()) return;
   const tipGoalOn = !!(UI.tip && UI.tip.cur === 'goal');
   const pulseOn = modePulseActive(now);
@@ -5912,19 +5931,21 @@ function drawTipZonePulseBoard(now) {
   const pulse = red ? 0.65 : 0.42 + 0.40 * (0.5 + 0.5 * Math.sin(fxNow(now) / 360));
   ctx.save();
   if (S.mode === 'springs') {
-    const lw = Math.max(2, cell * 0.06);
+    const lw = Math.max(1.8, Math.min(4.0, cell * 0.06));
+    const casing = lw + 1.8;
+    const tk = Math.min(Math.max(2.6, cell * 0.10), cell * 0.14);
+    const maxR = Math.max(4, cell * 0.5 - Math.max(casing * 0.5, tk * 0.35 + lw * 0.5) - 0.4);
     for (let i = 0; i < 81; i++) {
       if (S.board[i] !== 8) continue;
       const gx = b.gx + (i % 9 + 0.5) * cell, gy = b.gy + (Math.floor(i / 9) + 0.5) * cell;
-      const r = cell * (red ? 0.44 : 0.42 + 0.05 * pulse);
+      const r = Math.min(maxR, cell * (red ? 0.44 : 0.41 + 0.04 * pulse));
       ctx.strokeStyle = 'rgba(8,24,28,' + (pulse * 0.72).toFixed(3) + ')';
-      ctx.lineWidth = lw + 2;
+      ctx.lineWidth = casing;
       ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = 'rgba(130,250,232,' + pulse.toFixed(3) + ')';
       ctx.lineWidth = lw;
       ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.stroke();
       // 4 cardinal ticks distinguish circular vent collar from angular Daily tufa brackets in grayscale
-      const tk = Math.max(3, cell * 0.11);
       ctx.beginPath();
       ctx.moveTo(gx, gy - r - tk * 0.35); ctx.lineTo(gx, gy - r + tk * 0.45);
       ctx.moveTo(gx, gy + r - tk * 0.45); ctx.lineTo(gx, gy + r + tk * 0.35);
@@ -5933,27 +5954,31 @@ function drawTipZonePulseBoard(now) {
       ctx.stroke();
     }
   } else if (S.mode === 'daily') {
-    const pad = Math.max(2, cell * 0.07), arm = Math.max(5, cell * 0.24), lw = Math.max(2.2, cell * 0.065);
-    const traceBrackets = (x0, y0, x1, y1) => {
+    const pad = Math.max(2, cell * 0.075);
+    const lw = Math.max(1.8, Math.min(4.2, cell * 0.065));
+    const casing = Math.min(lw + 2.0, pad * 2);
+    const arm = Math.max(3.8, Math.min((cell - pad * 2) * 0.27, cell * 0.24));
+    const cArm = Math.min((cell - pad * 2) * 0.31, arm + (casing - lw) * 0.5);
+    const traceBrackets = (x0, y0, x1, y1, a) => {
       ctx.beginPath();
-      ctx.moveTo(x0, y0 + arm); ctx.lineTo(x0, y0); ctx.lineTo(x0 + arm, y0);
-      ctx.moveTo(x1 - arm, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + arm);
-      ctx.moveTo(x0, y1 - arm); ctx.lineTo(x0, y1); ctx.lineTo(x0 + arm, y1);
-      ctx.moveTo(x1 - arm, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - arm);
+      ctx.moveTo(x0, y0 + a); ctx.lineTo(x0, y0); ctx.lineTo(x0 + a, y0);
+      ctx.moveTo(x1 - a, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + a);
+      ctx.moveTo(x0, y1 - a); ctx.lineTo(x0, y1); ctx.lineTo(x0 + a, y1);
+      ctx.moveTo(x1 - a, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - a);
     };
-    ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     for (let i = 0; i < 81; i++) {
       if (S.board[i] !== 7) continue;
       const x0 = b.gx + (i % 9) * cell + pad, y0 = b.gy + Math.floor(i / 9) * cell + pad;
       const x1 = b.gx + (i % 9 + 1) * cell - pad, y1 = b.gy + (Math.floor(i / 9) + 1) * cell - pad;
       ctx.strokeStyle = 'rgba(8,24,28,' + (pulse * 0.78).toFixed(3) + ')';
-      ctx.lineWidth = lw + 2.2;
-      traceBrackets(x0, y0, x1, y1); ctx.stroke();
+      ctx.lineWidth = casing;
+      traceBrackets(x0, y0, x1, y1, cArm); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,242,204,' + Math.min(0.95, pulse + 0.12).toFixed(3) + ')';
       ctx.lineWidth = lw;
-      traceBrackets(x0, y0, x1, y1); ctx.stroke();
+      traceBrackets(x0, y0, x1, y1, arm); ctx.stroke();
     }
-  } else if (tipGoalOn) {
+  } else if (tipGoalOn && S.mode === 'classic') {
     ctx.strokeStyle = 'rgba(247,207,98,' + (pulse * 0.85).toFixed(3) + ')';
     ctx.lineWidth = 2.4;
     rr(ctx, b.gx + 3 * cell + 1.5, b.gy + 3 * cell + 1.5, cell * 3 - 3, cell * 3 - 3, 6);
@@ -7666,7 +7691,7 @@ function toast(title, body, ms = 4500, opts = null) {
 function hideToast(force = false) {
   const el = $('toast');
   if (!force && el.classList.contains('above')) return;
-  if (force) clearModePulse();
+  clearModePulse();
   clearTimeout(toastTimer); toastTimer = 0; toastEndsAt = 0;
   chan1ToastCur = null; pausedToast = null;
   if (force) pausedAboveRem = 0;
@@ -7706,6 +7731,10 @@ function suspendNotices(hideChannel1 = true) {
     UI.tip.pausedRem = Math.max(400, (UI.tip.endsAt || now + 400) - now);
     clearTimeout(UI.tip.timer); UI.tip.timer = 0; UI.tip.endsAt = 0;
   }
+  if (UI.modePulse && modePulseTimer) {
+    UI.modePulse.pausedRem = Math.max(400, (UI.modePulse.endsAt || now + 400) - now);
+    clearTimeout(modePulseTimer); modePulseTimer = 0; UI.modePulse.endsAt = 0;
+  }
 }
 function resumeNotices() {
   if (document.hidden || UI.confirm) return;
@@ -7726,6 +7755,7 @@ function resumeNotices() {
     UI.tip.pausedRem = 0; UI.tip.endsAt = now + rem;
     UI.tip.timer = setTimeout(() => tipExpire(k), rem);
   }
+  if (UI.modePulse && !modePulseTimer) scheduleModePulseExpire(now);
   if (pausedGoal) {
     const pg = pausedGoal; pausedGoal = null;
     if (!goalBusy) { goalQueue.unshift(pg.goal); showGoalToast(pg.rem); }
@@ -8445,6 +8475,7 @@ function tipRender() {
 function dismissTip() {
   const t=UI.tip;
   if (!t) return;
+  if (t.modeOnly) return tipEnd(false);
   clearTimeout(t.timer); t.timer=0; t.endsAt=0; t.pausedRem=0;
   t.cur=null; tipRender();
 }
@@ -8459,9 +8490,12 @@ function tipShow(k) {
     }
   }
   clearTimeout(t.timer); t.cur = k; t.shown.add(k); t.pausedRem = 0; t.timer = 0; t.endsAt = 0;
-  if (k === 'goal' && !SAVE.hints.all && (S.mode === 'classic' || S.mode === 'daily' || S.mode === 'springs') && !SAVE.hints['mode-' + S.mode]) {
-    SAVE.hints['mode-' + S.mode] = true;
-    persist();
+  if (k === 'goal') {
+    UI.replayedModes.delete(S.mode);
+    if (!SAVE.hints.all && (S.mode === 'classic' || S.mode === 'daily' || S.mode === 'springs') && !SAVE.hints['mode-' + S.mode]) {
+      SAVE.hints['mode-' + S.mode] = true;
+      persist();
+    }
   }
   if (S.scene !== 'game' || S.over || UI.confirm || document.hidden) {
     t.pausedRem = TIP_MS[k];
@@ -8489,6 +8523,8 @@ function tipEnd(skipped = false) {
   clearTimeout(t.timer);
   const modeOnly = !!t.modeOnly, wasActive = !SAVE.settings.tipsSeen && !modeOnly;
   UI.tip = null; UI.inviteSlot = -1; tipRender();
+  if (skipped) { UI.tipsSkippedSession = true; UI.replayedModes.clear(); }
+  else if (wasActive) { UI.tipsSkippedSession = false; }
   let changed = false;
   if (!skipped && wasActive && !SAVE.hints.all && !SAVE.hints['tips-done']) { SAVE.hints['tips-done'] = true; changed = true; }
   if (!SAVE.settings.tipsSeen) { SAVE.settings.tipsSeen = true; changed = true; }
@@ -8503,7 +8539,9 @@ function tipStart(off) {
     tipShow('goal');
     return;
   }
-  if ((S.mode === 'daily' || S.mode === 'springs') && !SAVE.hints.all && SAVE.hints['tips-done'] && !SAVE.hints['mode-' + S.mode]) {
+  const replayDue = UI.replayedModes.has(S.mode);
+  const firstModeDue = !SAVE.hints.all && SAVE.hints['tips-done'] && !SAVE.hints['mode-' + S.mode];
+  if ((S.mode === 'daily' || S.mode === 'springs') && !UI.tipsSkippedSession && (replayDue || firstModeDue)) {
     UI.tip = { cur: null, shown: new Set(['verb', 'heat', 'rule']), placed: 0, modeOnly: true, timer: 0, endsAt: 0, pausedRem: 0 };
     tipShow('goal');
   }
@@ -8522,6 +8560,8 @@ function tipAfterPlace(res) {
 }
 function replayTips() {
   audioInit(); sfx('click', { dir: 1 });
+  UI.tipsSkippedSession = false;
+  UI.replayedModes = new Set(['daily', 'springs']);
   SAVE.settings.tipsSeen = false; persist();
   for (const id of ['b-tips', 'b-tips-help']) $(id).textContent = 'Tips on for your next game';
   announce('Tips will show in your next game.');
@@ -9388,6 +9428,7 @@ function resumePauseClocks() {
   if (UI.scoreAnim) UI.scoreAnim.t0 += dt;
   if (UI.heatPulseAt) UI.heatPulseAt += dt;
   if (UI.hint) UI.hint.t0 += dt;
+  if (UI.modePulse) UI.modePulse.t0 += dt;
   WATER.phaseT = now;
   if (reducedMotion() && hasActiveMotionFx()) retireMotionToReduced(now);
   else scheduleHintConnectorExpire(now);
@@ -10578,6 +10619,7 @@ function syncMotion(now = performance.now()) {
   } else {
     scheduleHintConnectorExpire(now);
   }
+  if (UI.modePulse) scheduleModePulseExpire(now);
   syncTickerTimer();
   WATER.refresh();
   dirty = true;
@@ -11898,7 +11940,7 @@ window.__game = {
       case 'fill': { for (const i of a[0]) S.board[i] = a[1]; dirty = true; return true; }
       case 'canvasText': { TEXT_LOG = []; dirty = true; try { draw(performance.now()); return { texts: TEXT_LOG, info: { ...LAY.info }, cap: LAY.cap ? { ...LAY.cap } : null, land: !!LAY.land, vw: VW }; } finally { TEXT_LOG = null; } }
       case 'freezeFx': { const last = FX.reduce((m, f) => Math.max(m, f.t0), 0); UI.fxFrozen = last + (a[0] || 0); dirty = true; draw(performance.now()); return FX.length; }
-      case 'unfreezeFx': UI.fxFrozen = null; dirty = true; return true;
+      case 'unfreezeFx': UI.fxFrozen = null; if (UI.modePulse && !modePulseTimer) scheduleModePulseExpire(); dirty = true; return true;
       case 'fxTypes': return FX.map(f => f.type);
       case 'clearFx': return FX.filter(f => f.type === 'ripple' || f.type === 'beam' || f.type === 'shard').map(f => ({ type: f.type, tint: f.tint || '', flicker: !!f.flicker, plank: !!f.plank }));
       case 'shakes': return FX.filter(f => f.type === 'shake').map(f => ({ dur: f.dur, amp: f.amp }));
