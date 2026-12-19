@@ -396,4 +396,67 @@ export const tests = [
       if (t.viewport === 'mobile') await p.setViewportSize({ width: 390, height: 844 });
     },
   },
+  {
+    name: 'W2-S4-09 CD-WF1-07 #sc-help & #trail-intro copy hygiene: zero raw unlock-window formulas or rolling-window jargon in Help and Trail intro',
+    async run(t) {
+      const p = t.page;
+      const forbidden = /#\d+\s*[–-]\s*#\d+|any\s+\d+\s+Row\s+solves|rolling(?:\s+\d+-puzzle)?\s+window|3 at a time|\(18 stars & Ring 1|Ring 1:\s*\d+\/12|Ring 2 open/i;
+
+      await t.seed(24);
+      await p.evaluate(() => {
+        localStorage.clear();
+        SAVE = defaultSave();
+        SAVE.settings.tipsSeen = true;
+        SAVE.settings.motion = 'reduced';
+        persist();
+        showScene('title');
+      });
+      await p.waitForSelector('#sc-title.on');
+
+      // 1. Open How to play (#sc-help) and inspect both full text and the Spring Trail mode item.
+      await p.click('#sc-title [data-go="help"]');
+      await p.waitForSelector('#sc-help.on');
+      await t.waitFrames(1);
+
+      const help = await p.evaluate(() => {
+        const body = document.querySelector('#sc-help .panel-body');
+        const initialScrollTop = body.scrollTop;
+        const trailLi = [...document.querySelectorAll('#sc-help li')].find(li => /^Spring Trail\b/i.test(li.textContent.trim()));
+        if (trailLi) trailLi.scrollIntoView({ block: 'center', behavior: 'auto' });
+        return {
+          initialScrollTop,
+          fullText: $('sc-help').textContent.replace(/\s+/g, ' ').trim(),
+          trailText: trailLi ? trailLi.textContent.replace(/\s+/g, ' ').trim() : '',
+          sw: document.documentElement.scrollWidth,
+          vw: innerWidth,
+        };
+      });
+      await t.shot('w2-b17-help-trail');
+      t.log('help-trail', JSON.stringify({ initialScrollTop: help.initialScrollTop, trailText: help.trailText, sw: help.sw, vw: help.vw }));
+
+      t.equal(help.initialScrollTop, 0, '#sc-help opens at scrollTop 0 (CD-WF5-01)');
+      t.expect(help.sw <= help.vw, `#sc-help has no horizontal overflow (${help.sw} <= ${help.vw})`);
+      t.expect(help.trailText.length > 0, '#sc-help includes the Spring Trail list item');
+      t.expect(/12 Bathhouse Row landmarks plus 12 Spring Science mastery boards/.test(help.trailText),
+        'Help Spring Trail item preserves calm 12+12 identity: ' + help.trailText);
+      t.expect(/Up Next/.test(help.trailText) && /zero arcade Score or Heat/.test(help.trailText) && /unlimited Undo graded by stars/.test(help.trailText),
+        'Help Spring Trail item preserves pure deduction, Up Next, zero arcade Score/Heat, and Undo star grading: ' + help.trailText);
+      t.expect(/Row Walker/.test(help.trailText) && /Trail Master/.test(help.trailText),
+        'Help Spring Trail item preserves Row Walker and Trail Master titles: ' + help.trailText);
+      t.expect(!forbidden.test(help.trailText),
+        'CD-WF1-07: #sc-help Spring Trail item has zero raw unlock-window formulas or rolling-window jargon ("' + help.trailText + '")');
+      t.expect(!forbidden.test(help.fullText),
+        'CD-WF1-07: entire #sc-help dialog has zero raw Trail unlock-window formulas or rolling-window jargon');
+
+      await p.keyboard.press('Escape');
+      await p.waitForSelector('#sc-title.on');
+
+      // 2. Also confirm #trail-intro stays free of raw unlock-window formulas and rolling-window jargon.
+      await p.click('#sc-title [data-go="trail"]');
+      await p.waitForSelector('#sc-trail.on');
+      const introText = await p.evaluate(() => $('trail-intro').textContent.replace(/\s+/g, ' ').trim());
+      t.expect(!forbidden.test(introText),
+        'CD-WF1-07: #trail-intro has zero raw unlock-window formulas or rolling-window jargon ("' + introText + '")');
+    },
+  },
 ];
