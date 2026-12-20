@@ -2878,7 +2878,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endGoalsEarned: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], endTimerMeta: [], turnTimers: [], warnTimer: 0, vibEndsAt: 0, vibOwner: '', lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, fxFreezeAllowPending: false, fxAnchor: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endGoalsEarned: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], endTimerMeta: [], turnTimers: [], warnTimer: 0, vibEndsAt: 0, vibOwner: '', lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -6371,7 +6371,7 @@ function drawTrailInfo(lv) {
 }
 function syncGauges(snap = false, opts = null) {
   const red = reducedMotion(), trail = S.mode === 'trail';
-  const now = performance.now();
+  const now = fxClockNow();
   const undo = !!(opts && opts.undo);
   const scEl = $('h-score'), hbEl = $('h-best');
   if (snap || red || trail) {
@@ -7548,7 +7548,7 @@ function clearSlotFx(slot) {
   }
 }
 function addFx(f) {
-  const now = performance.now();
+  const now = fxClockNow();
   f.t0 = now + (f.delay || 0);
   // Supersede conflicting per-slot FX, prior combo banners, and weaker/older shakes (W6-S5-01 / W6-S5-03)
   if (f.slot !== undefined && SLOT_FX.has(f.type)) clearSlotFx(f.slot);
@@ -7727,6 +7727,104 @@ function drawTufaFracture(gx, gy, cell, v, prog) {
   traceCracks(0, 0); ctx.stroke();
   ctx.restore();
 }
+const FX_CLK = { rng: null, waterPhase: null, turnNow: null };
+function fxClockNow() { return FX_CLK.turnNow != null ? FX_CLK.turnNow : performance.now(); }
+function fxRand() { return FX_CLK.rng ? FX_CLK.rng() : Math.random(); }
+function setCosmeticCapture(opts) {
+  if (!opts || opts.reset) {
+    FX_CLK.rng = null;
+    FX_CLK.waterPhase = null;
+    return { seeded: false, waterPhase: WATER.phase };
+  }
+  if (opts.seed != null) {
+    let st = (opts.seed >>> 0) || 1;
+    FX_CLK.rng = () => {
+      st = (st + 0x6D2B79F5) >>> 0;
+      let x = Math.imul(st ^ (st >>> 15), 1 | st);
+      x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  } else if (opts.seed === null) {
+    FX_CLK.rng = null;
+  }
+  if (Number.isFinite(opts.waterPhase)) {
+    FX_CLK.waterPhase = opts.waterPhase;
+    WATER.phase = opts.waterPhase;
+    WATER.last = 0;
+  } else if (opts.waterPhase === null) {
+    FX_CLK.waterPhase = null;
+  }
+  dirty = true;
+  return { seeded: !!FX_CLK.rng, waterPhase: WATER.phase };
+}
+function findEventAnchor(eventKind = 'flash', turnId = null) {
+  const wantTurn = turnId != null ? turnId : UI.turnSeq;
+  const kinds = eventKind === 'auto' ? ['flash', 'land'] : [eventKind];
+  for (const kind of kinds) {
+    for (let i = FX.length - 1; i >= 0; i--) {
+      const f = FX[i];
+      if (f.type === kind && (f.turn === wantTurn || (turnId == null && f.turn == null))) return f;
+    }
+  }
+  if (turnId == null) {
+    for (const kind of kinds) {
+      for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === kind) return FX[i];
+    }
+  }
+  return null;
+}
+function captureSnapshot(anchor = UI.fxAnchor) {
+  const f = anchor || findEventAnchor('auto', UI.turnSeq);
+  const nowT = UI.fxFrozen != null ? UI.fxFrozen : performance.now();
+  const maxFxT0 = FX.reduce((m, x) => Math.max(m, x.t0 || 0), 0);
+  const reqEra = inGame() ? eraId() : 'title';
+  const reqBg = reqEra === 'title' ? 'title-hero' : 'era-' + reqEra;
+  const inFlight = ART.paintedState === 'pending' || ART.loading > 0 || (ART.on && !ART.failed.includes(reqBg) && !artReady(reqBg));
+  return {
+    ok: !!f,
+    turn: f ? (f.turn ?? UI.turnSeq) : UI.turnSeq,
+    turnSeq: UI.turnSeq,
+    event: f ? f.type : null,
+    eventT0: f ? +f.t0.toFixed(3) : null,
+    frozenAt: UI.fxFrozen != null ? +UI.fxFrozen.toFixed(3) : null,
+    elapsedMs: f ? +(nowT - f.t0).toFixed(3) : null,
+    durMs: f ? f.dur : null,
+    phase: f && f.dur > 0 ? +clamp01((nowT - f.t0) / f.dur).toFixed(4) : null,
+    staticOnly: f ? !!f.staticOnly : null,
+    maxFxT0: +maxFxT0.toFixed(3),
+    maxFxDelayOverEventMs: f ? +Math.max(0, maxFxT0 - f.t0).toFixed(3) : 0,
+    requestedEra: reqEra,
+    requestedBackdrop: reqBg,
+    paintedBackdrop: ART.paintedBackdrop,
+    paintedEra: ART.paintedEra,
+    backdropState: ART.paintedState,
+    inFlight,
+    allowPending: !!UI.fxFreezeAllowPending,
+    artLoading: ART.loading,
+    waterPhase: +WATER.phase.toFixed(4),
+    fxCount: FX.length,
+    rng: S.rng,
+    layout: LAY ? { vw: VW, vh: VH, land: !!LAY.land, board: { x: LAY.board.x, y: LAY.board.y, size: LAY.board.size, cell: +LAY.board.cell.toFixed(3) } } : null,
+  };
+}
+function freezeFxEvent(opts = {}) {
+  const eventKind = opts.event || 'flash';
+  const turnId = opts.turn ?? null;
+  const offsetMs = Number(opts.offset) || 0;
+  const f = findEventAnchor(eventKind, turnId);
+  const baseT0 = f ? f.t0 : performance.now();
+  UI.fxAnchor = f;
+  UI.fxFreezeAllowPending = !!opts.allowPending;
+  UI.fxFrozen = baseT0 + offsetMs;
+  if (Number.isFinite(opts.waterPhase)) {
+    FX_CLK.waterPhase = opts.waterPhase;
+    WATER.phase = opts.waterPhase;
+    WATER.last = 0;
+  }
+  dirty = true;
+  draw(performance.now());
+  return Object.assign(captureSnapshot(f), { requestedAgeMs: offsetMs });
+}
 function spawnClearFx(res, turnId = UI.turnSeq) {
   const b = LAY.board, cell = b.cell, red = reducedMotion(), ef = ERA_FX[eraId()] || ERA_FX.ancient;
   // G=1 launches immediately (0 ms); G>=2 / Clear Spring! gets a purely visual 42 ms ceramic-gold lock-in anticipation beat (CD-WF4-01)
@@ -7745,7 +7843,7 @@ function spawnClearFx(res, turnId = UI.turnSeq) {
     addFx({ type: 'beam', turn: turnId, retired: new Set(), g, cells, dur: 420, delay: antic, tint: ef.beam });
     addFx({ type: 'ripple', turn: turnId, retired: new Set(), g, cells, tint: ef.ripple, flicker: !!ef.flicker, ac: gc + 0.5, ar: gr + 0.5, x: b.gx + (gc + 0.5) * cell, y: b.gy + (gr + 0.5) * cell, dur: 820, delay: antic, r: cell * (g.type === 'box' ? 1.9 : 4.4) });
   }
-  const R = Math.random, lite = liteFx(), clr = res.cleared, nClr = clr.length;
+  const R = fxRand, lite = liteFx(), clr = res.cleared, nClr = clr.length;
   for (let ci = 0; ci < nClr; ci++) {
     const { i, code } = clr[ci];
     const x = b.gx + (i % 9 + 0.5) * cell, y = b.gy + (Math.floor(i / 9) + 0.5) * cell;
@@ -8720,9 +8818,10 @@ function shakeOffset(now) {
   const a = f.amp * (1 - q) * (1 - q); // wall-clock ~20.5 Hz / 16.5 Hz quadratic decay (zero 60 Hz aliasing, preserving S1-11 metadata)
   return [Math.sin(sec * 20.5 * Math.PI * 2) * a, Math.cos(sec * 16.5 * Math.PI * 2) * a * 0.6];
 }
+function ambientNow(now) { return FX_CLK.waterPhase != null ? FX_CLK.waterPhase * 1000 : fxNow(now); }
 function drawVentWisps(now) {
   if (reducedMotion() || liteFx()) return;
-  const b = LAY.board, cell = b.cell, t = now / 1000, sp = getSteamSprite(), bd = S.board;
+  const b = LAY.board, cell = b.cell, t = ambientNow(now) / 1000, sp = getSteamSprite(), bd = S.board;
   for (let i = 0; i < 81; i++) {
     if (bd[i] !== 8) continue;
     const x = b.gx + (i % 9 + 0.5) * cell, y0 = b.gy + (Math.floor(i / 9) + 0.45) * cell;
@@ -8740,7 +8839,7 @@ function drawVentWisps(now) {
 }
 function drawHeatSteam(now) { // from 90°F, <=8 gentle wisps rise off the pools without crossing #hud
   if (reducedMotion() || S.heat < 4 || liteFx()) return;
-  const b = LAY.board, cell = b.cell, t = now / 1000, sp = getSteamSprite(), n = Math.min(8, Math.round((S.heat - 3) * 0.9));
+  const b = LAY.board, cell = b.cell, t = ambientNow(now) / 1000, sp = getSteamSprite(), n = Math.min(8, Math.round((S.heat - 3) * 0.9));
   for (let k = 0; k < n; k++) {
     const q = (t * 0.22 + k * 0.618) % 1, gx = ((k * 0.377 + 0.11) % 1) * 9, x = b.gx + gx * cell + Math.sin(q * 5 + k) * cell * 0.25;
     const y = b.gy + ((k * 0.53 + 0.3) % 1) * cell * 9 - q * cell * 1.4, sz = cell * (0.5 + q * 0.7);
@@ -8752,8 +8851,9 @@ function drawHeatSteam(now) { // from 90°F, <=8 gentle wisps rise off the pools
 function drawAmbientSteam(now, title) { // slow steam drifting up the scene, smoothly damped when FX active (wf-4 §3A)
   if (reducedMotion() || (!title && liteFx())) return;
   const targetA = title || FX.length === 0 ? 1 : 0.3;
-  UI.ambSteamAlpha += (targetA - UI.ambSteamAlpha) * 0.12;
-  const t = fxNow(now) / 1000, sp = getSteamSprite(), n = title ? 12 : 6;
+  if (FX_CLK.waterPhase != null) UI.ambSteamAlpha = targetA;
+  else UI.ambSteamAlpha += (targetA - UI.ambSteamAlpha) * 0.12;
+  const t = ambientNow(now) / 1000, sp = getSteamSprite(), n = title ? 12 : 6;
   for (let k = 0; k < n; k++) {
     const q = (t * (title ? 0.05 : 0.035) + k * 0.383) % 1, x = VW * ((k * 0.137 + 0.05) % 1) + Math.sin(q * 6 + k) * 40, y = VH * (1.05 - q * 0.95);
     const sz = (title ? 110 : 70) + q * (title ? 200 : 130);
@@ -8921,7 +9021,7 @@ function draw(now) {
     if (tint) { ctx.save(); ctx.globalCompositeOperation = tint[1]; ctx.fillStyle = tint[0]; ctx.fillRect(b.gx, b.gy, W9, W9); ctx.restore(); }
   }
   if (S.mode !== 'trail' && S.heat >= 6 && !reducedMotion()) { // hot water: clipped <=10px 64 KB 9-slice inner brass rim glow
-    const hk = (S.heat - 5) / 7, a = (0.15 + 0.3 * hk) + 0.2 * hk * Math.sin(fxNow(now) / (420 - 200 * hk));
+    const hk = (S.heat - 5) / 7, a = (0.15 + 0.3 * hk) + 0.2 * hk * Math.sin(ambientNow(now) / (420 - 200 * hk));
     ctx.globalAlpha = Math.max(0, Math.min(1, a * 1.85));
     drawBeadGlow9Slice(b.gx, b.gy, W9);
     ctx.globalAlpha = 1;
@@ -9332,7 +9432,7 @@ void main(){
     st.transform = ''; W.shift = '';
     W.last = 0;
   };
-  W.ripple = (x, y, strength) => { W.ripples.push({ x, y, t0: performance.now(), s: strength }); if (W.ripples.length > 6) W.ripples.shift(); };
+  W.ripple = (x, y, strength) => { W.ripples.push({ x, y, t0: fxClockNow(), s: strength }); if (W.ripples.length > 6) W.ripples.shift(); };
   W.draw = (now, b, sx, sy) => {
     if (!W.on) return;
     const gl = W.gl, t = fxNow(now);
@@ -9343,7 +9443,10 @@ void main(){
     const minInterval = W.ripples.length > 0 ? 15 : 32;
     if (W.last && now - W.last < minInterval && now >= W.last && UI.fxFrozen == null) return;
     const hVal = S.mode === 'trail' ? 0 : S.heat / 12;
-    if (UI.fxFrozen == null && UI.pausedAt == null) {
+    if (FX_CLK.waterPhase != null) {
+      W.phase = FX_CLK.waterPhase;
+      W.phaseT = t;
+    } else if (UI.fxFrozen == null && UI.pausedAt == null) {
       const dt = Math.max(0, Math.min(0.1, (t - W.phaseT) / 1000));
       W.phaseT = t;
       W.phase = (W.phase + dt * (0.55 + hVal * 0.9)) % PHASE_PERIOD;
@@ -9918,6 +10021,9 @@ function doPlace(slot, r, c) {
   sfx('place', { n: pn.n, pan, clearingG: res.G });
   CLEAR_RUN.set(S, S.clearRun || 0);
   S.bestG = Math.max(S.bestG || 0, res.G);
+  const prevTurnNow = FX_CLK.turnNow;
+  if (FX_CLK.rng || FX_CLK.waterPhase != null) FX_CLK.turnNow = performance.now();
+  try {
   landFx(res.id, r, c, res.cleared, turnId);
   if (!res.G && WATER.on && !reducedMotion()) { // mass-scaled basin water ripple at occupied-cell centroid (W4-S1-05 / W6-S5-19 / wf-4 §1C)
     WATER.ripple((c + occX) / 9, (r + occY) / 9, 0.14 + 0.02 * pn.n);
@@ -10055,6 +10161,9 @@ function doPlace(slot, r, c) {
   if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over) msg+=' '+tipText(UI.tip.cur);
   announce(msg, { commit: true, turnId });
   syncGauges(false, { prevHeat: snap.heat, G: res.G });
+  } finally {
+    FX_CLK.turnNow = prevTurnNow;
+  }
   if (S.over) {
     if (UI.reader) closeBoardReader(false);
     endGame(res);
@@ -14910,7 +15019,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.fxAnchor = null; UI.fxFreezeAllowPending = false; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     UI.doomed = trayFitState().doomed;
     audioPressure();
     syncGauges(true);
@@ -14921,7 +15030,7 @@ window.__game = {
     if (UI.reader) { if (S.scene === 'game' && !S.over) renderBoardReader(); else closeBoardReader(false); }
     dirty = true; return true;
   },
-  isIdle() { return UI.fxFrozen != null || (FX.length === 0 && !UI.drag && !UI.boardPress && !UI.overAt && !UI.scoreAnim && !UI.heatAnim && ART.loading === 0 && !(performance.now() < (UI.countUntil || 0)) && !(performance.now() < (UI.uiSettleUntil || 0))); },
+  isIdle() { const visDirty = dirty && !document.hidden; return (UI.fxFrozen != null && (UI.fxFreezeAllowPending || (ART.loading === 0 && !visDirty && ART.paintedState !== 'pending'))) || (FX.length === 0 && !UI.drag && !UI.boardPress && !UI.overAt && !UI.scoreAnim && !UI.heatAnim && ART.loading === 0 && !visDirty && !(performance.now() < (UI.countUntil || 0)) && !(performance.now() < (UI.uiSettleUntil || 0))); },
   scene(name) { if (GAME_SCENES.has(name) && !S.tray.some(Boolean) && !S.over) newGame({ mode: 'classic' }); if (name === 'over') { S.over = true; } if (name === 'win' && S.mode === 'trail') { showWinTrail(); return true; } return showScene(name); },
   newGame(opts) { newGame(opts || {}); return this.getState(); },
   act(name, ...a) {
@@ -14934,8 +15043,19 @@ window.__game = {
       case 'setting': return setSetting(a[0], a[1]);
       case 'fill': { for (const i of a[0]) S.board[i] = a[1]; dirty = true; return true; }
       case 'canvasText': { TEXT_LOG = []; dirty = true; try { draw(performance.now()); return { texts: TEXT_LOG, info: { ...LAY.info }, cap: LAY.cap ? { ...LAY.cap } : null, land: !!LAY.land, vw: VW }; } finally { TEXT_LOG = null; } }
-      case 'freezeFx': { const last = FX.reduce((m, f) => Math.max(m, f.t0), 0); UI.fxFrozen = last + (a[0] || 0); dirty = true; draw(performance.now()); return FX.length; }
-      case 'unfreezeFx': UI.fxFrozen = null; if (UI.modePulse && !modePulseTimer) scheduleModePulseExpire(); dirty = true; return true;
+      case 'freezeFx': {
+        if (a[0] && typeof a[0] === 'object') return freezeFxEvent(a[0]);
+        const last = FX.reduce((m, f) => Math.max(m, f.t0), 0);
+        UI.fxAnchor = null;
+        UI.fxFreezeAllowPending = !!(a[1] && a[1].allowPending);
+        UI.fxFrozen = last + (a[0] || 0);
+        dirty = true; draw(performance.now());
+        return FX.length;
+      }
+      case 'freezeEvent': return freezeFxEvent(a[0] || {});
+      case 'captureState': return captureSnapshot();
+      case 'cosmeticSeed': return setCosmeticCapture(a[0]);
+      case 'unfreezeFx': UI.fxFrozen = null; UI.fxFreezeAllowPending = false; UI.fxAnchor = null; if (UI.modePulse && !modePulseTimer) scheduleModePulseExpire(); dirty = true; return true;
       case 'fxTypes': return FX.map(f => f.type);
       case 'clearFx': return FX.filter(f => f.type === 'ripple' || f.type === 'beam' || f.type === 'shard').map(f => ({ type: f.type, tint: f.tint || '', flicker: !!f.flicker, plank: !!f.plank }));
       case 'shakes': return FX.filter(f => f.type === 'shake').map(f => ({ dur: f.dur, amp: f.amp }));

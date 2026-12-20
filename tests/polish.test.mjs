@@ -25,6 +25,9 @@ export const tests = [
       for (const k of ['flash', 'ripple', 'steam', 'popup', 'shake']) t.expect(types.includes(k), 'effect ' + k);
       await t.game('act', 'freezeFx', 280);
       await t.shot('60-clear-fx');
+      const snap60 = await t.game('act', 'captureState');
+      t.log(`60-clear-fx: turn=${snap60.turn} event=${snap60.event} t0=${snap60.eventT0} elapsed=${snap60.elapsedMs}ms phase=${snap60.phase} req=${snap60.requestedBackdrop} painted=${snap60.paintedBackdrop} state=${snap60.backdropState}`);
+      t.equal([snap60.paintedEra, snap60.inFlight], [snap60.requestedEra, false], '60-clear-fx settled onto requested era before capture');
       await t.game('act', 'unfreezeFx');
       await t.waitForStable();
       t.equal((await t.game('act', 'fxTypes')).length, 0, 'effects finish');
@@ -41,6 +44,9 @@ export const tests = [
       t.expect(!types.includes('steam') && !types.includes('ripple') && !types.includes('shake'), 'no particles, ripples or shake: ' + types.join(','));
       await t.game('act', 'freezeFx', 60);
       await t.shot('61-clear-reduced');
+      const snap61 = await t.game('act', 'captureState');
+      t.log(`61-clear-reduced: turn=${snap61.turn} event=${snap61.event} t0=${snap61.eventT0} elapsed=${snap61.elapsedMs}ms phase=${snap61.phase} req=${snap61.requestedBackdrop} painted=${snap61.paintedBackdrop} state=${snap61.backdropState}`);
+      t.equal([snap61.paintedEra, snap61.inFlight], [snap61.requestedEra, false], '61-clear-reduced settled onto Midcentury (never stale Ancient under Midcentury caption)');
       await t.game('act', 'unfreezeFx');
     },
   },
@@ -1039,6 +1045,164 @@ export const tests = [
       }
       fs.mkdirSync(t.shotDir, { recursive: true });
       fs.writeFileSync(path.join(t.shotDir, `w4-b03-pattern-merge-${t.viewport}.json`), JSON.stringify(trace, null, 2));
+    },
+  },
+  {
+    name: 'W3-S5-02 thermal_contact_clock: event-relative flash/landing capture, cosmetic determinism & late backdrop separation',
+    async run(t) {
+      const trace = { viewport: t.viewport, rowClear: {}, doubleClear: {}, lateBackdrop: {} };
+      const buildRowBoard = () => {
+        const b = EMPTY();
+        for (let c = 0; c < 8; c++) b[c] = 1 + (c % 6);
+        b[80] = 2; // stays in era 2 (Gilded Spa, 400..799)
+        return b;
+      };
+      const buildDoubleBoard = () => {
+        const b = EMPTY();
+        for (let c = 1; c < 9; c++) b[c] = 1 + (c % 6);
+        for (let r = 1; r < 9; r++) b[r * 9] = 1 + ((r + 2) % 6);
+        b[80] = 2; // keep 1 tile so score stays in era 2 (Gilded Spa, 400..799)
+        return b;
+      };
+      const setupWarmed = async (kind, motion, cosmeticSeed, waterPhase = 1.25) => {
+        await t.seed(321);
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.game('act', 'setting', 'effects', 'full');
+        await t.game('act', 'setting', 'motion', motion);
+        await t.game('act', 'cosmeticSeed', { seed: cosmeticSeed, waterPhase });
+        await t.game('newGame', { mode: 'classic' });
+        const b = kind === 'row' ? buildRowBoard() : buildDoubleBoard();
+        const pos = kind === 'row' ? [0, 0, 8] : [0, 0, 0];
+        await t.game('setState', {
+          board: b,
+          tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }],
+          score: 480,
+          heat: 3,
+          bestHeat: 3,
+          groups: 12,
+          placed: 40,
+          era: 2,
+          undoLeft: 1,
+        });
+        await t.game('act', 'hideToast');
+        // Warm target era (Gilded Spa) before timed comparison clear
+        await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-gilded-spa'), null, { timeout: 10000 });
+        await t.waitFrames(2);
+        const res = await t.game('act', 'place', ...pos);
+        const st = await t.state();
+        return { res, st };
+      };
+
+      try {
+        // 1. Row clear & Double clear across two distinct cosmetic seeds (different steam delays) + exact repeat + reduced 80 ms
+        for (const kind of ['row', 'double']) {
+          const runs = {};
+          for (const [label, seed] of [['seedA', 101], ['seedB', 909], ['seedA2', 101]]) {
+            const { res, st } = await setupWarmed(kind, 'full', seed, 1.25);
+            const turn = await t.page.evaluate(() => UI.turnSeq);
+            const c0 = await t.game('act', 'freezeEvent', { event: 'flash', turn, offset: 0, waterPhase: 1.25 });
+            const c150 = await t.game('act', 'freezeEvent', { event: 'flash', turn, offset: 150, waterPhase: 1.25 });
+            const h150 = await t.game('act', 'canvasHash');
+            if (kind === 'double' && label === 'seedA') await t.shot('w4-b03-clock-150-full');
+            const c160 = await t.game('act', 'freezeEvent', { event: 'flash', turn, offset: 160, waterPhase: 1.25 });
+            if (kind === 'double' && label === 'seedA') await t.shot('w4-b03-clock-160-full');
+            await t.game('act', 'unfreezeFx');
+            // Surviving placement (i2h) spawns a 'land' event on a new turn; verify event:'land' anchor at 0 ms
+            const lr = await t.game('act', 'place', 1, 4, 3);
+            const landTurn = await t.page.evaluate(() => UI.turnSeq);
+            const land0 = await t.game('act', 'freezeEvent', { event: 'land', turn: landTurn, offset: 0, waterPhase: 1.25 });
+            await t.game('act', 'unfreezeFx');
+            runs[label] = { res, rng: st.rng, score: st.score, tray: st.tray, turn, c0, c150, h150, c160, landOk: lr.ok, landTurn, land0 };
+          }
+          // Reduced motion 80 ms capture on the same warmed era & layout
+          const { res: rRes, st: rSt } = await setupWarmed(kind, 'reduced', 101, 1.25);
+          const rTurn = await t.page.evaluate(() => UI.turnSeq);
+          const r80 = await t.game('act', 'freezeEvent', { event: 'flash', turn: rTurn, offset: 80 });
+          if (kind === 'double') await t.shot('w4-b03-clock-80-reduced');
+          await t.game('act', 'unfreezeFx');
+          runs.reduced = { res: rRes, rng: rSt.rng, score: rSt.score, tray: rSt.tray, turn: rTurn, r80 };
+
+          if (kind === 'row') trace.rowClear = runs; else trace.doubleClear = runs;
+
+          // Assertions: flash age agrees with requested age within 1 frame (<=16.67ms) regardless of delayed steam
+          for (const lbl of ['seedA', 'seedB', 'seedA2']) {
+            const run = runs[lbl];
+            t.expect(run.c0.ok && Math.abs(run.c0.elapsedMs - 0) <= 1, `${kind}/${lbl}: contact age 0ms (got ${run.c0.elapsedMs})`);
+            t.expect(run.c150.ok && Math.abs(run.c150.elapsedMs - 150) <= 1, `${kind}/${lbl}: 150ms flash age exact despite steam delay +${run.c150.maxFxDelayOverEventMs}ms (got ${run.c150.elapsedMs})`);
+            t.expect(run.c160.ok && Math.abs(run.c160.elapsedMs - 160) <= 1, `${kind}/${lbl}: 160ms flash age exact (got ${run.c160.elapsedMs})`);
+            t.expect(run.c150.maxFxDelayOverEventMs >= 40, `${kind}/${lbl}: delayed steam exists (+${run.c150.maxFxDelayOverEventMs}ms) without shifting flash age`);
+            t.expect(run.land0.ok && run.land0.event === 'land' && Math.abs(run.land0.elapsedMs - 0) <= 1, `${kind}/${lbl}: landing anchor works at 0ms`);
+            t.equal([run.c150.requestedEra, run.c150.paintedEra, run.c150.backdropState, run.c150.inFlight], ['gilded-spa', 'gilded-spa', 'loaded', false], `${kind}/${lbl}: matched warmed era backdrop`);
+          }
+          // Gameplay RNG, result, score, tray & layout stay 100% invariant across cosmetic seeds & reduced motion
+          t.equal(runs.seedA.rng, runs.seedB.rng, `${kind}: gameplay RNG invariant across cosmetic seeds`);
+          t.equal(runs.seedA.rng, runs.reduced.rng, `${kind}: gameplay RNG invariant in reduced motion`);
+          t.equal(runs.seedA.res, runs.seedB.res, `${kind}: move result invariant across cosmetic seeds`);
+          t.equal(runs.seedA.score, runs.reduced.score, `${kind}: score invariant in reduced motion`);
+          t.equal(runs.seedA.c150.layout, runs.reduced.r80.layout, `${kind}: matched full & reduced layout`);
+          // Identical cosmetic seed + water phase yields reproducible comparison frame hash
+          t.equal(runs.seedA.h150, runs.seedA2.h150, `${kind}: identical cosmetic seed + waterPhase produces identical 150ms comparison frame`);
+          // Reduced 80 ms flash age & staticOnly
+          t.expect(runs.reduced.r80.ok && Math.abs(runs.reduced.r80.elapsedMs - 80) <= 1 && runs.reduced.r80.staticOnly === true, `${kind}: reduced 80ms flash anchored & staticOnly`);
+          t.equal([runs.reduced.r80.requestedEra, runs.reduced.r80.paintedEra, runs.reduced.r80.inFlight], ['gilded-spa', 'gilded-spa', false], `${kind}: reduced frame matches Gilded Spa`);
+        }
+
+        // 2. Late incoming backdrop (delayed era-midcentury.webp): separate intentional in-flight frame from settled matched capture
+        await t.reload();
+        await t.page.waitForFunction(() => !!window.__game);
+        let releaseMid = null;
+        const midGate = new Promise(r => { releaseMid = r; });
+        const midHandler = async route => { await midGate; await route.continue(); };
+        await t.page.route('**/assets/era-midcentury.webp', midHandler);
+        try {
+          await t.seed(6);
+          await t.game('act', 'setting', 'tipsSeen', true);
+          await t.game('act', 'setting', 'motion', 'reduced');
+          await t.game('newGame', { mode: 'classic' });
+          const b = EMPTY();
+          for (let c = 0; c < 8; c++) b[c] = 1 + (c % 6);
+          b[80] = 2;
+          await t.game('setState', { board: b, tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], score: 1995, era: 2, heat: 0 });
+          await t.game('act', 'hideToast');
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-gilded-spa'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          await t.game('act', 'place', 0, 0, 8); // crosses into era 4 (Midcentury)
+          await t.page.waitForFunction(() => S.era === 4 && ART.loading > 0, null, { timeout: 5000 });
+          const turn = await t.page.evaluate(() => UI.turnSeq);
+
+          // Intentional in-flight transition capture (allowPending: true) -> explicitly labeled inFlight: true, paintedEra: 'gilded-spa'
+          const inFlightSnap = await t.game('act', 'freezeEvent', { event: 'flash', turn, offset: 80, allowPending: true });
+          const idleWhenAllowed = await t.game('isIdle');
+          fs.mkdirSync(t.shotDir, { recursive: true });
+          await t.page.screenshot({ path: path.join(t.shotDir, 'w4-b03-clock-inflight.png') });
+
+          // Matched capture (allowPending: false) -> isIdle() MUST stay false while era-midcentury is still decoding!
+          const matchedWaitSnap = await t.game('act', 'freezeEvent', { event: 'flash', turn, offset: 80, allowPending: false });
+          const idleWhilePending = await t.game('isIdle');
+          releaseMid();
+          await t.waitForStable();
+          const settledSnap = await t.game('act', 'captureState');
+          await t.shot('w4-b03-clock-settled-midcentury');
+          await t.game('act', 'unfreezeFx');
+
+          trace.lateBackdrop = { inFlightSnap, idleWhenAllowed, matchedWaitSnap, idleWhilePending, settledSnap };
+          t.equal([inFlightSnap.inFlight, inFlightSnap.backdropState, inFlightSnap.requestedEra, inFlightSnap.paintedEra, idleWhenAllowed],
+            [true, 'pending', 'midcentury', 'gilded-spa', true], 'intentional in-flight frame explicitly labeled pending/inFlight');
+          t.equal(idleWhilePending, false, 'matched capture holds isIdle() === false while late backdrop decodes');
+          t.equal([settledSnap.inFlight, settledSnap.backdropState, settledSnap.requestedEra, settledSnap.paintedEra],
+            [false, 'loaded', 'midcentury', 'midcentury'], 'matched capture settles onto Midcentury before screenshot');
+          t.expect(Math.abs(settledSnap.elapsedMs - 80) <= 1, `settled flash age preserved at 80ms after backdrop decode (got ${settledSnap.elapsedMs})`);
+        } finally {
+          releaseMid();
+          await t.page.unroute('**/assets/era-midcentury.webp', midHandler);
+        }
+      } finally {
+        await t.game('act', 'unfreezeFx');
+        await t.game('act', 'cosmeticSeed', { reset: true });
+        await t.game('act', 'setting', 'motion', 'system');
+      }
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, `w4-b03-contact-clock-${t.viewport}.json`), JSON.stringify(trace, null, 2));
     },
   },
 ];
