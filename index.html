@@ -153,8 +153,8 @@ button.primary:active:not(:disabled)>*{transform:translateY(1px)}
 #b-hint[hidden],#hud #b-clue[hidden]{display:none}
 #hud #b-clue{flex-direction:column;gap:0;padding:2px 4px;line-height:1.1;font-size:12px;font-weight:750}
 #hud #b-clue svg{width:19px;height:19px;color:#F7CF62}
-#hud.mixed #h-goal{justify-content:center;gap:3px}
-#hud.mixed #h-goal span{display:inline-flex;align-items:center;gap:4px;font:700 clamp(12px,3.6vw,16px)/1.1 var(--font-sans);text-transform:none;letter-spacing:0;margin:0}
+#hud.mixed #h-goal{justify-content:center;gap:5px}
+#hud.mixed #h-goal span{display:inline-flex;align-items:center;gap:4px;font:700 clamp(12px,3.6vw,16px)/1.25 var(--font-sans);text-transform:none;letter-spacing:0;margin:0}
 #hud.mixed #h-goal-lbl::before,#hud.mixed #h-goal-num::before{content:"";flex:none;width:11px;height:11px;display:inline-block;background-size:contain;background-repeat:no-repeat;background-position:center}
 #hud.mixed #h-goal-lbl::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Crect x='1' y='1' width='10' height='10' rx='2' fill='%23C8C3B6' stroke='%235A554B' stroke-width='1.2'/%3E%3Ccircle cx='4.2' cy='4.5' r='1.1' fill='%234A453C'/%3E%3Ccircle cx='7.8' cy='7.4' r='1.3' fill='%234A453C'/%3E%3C/svg%3E")}
 #hud.mixed #h-goal-num::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='4.6' fill='%232A9D8F' stroke='%23F7CF62' stroke-width='1.5'/%3E%3Ccircle cx='6' cy='6' r='1.6' fill='%230A2A31'/%3E%3C/svg%3E")}
@@ -199,9 +199,9 @@ button.primary:active:not(:disabled)>*{transform:translateY(1px)}
 @media (max-height:480px){
   :root.lay-land{--hud-h:52px}
   :root.lay-land.big{--hud-h:62px}
-  :root.lay-land #hud{padding-top:calc(9px + env(safe-area-inset-top))}
-  :root.lay-land #hud .stat.score .num{font-size:2.2em}
-  :root.lay-land.big #hud .stat.score .num{font-size:1.7em}
+  :root.lay-land #hud{padding-top:calc(5px + env(safe-area-inset-top))}
+  :root.lay-land #hud .stat.score .num{font-size:1.45em}
+  :root.lay-land.big #hud .stat.score .num{font-size:1.35em}
 }
 
 /* Screens & sticky flex modals (CD-WF5-04, CD-WF5-06) */
@@ -742,7 +742,7 @@ html.android #hud{padding-left:max(var(--edge-guard),env(safe-area-inset-left));
 /* The inset probe drives DOM and canvas together, including embedded player frames. */
 html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + var(--play-top))}
 @media(max-height:480px){
-  :root.lay-land #hud{padding-top:calc(5px + var(--play-top));padding-bottom:3px}
+  :root.lay-land #hud{padding-top:calc(4px + var(--play-top));padding-bottom:3px}
 }
 :root:not(.lay-land) #tip{left:var(--lesson-mid);width:var(--lesson-width);bottom:var(--lesson-bottom)}
 :root:not(.lay-land) #toast:not(.above),:root:not(.lay-land) #achtoast{left:var(--info-mid,50%)}
@@ -751,30 +751,40 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 @media(max-width:640px){
   #hud button{flex:none;width:44px;height:44px;padding:3px;gap:2px}
   #hud #b-undo svg{width:18px}
-  #hud .lbl{line-height:1.3}
+  #hud .lbl{line-height:1.25}
   #hud .stat .num{line-height:1.2}
   #hud .stat .num,#hud .lbl{white-space:nowrap}
-  #hud .stat{justify-content:center}
+  #hud .stat{justify-content:center;gap:2px}
   #hud .stat .num,#hud .score-row{margin:0}
   #hud.long .stat.score .num{font-size:17px}
   #hud.long .stat.best .num,#hud.long .stat.goal .num{font-size:14px}
-  /* A tall total uses the two lines already available, without moving the board. */
-  #hud.extended:not(.stack) .mid{flex-direction:column;gap:3px}
-  #hud.extended:not(.stack) .stat{flex-direction:row;align-items:center;gap:4px}
-  #hud.extended:not(.stack) .stat .num{font:800 13px/1.2 var(--font-sans);letter-spacing:0}
-  #hud.extended:not(.stack) .lbl{font-size:10px;letter-spacing:0}
+  /* Reserved 2-row stacked HUD (W5-S3-04 / W5-S2-03): keeps Fraunces display figures readable and clear of Row 2 button 5px focus rings. */
   #hud.stack.on{display:grid;grid-template-columns:repeat(4,44px);grid-template-rows:40px 44px;
-    justify-content:space-evenly;gap:2px 6px;height:calc(92px + var(--play-top));padding-top:calc(2px + var(--play-top));padding-bottom:4px}
-  #hud.stack .mid{grid-column:1/-1;grid-row:1;height:100%;gap:16px}
-  #hud.stack .stat{gap:2px}
-  #hud.stack .lbl{font-size:11px}
-  #hud.stack .stat .num{font-size:17px}
-  #hud.stack .stat.score .num{font-size:19px}
-  #hud.stack.extended .stat .num{font-size:16px}
+    justify-content:space-evenly;row-gap:7px;column-gap:6px;height:calc(96px + var(--play-top));padding-top:calc(2px + var(--play-top));padding-bottom:3px}
+  #hud.stack.mid-stack.on{grid-template-rows:54px 44px;height:calc(110px + var(--play-top))}
+  #hud.stack.mid-stack .mid{flex-direction:column;gap:2px}
+  #hud.stack.mid-stack .stat{flex-direction:row;align-items:baseline;gap:6px}
+  #hud.stack .mid{grid-column:1/-1;grid-row:1;height:100%;gap:var(--hud-mid-gap,14px)}
+  #hud.stack .stat{gap:var(--hud-stat-gap,2px);justify-content:center}
+  #hud.stack .lbl{font-size:var(--hud-lbl-fs,10px);line-height:1.2}
+  #hud.stack .stat .num{font-family:var(--font-display);font-weight:800;font-size:var(--hud-sub-fs,16px);line-height:1.18}
+  #hud.stack .stat.score .num{font-size:var(--hud-score-fs,18px)}
   #hud.stack.mixed #h-goal{flex-direction:row;gap:12px}
-  #hud.stack.mixed #h-goal span{font-size:15px}
+  #hud.stack.mixed #h-goal span{font-family:var(--font-sans);font-size:var(--hud-mixed-fs,14px);line-height:1.25}
   #hud.stack #b-sound{margin:0}
 }
+/* Measured HUD fitting (W5-S3-04 / W5-S2-03): preserves Fraunces numerals and glyph/pop/focus-ring clearance across guarded narrow & short-landscape widths. */
+:root #hud.hud-fit.on .mid{gap:var(--hud-mid-gap,12px)}
+:root #hud.hud-fit.on .stat{gap:var(--hud-stat-gap,2.5px);justify-content:center}
+:root #hud.hud-fit.on .lbl{font-size:var(--hud-lbl-fs,10px);line-height:1.25;letter-spacing:var(--hud-lbl-ls,.06em)}
+:root #hud.hud-fit.on .stat .num{font-family:var(--font-display);font-weight:800;font-size:var(--hud-sub-fs,14px);line-height:1.2;margin:0;white-space:nowrap}
+:root #hud.hud-fit.on .stat.score .num{font-size:var(--hud-score-fs,18px)}
+:root #hud.hud-fit.on .score-row{margin:0;gap:var(--hud-row-gap,5px)}
+:root #hud.hud-fit.on .mult{font-size:var(--hud-mult-fs,12px);padding:1px 6px}
+:root #hud.hud-fit.on .mode{font-size:var(--hud-mode-fs,13px);max-width:var(--hud-mode-max,22vw)}
+:root #hud.hud-fit.mode-hide.on .mode{display:none}
+:root #hud.hud-fit.mixed.on #h-goal{gap:var(--hud-mixed-gap,5px)}
+:root #hud.hud-fit.mixed.on #h-goal span{font-family:var(--font-sans);font-weight:700;font-size:var(--hud-mixed-fs,13px);line-height:1.25;letter-spacing:0;text-transform:none}
 /* Elevated 4,400-year groundwater aquifer bar & interactive 5-col (<500px) / 6-col (>=500px) >=44px Daily calendar (CD-WF5-05, W6-S2-03) */
 .aquifer{margin:0 0 12px;padding:10px 12px;border-radius:var(--radius-lg);background:var(--color-surface);border:1.5px solid var(--brass-ink);display:grid;gap:6px}
 .aq-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -4634,6 +4644,11 @@ function computeLayout() {
     const span = phone ? Math.min(safeWidth, Math.max(256,size)) : size, sw = (span - 16) / 3;
     L.slots = [0, 1, 2].map(k => ({ x: mid - span / 2 + k * (sw + 8), y: ty, w: sw, h: Math.min(trayH,H - tipRoom - ty) }));
     if (phone) { L.info.x = mid - safeWidth / 2; L.info.w = safeWidth; }
+    else if (safeWidth > size) {
+      const iw = Math.min(safeWidth, Math.max(size, 420));
+      L.info.x = Math.round(mid - iw / 2);
+      L.info.w = iw;
+    }
     L.cap = null;
   }
   const b = L.board;
@@ -4698,6 +4713,273 @@ function reprojectTurn(old, board) {
     }
   }
 }
+function widestNumeric(str) {
+  return String(str == null ? '' : str).replace(/\d/g, '0');
+}
+function flushPendingReflow() {
+  if (UI.pendingReflow && !UI.drag && !UI.boardPress) {
+    UI.pendingReflow = false;
+    resize();
+  }
+}
+function fitOverScore() {
+  const wrap = $('ov-score-wrap');
+  if (!wrap || wrap.hidden) return;
+  const pb = $('sc-over')?.querySelector('.panel-body');
+  if (!pb || !pb.clientWidth) return;
+  wrap.style.fontSize = '';
+  const scoreStr = (Number.isFinite(S?.score) ? S.score : 0).toLocaleString('en-US');
+  const sample = widestNumeric(scoreStr);
+  const cs = getComputedStyle(wrap);
+  const baseFs = parseFloat(cs.fontSize) || 32;
+  const pcs = getComputedStyle(pb);
+  const padX = (parseFloat(pcs.paddingLeft) || 0) + (parseFloat(pcs.paddingRight) || 0);
+  const maxW = Math.max(120, pb.clientWidth - padX - 6);
+  const curW = measureW('900 ' + baseFs + 'px ' + FONT_DISPLAY, sample) + sample.length * baseFs * 0.015 + 4;
+  if (curW > maxW) {
+    const fitted = Math.max(16, Math.floor((baseFs * (maxW / curW)) * 2) / 2);
+    wrap.style.fontSize = fitted + 'px';
+  }
+}
+function fitHud() {
+  const hud = $('hud');
+  if (!hud) return;
+  const leftInset = Math.max(INS.l, edgeGuard(), VW < 360 ? 6 : 10);
+  const rightInset = Math.max(INS.r, edgeGuard(), VW < 360 ? 6 : 10);
+  const innerW = Math.max(120, Math.min(VW, 1180) - leftInset - rightInset);
+  const land = VW - INS.l - INS.r > (VH - INS.b) * 1.05;
+  const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
+  const narrow = VW <= 640;
+  const shortLand = land && VH <= 480;
+  const trail = S?.mode === 'trail';
+  const gl = S?.board ? hudGoal() : null;
+  const hasGoal = !!gl;
+  const mixedGoal = !!(gl && gl[2]);
+  const scoreVal = Number.isFinite(S?.score) ? S.score : 0;
+  const scoreStr = trail ? '' : scoreVal.toLocaleString('en-US');
+  const scoreWide = widestNumeric(scoreStr);
+  const bestVal = trail ? 0 : Math.max(S?.mode ? bestFor(S.mode) : 0, scoreVal);
+  const bestStr = trail ? ((SAVE?.trail?.done?.length || 0) + '/' + LEVELS.length) : bestVal.toLocaleString('en-US');
+  const bestWide = widestNumeric(bestStr);
+  const bestShown = !(narrow && hasGoal);
+  const goalLbl = hasGoal ? String(gl[0]) : '';
+  const goalVal = hasGoal ? String(gl[2] || gl[1]) : '';
+  const goalWide = mixedGoal ? goalVal : widestNumeric(goalVal);
+  const multEl = $('h-mult');
+  const multTxt = (!narrow && !trail && multEl && !multEl.hidden) ? (multEl.textContent || '') : '';
+  const modeTxt = !narrow ? ($('h-mode')?.textContent || '') : '';
+
+  const wDisp = (fs, s) => s ? measureW('800 ' + fs + 'px ' + FONT_DISPLAY, s) + s.length * fs * 0.01 + 1 : 0;
+  const wSans = (fs, s, wt = '700', ls = 0) => s ? measureW(wt + ' ' + fs + 'px ' + FONT_SANS, s) + s.length * fs * ls + 1 : 0;
+  const clearProps = () => {
+    hud.classList.remove('hud-fit', 'mode-hide', 'stack', 'mid-stack');
+    for (const p of ['--hud-mid-gap', '--hud-stat-gap', '--hud-lbl-fs', '--hud-lbl-ls', '--hud-sub-fs', '--hud-score-fs', '--hud-row-gap', '--hud-mult-fs', '--hud-mode-fs', '--hud-mode-max', '--hud-mixed-fs', '--hud-mixed-gap']) {
+      hud.style.removeProperty(p);
+    }
+  };
+  const applyFit = (cfg) => {
+    const wantStack = !!cfg.stack, wantMidStack = !!cfg.midStack;
+    if (LAY && (UI.drag || UI.boardPress) && (hud.classList.contains('stack') !== wantStack || hud.classList.contains('mid-stack') !== wantMidStack)) {
+      UI.pendingReflow = true;
+      return;
+    }
+    hud.classList.toggle('stack', wantStack);
+    hud.classList.toggle('mid-stack', wantMidStack);
+    hud.classList.add('hud-fit');
+    hud.classList.toggle('mode-hide', !!cfg.hideMode);
+    hud.style.setProperty('--hud-mid-gap', cfg.midGap + 'px');
+    hud.style.setProperty('--hud-stat-gap', cfg.statGap + 'px');
+    hud.style.setProperty('--hud-lbl-fs', cfg.lblFs + 'px');
+    hud.style.setProperty('--hud-lbl-ls', (cfg.lblLs ?? 0.06) + 'em');
+    hud.style.setProperty('--hud-sub-fs', cfg.subFs + 'px');
+    hud.style.setProperty('--hud-score-fs', cfg.scoreFs + 'px');
+    hud.style.setProperty('--hud-row-gap', (cfg.rowGap ?? 6) + 'px');
+    hud.style.setProperty('--hud-mult-fs', (cfg.multFs ?? 12) + 'px');
+    hud.style.setProperty('--hud-mode-fs', (cfg.modeFs ?? 13) + 'px');
+    if (cfg.modeMax != null) hud.style.setProperty('--hud-mode-max', cfg.modeMax + 'px');
+    else hud.style.removeProperty('--hud-mode-max');
+    hud.style.setProperty('--hud-mixed-fs', (cfg.mixedFs ?? 13) + 'px');
+    hud.style.setProperty('--hud-mixed-gap', (cfg.mixedGap ?? 5) + 'px');
+  };
+
+  // Single-row horizontal budget between #b-pause and #b-hint/#b-clue/#b-undo/#b-sound, reserving 5px button focus rings.
+  let flexGap = narrow ? (VW < 360 ? 3 : 5) : 8;
+  let btnsW;
+  if (narrow) {
+    btnsW = 4 * 44 + 4 * flexGap + (VW < 360 ? 4 : 3);
+  } else {
+    const estW = 46 + (trail ? 60 : 46) + 66 + 46;
+    let measW = 0;
+    if (hud.classList.contains('on') && !hud.classList.contains('stack')) {
+      for (const id of ['b-pause', 'b-hint', 'b-clue', 'b-undo', 'b-sound']) {
+        const b = $(id);
+        if (b && !b.hidden && b.offsetWidth) measW += b.offsetWidth;
+      }
+    }
+    btnsW = Math.max(estW, measW) + 4 * flexGap + 6;
+  }
+  const ringPad = Math.max(2, 6 - flexGap);
+  const availMidW = Math.max(24, innerW - btnsW - ringPad * 2);
+
+  // Helper: measure horizontal width of all visible .mid columns for a candidate font/gap tuple.
+  const measureRow = (scoreFs, subFs, lblFs, lblLs, midGap, mixedFs, modeFs, multFs, hideMode, minReserve = '') => {
+    const cols = [];
+    let rowGap = 6;
+    let scorePopOver = 0;
+    const scSample = minReserve && scoreWide.length < minReserve.length ? minReserve : scoreWide;
+    const bsSample = minReserve && bestWide.length < minReserve.length ? minReserve : bestWide;
+    if (!trail) {
+      const baseW = wDisp(scoreFs, scSample);
+      scorePopOver = baseW * 0.04;
+      rowGap = multTxt ? Math.max(6, Math.ceil(scorePopOver) + 2) : 6;
+      const multW = multTxt ? rowGap + wSans(multFs, multTxt, '800') + 14 : 0;
+      const lblW = wSans(lblFs, 'SCORE', '600', lblLs);
+      const colW = Math.max(lblW, baseW + multW);
+      cols.push(colW);
+    }
+    if (bestShown) {
+      const lblW = wSans(lblFs, trail ? 'SOLVED' : 'BEST', '600', lblLs);
+      const numW = wDisp(subFs, bsSample);
+      cols.push(Math.max(lblW, numW));
+    }
+    if (hasGoal) {
+      if (mixedGoal) {
+        cols.push(Math.max(15 + wSans(mixedFs, goalLbl, '700'), 15 + wSans(mixedFs, goalVal, '700')));
+      } else {
+        const lblW = wSans(lblFs, goalLbl.toUpperCase(), '600', lblLs);
+        const numW = wDisp(subFs, goalWide);
+        cols.push(Math.max(lblW, numW));
+      }
+    }
+    const modeShow = !narrow && !hideMode && modeTxt.length > 0;
+    let modeW = 0;
+    if (modeShow) {
+      modeW = Math.min(Math.round(VW * 0.22), Math.ceil(measureW('400 ' + modeFs + 'px ' + FONT_DISPLAY, modeTxt) + 26));
+      cols.push(modeW);
+    }
+    const effGap = Math.max(midGap, Math.ceil(scorePopOver + 2.5));
+    const total = cols.reduce((a, b) => a + b, 0) + effGap * Math.max(0, cols.length - 1) + scorePopOver * 2;
+    return { total, effGap, rowGap, modeW, modeShow, colCount: cols.length };
+  };
+
+  // Portrait phone (<=640px): keep single-row whenever readable Fraunces figures + 1.08x pop + focus rings fit;
+  // otherwise flip cleanly to the reserved 2-row stacked HUD before shrinking digits.
+  if (!land && narrow) {
+    const hudInnerH = 50; // 68px - 12px top - 6px bottom
+    const minScoreSingle = big ? 18 : 13;
+    const minSubSingle = big ? 15 : 11;
+    const startScore = big ? 21 : 21;
+    const startMixed = big ? 15 : 14;
+    let bestSingle = null;
+    for (let scoreFs = startScore; scoreFs >= minScoreSingle; scoreFs -= 0.5) {
+      const subFs = Math.max(minSubSingle, Math.min(16, Math.round(scoreFs * 0.84 * 2) / 2));
+      const lblFs = scoreFs >= 17 ? 10 : 9.5;
+      const lblLs = scoreFs >= 17 ? 0.06 : 0.04;
+      const statGap = 2.5;
+      if (lblFs * 1.32 + statGap + scoreFs * 1.24 * 1.08 > hudInnerH) continue;
+      let mixedFs = startMixed;
+      while (mixedFs > 12 && (2 * mixedFs * 1.32 + 5 > hudInnerH || Math.max(15 + wSans(mixedFs, goalLbl, '700'), 15 + wSans(mixedFs, goalVal, '700')) > availMidW)) mixedFs -= 0.5;
+      if (mixedGoal && (2 * mixedFs * 1.32 + 5 > hudInnerH || Math.max(15 + wSans(mixedFs, goalLbl, '700'), 15 + wSans(mixedFs, goalVal, '700')) > availMidW)) continue;
+      for (const midGap of [10, 7, 5]) {
+        // Reserve at least 4-digit ('0,000') single-row room so board geometry never jumps mid-run across eras 0..6.
+        const mCheck = measureRow(scoreFs, subFs, lblFs, lblLs, midGap, mixedFs, 13, 12, true, !trail ? '0,000' : '');
+        if (mCheck.total <= availMidW) {
+          const m = measureRow(scoreFs, subFs, lblFs, lblLs, midGap, mixedFs, 13, 12, true);
+          bestSingle = { stack: false, midStack: false, scoreFs, subFs, lblFs, lblLs, statGap, midGap: m.effGap, rowGap: m.rowGap, mixedFs, mixedGap: 5, hideMode: false };
+          break;
+        }
+      }
+      if (bestSingle) break;
+    }
+    if (bestSingle) {
+      applyFit(bestSingle);
+      return;
+    }
+    // Stacked 2-row HUD: Row 1 has full innerW (40px tall, +7px row-gap above 44px Row 2 buttons).
+    const row1W = Math.max(120, innerW - 4);
+    const row1H = 40;
+    let bestStack = null;
+    if (mixedGoal) {
+      let mixedFs = big ? 15 : 14;
+      while (mixedFs > 12 && (15 + wSans(mixedFs, goalLbl, '700') + 12 + 15 + wSans(mixedFs, goalVal, '700')) > row1W) mixedFs -= 0.5;
+      bestStack = { stack: true, midStack: false, scoreFs: 18, subFs: 15, lblFs: 10, lblLs: 0.05, statGap: 2, midGap: 12, rowGap: 6, mixedFs, mixedGap: 5, hideMode: false };
+    } else {
+      const stackStartScore = big ? 18.5 : 18;
+      for (let scoreFs = stackStartScore; scoreFs >= 13.5; scoreFs -= 0.5) {
+        const subFs = Math.max(12, Math.min(big ? 16 : 15.5, Math.round(scoreFs * 0.88 * 2) / 2));
+        const lblFs = 10, lblLs = 0.05, statGap = 2;
+        if (lblFs * 1.28 + statGap + scoreFs * 1.24 * 1.08 > row1H) continue;
+        for (const midGap of [16, 12, 8]) {
+          const m = measureRow(scoreFs, subFs, lblFs, lblLs, midGap, 14, 13, 12, true);
+          if (m.total <= row1W) {
+            bestStack = { stack: true, midStack: false, scoreFs, subFs, lblFs, lblLs, statGap, midGap: m.effGap, rowGap: m.rowGap, mixedFs: 14, mixedGap: 5, hideMode: false };
+            break;
+          }
+        }
+        if (bestStack) break;
+      }
+    }
+    if (bestStack) {
+      applyFit(bestStack);
+      return;
+    }
+    // Final fallback for ultra-wide figures (>100M) or extreme insets: stack Score over Best inside reserved 54px Row 1.
+    let scoreFs = 15, subFs = 13.5;
+    while (scoreFs > 12 && (wSans(10, 'SCORE', '600', 0.05) + 6 + wDisp(scoreFs, scoreWide) * 1.08) > row1W) scoreFs -= 0.5;
+    while (subFs > 11.5 && (wSans(10, 'BEST', '600', 0.05) + 6 + wDisp(subFs, bestWide) * 1.06) > row1W) subFs -= 0.5;
+    applyFit({ stack: true, midStack: true, scoreFs, subFs, lblFs: 10, lblLs: 0.04, statGap: 2, midGap: 2, rowGap: 6, mixedFs: 13, mixedGap: 4, hideMode: false });
+    return;
+  }
+
+  // Wide portrait (>640px) & all landscape: never .stack. Leave default desktop styling untouched when normal scores fit.
+  if (land && VW >= 1024 && VH > 480 && !big && scoreStr.length <= 10 && bestStr.length <= 10) {
+    clearProps();
+    return;
+  }
+  const hudH = shortLand ? (big ? 62 : 52) : (land ? (big && VW >= 900 ? 88 : 68) : (big ? 84 : 68));
+  const padV = shortLand ? 7 : 18;
+  const hudInnerH = Math.max(38, hudH - padV);
+  const lblFs = shortLand ? (big ? 10.5 : 9.5) : (big ? 12.5 : 11);
+  const statGap = shortLand ? 2.5 : 3;
+  const maxScoreFsH = Math.floor(((hudInnerH - lblFs * 1.35 - statGap) / (1.24 * 1.08)) * 2) / 2;
+  const startScore = Math.min(maxScoreFsH, shortLand ? (big ? 23 : 20.5) : (big ? 36 : 32));
+  const startSub = Math.min(startScore - 1.5, shortLand ? (big ? 18 : 16) : (big ? 22 : 20));
+  let mixedFs = shortLand ? (big ? 14 : 13) : (big ? 16 : 15);
+  const mixedGap = shortLand ? 4 : 5;
+  while (mixedFs > 12 && (2 * mixedFs * 1.32 + mixedGap > hudInnerH)) mixedFs -= 0.5;
+  const modeFs = shortLand ? (big ? 13 : 12) : (big ? 15 : 14);
+  const multFs = shortLand ? (big ? 12.5 : 11.5) : (big ? 14 : 13);
+
+  let chosen = null;
+  for (const hideMode of (trail || narrow ? [false] : [false, true])) {
+    for (let scoreFs = startScore; scoreFs >= 13; scoreFs -= 0.5) {
+      const subFs = Math.max(11.5, Math.min(startSub, Math.round(scoreFs * 0.82 * 2) / 2));
+      for (const midGap of (shortLand ? [16, 12, 8, 6] : [18, 14, 10, 8])) {
+        const m = measureRow(scoreFs, subFs, lblFs, 0.08, midGap, mixedFs, modeFs, multFs, hideMode);
+        if (m.total <= availMidW) {
+          chosen = { stack: false, midStack: false, scoreFs, subFs, lblFs, lblLs: shortLand ? 0.06 : 0.1, statGap, midGap: m.effGap, rowGap: m.rowGap, mixedFs, mixedGap, modeFs, multFs, hideMode };
+          break;
+        }
+        // If only the mode pill pushed it slightly over, cap modeMax cleanly while keeping >=96px readable.
+        if (m.modeShow && m.total - m.modeW + 96 <= availMidW) {
+          const cap = Math.floor(availMidW - (m.total - m.modeW));
+          chosen = { stack: false, midStack: false, scoreFs, subFs, lblFs, lblLs: shortLand ? 0.06 : 0.1, statGap, midGap: m.effGap, rowGap: m.rowGap, mixedFs, mixedGap, modeFs, multFs, modeMax: cap, hideMode: false };
+          break;
+        }
+      }
+      if (chosen) break;
+    }
+    if (chosen) break;
+  }
+  if (!chosen) {
+    chosen = { stack: false, midStack: false, scoreFs: 13, subFs: 11.5, lblFs: 9.5, lblLs: 0.05, statGap: 2, midGap: 6, rowGap: 6, mixedFs: 12, mixedGap: 4, modeFs: 12, multFs: 11, hideMode: !trail };
+  }
+  if (!shortLand && land && VW >= 1024 && !chosen.hideMode && chosen.modeMax == null && chosen.scoreFs >= startScore - 0.5) {
+    clearProps();
+    return;
+  }
+  applyFit(chosen);
+}
 function resize(force = false) {
   // full-screen canvases on phones cost fill rate every frame: cap the game canvas at 1.5× there (tiles stay crisp)
   const dpr = window.devicePixelRatio || 1;
@@ -4712,7 +4994,7 @@ function resize(force = false) {
   const hud = $('hud'), inner = VW - leftInset - rightInset;
   hud.style.paddingLeft = 'max(var(--edge-guard,0px),'+leftInset+'px)';
   hud.style.paddingRight = 'max(var(--edge-guard,0px),'+rightInset+'px)';
-  hud.classList.toggle('stack',inner < (SAVE.settings.bigText ? 350 : 306));
+  fitHud();
   rootStyle.setProperty('--play-top', INS.t + 'px');
   rootStyle.setProperty('--lesson-mid', (leftInset + inner / 2) + 'px');
   rootStyle.setProperty('--lesson-width', Math.min(420,inner) + 'px');
@@ -4762,6 +5044,7 @@ function resize(force = false) {
   if (spriteCache.size < 19 && !tileArtPending()) scheduleWarmSprites();
   if (typeof syncTickerTimer === 'function') syncTickerTimer();
   syncShortPanels();
+  if (S.scene === 'over') fitOverScore();
   if (typeof syncAllScrollCues === 'function') { syncAllScrollCues(); requestAnimationFrame(syncAllScrollCues); }
 }
 function warmSprites() { // build strictly 2 canonical mip tiers + 3 un-rotated Tufa overlays (<=19/22 permanent sprites, W3-P-N04 / W6-S6-06)
@@ -5965,7 +6248,7 @@ function stepHudScore(now) {
 }
 function drawInfo(now) {
   const lv = S.mode === 'trail' && LEVELS.find(l => l.id === S.level);
-  if (S.mode === 'trail') { drawTrailInfo(lv); return; }
+  if (S.mode === 'trail') { UI.infoAbbrev = false; drawTrailInfo(lv); return; }
   const tNow = fxNow(now), red = reducedMotion(), big = !!SAVE.settings.bigText;
   if (UI.heatAnim && !red) {
     const hq = clamp01((tNow - UI.heatAnim.t0) / UI.heatAnim.dur);
@@ -6086,25 +6369,36 @@ function drawInfo(now) {
         : [full, noYears, tight, era.name + ' · ' + goalText(), era.name, eraNum];
     }
     drawFittedCaption(cands, C, big);
+    UI.infoAbbrev = false;
   } else {
     capsule(I.x, I.y, I.w, I.h, 0.78);
     const hl = 'Heat ' + temp;   // the label rides with the reading (S2-02)
-    const hlFs = big ? 18 : 16, mFs = big ? 15 : 13;
+    let hlFs = big ? 18 : 16, mFs = big ? 15 : 13, hmGap = 8;
     const mLabel = boiling && S.boilHold > 0 ? mtxt + ' · Hold' : mtxt;
     const topY = I.y + (big ? 16 : 14);
+    const rx = I.x + I.w - 14;
+    const identity = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : era.name;
+    const tier = teachesHeat() && !boiling ? (heatWord(S.heat)||'Cool') : '';
+    const minNum = S.mode === 'springs' ? 'Act ' + springsAct(S.springs || 0) : 'Era ' + (S.era + 1);
+    const minRight = measureW('700 12px ' + FONT_DISPLAY, minNum) + 2;
+    let tw0 = measureW('700 ' + hlFs + 'px ' + FONT_DISPLAY, hl);
+    let mw0 = measureW('700 ' + mFs + 'px ' + FONT_SANS, mLabel);
+    while (I.x + 14 + tw0 + hmGap + mw0 + 6 + minRight > rx && (hlFs > 13 || mFs > 12 || hmGap > 5)) {
+      if (hlFs > 13) hlFs--;
+      else if (mFs > 12) mFs--;
+      else hmGap = 5;
+      tw0 = measureW('700 ' + hlFs + 'px ' + FONT_DISPLAY, hl);
+      mw0 = measureW('700 ' + mFs + 'px ' + FONT_SANS, mLabel);
+    }
     text(hl, I.x + 14, topY, hlFs, '#FFFFFF', 'left', 'display', '700');
-    const tw0 = measureW('700 ' + hlFs + 'px ' + FONT_DISPLAY, hl);
-    text(mLabel, I.x + 22 + tw0, topY, mFs, '#F7CF62', 'left', 'sans', '700');
-    const leftEnd = I.x + 22 + tw0 + measureW('700 ' + mFs + 'px ' + FONT_SANS, mLabel) + 8;
+    text(mLabel, I.x + 14 + tw0 + hmGap, topY, mFs, '#F7CF62', 'left', 'sans', '700');
+    const leftEnd = I.x + 14 + tw0 + hmGap + mw0 + 6;
     const bw = I.w - 28, bx = I.x + 14, by = I.y + I.h - (big ? 13 : 14);
     ctx.fillStyle = '#0B2227'; rr(ctx, bx, by, bw, 7, 3.5); ctx.fill();
     let lg = GRAD_CACHE.stripFill;
     if (!lg) { lg = ctx.createLinearGradient(bx, 0, bx + bw, 0); lg.addColorStop(0, '#4FC3D9'); lg.addColorStop(0.5, '#F2A541'); lg.addColorStop(1, '#FF4A2B'); GRAD_CACHE.stripFill = lg; }
     ctx.fillStyle = lg; rr(ctx, bx, by, Math.max(7, bw * frac), 7, 3.5); ctx.fill();
-    const rx = I.x + I.w - 14;
-    const identity = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : era.name;
-    const tier = teachesHeat() && !boiling ? (heatWord(S.heat)||'Cool') : '';
-    const maxRightW = Math.max(48, rx - leftEnd);
+    const maxRightW = Math.max(0, rx - leftEnd);
     let rfs = big ? 16 : 14;
     let rShown;
     if (S.mode === 'daily' && dailyPureEligible() && !tier) {
@@ -6140,7 +6434,10 @@ function drawInfo(now) {
         if (measureW('700 '+rfs+'px '+FONT_DISPLAY,rShown)>maxRightW) rShown = S.mode === 'classic' ? number : (tier || number);
       }
     }
-    text(rShown, rx, I.y + (big ? 15 : 13), rfs, '#FFFFFF', 'right', 'display', '700');
+    UI.infoAbbrev = !!(identity && !rShown.includes(identity));
+    if (measureW('700 ' + rfs + 'px ' + FONT_DISPLAY, rShown) <= maxRightW + 0.5) {
+      text(rShown, rx, I.y + (big ? 15 : 13), rfs, '#FFFFFF', 'right', 'display', '700');
+    }
     const row2Y = I.y + (big ? 38 : 33);
     const maxRowW = I.w - 28;
     if (S.mode === 'daily') {
@@ -6200,8 +6497,27 @@ function drawInfo(now) {
         text(line, I.x + 14, row2Y, lfs, '#E2DDD0', 'left', 'sans');
         if (ckpt) text(ckpt, rx, row2Y, cfs, '#F7CF62', 'right', 'sans', '700', false);
       } else {
-        for (; lfs > 12; lfs--) { if (measureW(lfs + 'px ' + FONT_SANS, line) <= maxRowW) break; }
-        text(line, I.x + 14, row2Y, lfs, '#E2DDD0', 'left', 'sans');
+        const rowCands = [line];
+        if (S.mode === 'springs') {
+          const act = springsAct(S.springs || 0), rem = Math.max(0, 47 - Math.min(47, S.springs || 0));
+          const roman = ['', 'I', 'II', 'III'][act];
+          rowCands.push(line.replace(/^Springs(?:\s*·\s*(?:Gentle|Brisk))?\s*·\s*/, ''));
+          rowCands.push('Act ' + roman + ' · ' + (rem > 0 ? rem + ' left' : 'All flowing'));
+          rowCands.push(rem > 0 ? rem + ' left' : 'All flowing');
+        } else if (S.mode === 'classic') {
+          rowCands.push(line.replace(/^Classic(?:\s*·\s*(?:Gentle|Brisk))?\s*·\s*/, ''));
+          rowCands.push('Lines ' + S.groups);
+        }
+        let chosenLine = rowCands[rowCands.length - 1];
+        outerRow2: for (let ci = 0; ci < rowCands.length; ci++) {
+          const cand = rowCands[ci];
+          for (let f = big ? 16 : 14; f >= 12; f--) {
+            if (measureW(f + 'px ' + FONT_SANS, cand) <= maxRowW) {
+              chosenLine = cand; lfs = f; break outerRow2;
+            }
+          }
+        }
+        text(chosenLine, I.x + 14, row2Y, lfs, '#E2DDD0', 'left', 'sans');
       }
     }
   }
@@ -10066,6 +10382,7 @@ function fillOver(silent = false) {
     scoreWrap.classList.toggle('long', scoreStr.length >= 7);
     scoreWrap.classList.toggle('extended', scoreStr.length >= 9);
     $('ov-score').textContent = scoreStr;
+    fitOverScore();
     let countDur = 0;
     if (silent) { cancelCountUp(); $('ov-count').textContent = scoreStr; }
     else countDur = countUp($('ov-count'), S.score);
@@ -11537,6 +11854,15 @@ function updateHud() {
   $('b-sound').setAttribute('aria-pressed', String(on)); $('b-sound').setAttribute('aria-label', on ? 'Sound on' : 'Sound off');
   $('snd-wave').style.display = on ? '' : 'none';
   const sl = $('snd-slash'); if (sl) sl.style.display = on ? 'none' : '';
+  fitHud();
+  const hudEl = $('hud');
+  if (LAY && hudEl && hudEl.classList.contains('on')) {
+    const nextHudH = hudEl.offsetHeight || 64;
+    if (Math.abs(nextHudH - LAY.hud) > 0.5) {
+      if (UI.drag || UI.boardPress) UI.pendingReflow = true;
+      else { UI.pendingReflow = false; resize(); }
+    }
+  }
 }
 let tickerI = 0;
 function savedClassicRun() {
@@ -13042,6 +13368,7 @@ function cancelBoardPress(opts = null) {
   const release = !(opts && opts.release === false);
   if (release && bp.id != null) { try { cv.releasePointerCapture(bp.id); } catch (_) {} }
   dirty = true;
+  flushPendingReflow();
   return true;
 }
 function boardPressMatches(bp, p) {
@@ -13059,10 +13386,11 @@ function endBoardPress(e, cancel) {
   if (!bp || (e && e.pointerId !== bp.id)) return false;
   UI.boardPress = null;
   if (bp.id != null) { try { cv.releasePointerCapture(bp.id); } catch (_) {} }
-  if (cancel || !e || e.button !== 0) { dirty = true; return true; }
+  if (cancel || !e || e.button !== 0) { dirty = true; flushPendingReflow(); return true; }
   const p = pt(e);
-  if (!boardPressMatches(bp, p)) { dirty = true; return true; }
+  if (!boardPressMatches(bp, p)) { dirty = true; flushPendingReflow(); return true; }
   doPlace(bp.slot, bp.r, bp.c);
+  flushPendingReflow();
   return true;
 }
 function cancelDrag(opts = null) {
@@ -13085,6 +13413,7 @@ function cancelDrag(opts = null) {
     }
     dirty = true;
   }
+  flushPendingReflow();
 }
 // Shared cancel-current-aim operation for Escape, Android Back, and board Gamepad B (W4-S2-04 / CD-WF4-09):
 // releases capture, clears drag/ghost/selection, and transfers the live visual pose into a return flight.
@@ -13266,7 +13595,15 @@ cv.addEventListener('pointerdown', e => {
       return;
     }
   }
-  if (!cell && (UI.sel >= 0 || UI.ghost)) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; announce('Selection cleared.', { replace: true }); dirty = true; }
+  if (!cell && (UI.sel >= 0 || UI.ghost)) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; announce('Selection cleared.', { replace: true }); dirty = true; return; }
+  if (!cell && LAY && !LAY.land && LAY.info && UI.infoAbbrev && S.mode !== 'trail'
+      && p.x >= LAY.info.x && p.x <= LAY.info.x + LAY.info.w && p.y >= LAY.info.y && p.y <= LAY.info.y + LAY.info.h) {
+    const fullName = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : ERAS[S.era].name;
+    const sub = S.mode === 'springs'
+      ? ('Act ' + ['', 'I', 'II', 'III'][springsAct(S.springs || 0)] + ' · ' + goalText())
+      : (ERAS[S.era].years + ' · ' + goalText());
+    toast(fullName, sub, 3200);
+  }
 });
 cv.addEventListener('pointermove', e => {
   const p = pt(e), bp = UI.boardPress;
@@ -13342,13 +13679,13 @@ function endDrag(e, cancel) {
   cv.style.cursor = '';
   if (d.id != null) { try { cv.releasePointerCapture(d.id); } catch (_) {} }
   const t = S.tray[d.slot];
-  if (!t) { UI.ghost = null; dirty = true; return; }
+  if (!t) { UI.ghost = null; dirty = true; flushPendingReflow(); return; }
   if (!d.moved) {
-    if (cancel) { dirty = true; return; }
+    if (cancel) { dirty = true; flushPendingReflow(); return; }
     if (d.touch && !SAVE.settings.tapPlace) dragHint(d.slot);
     else if (UI.sel === d.slot) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; announce('Selection cleared.', { replace: true }); }
     else selectSlot(d.slot, false, d.touch ? 'touch' : 'mouse');
-    dirty = true; return;
+    dirty = true; flushPendingReflow(); return;
   }
   let dropPt = null;
   if (!cancel && e) { dropPt = pt(e); d.x = dropPt.x; d.y = dropPt.y; } // drop where the finger lifts, not at the last frame's move
@@ -13356,7 +13693,7 @@ function endDrag(e, cancel) {
   const gh = (cancel || returning) ? null : dragGhost(d);
   if (!cancel) UI.ghost = gh;
   const liveBody = dragBody(d, performance.now());
-  if (gh && gh.valid) { doPlace(d.slot, gh.r, gh.c); return; }
+  if (gh && gh.valid) { doPlace(d.slot, gh.r, gh.c); flushPendingReflow(); return; }
   UI.ghost = null;
   const pPan = gh ? (gh.c + PIECES[t.id].wd / 2 - 4.5) / 4.5 * 0.55 : 0;
   if (gh) sfx('invalid', { src: 'drag', pan: pPan });
@@ -13372,6 +13709,7 @@ function endDrag(e, cancel) {
   } else {
     dirty = true;
   }
+  flushPendingReflow();
 }
 cv.addEventListener('pointerup', e => { if (!endBoardPress(e, false)) endDrag(e, false); });
 cv.addEventListener('pointercancel', e => { if (!endBoardPress(e, true)) endDrag(e, true); });
@@ -14132,7 +14470,23 @@ const discardedRuns = bootLocked ? [] : dropBadRuns();
 wireDom();
 document.documentElement.classList.toggle('android', IS_ANDROID); // keeps controls out of the Back-gesture edge strips (CSS --edge-guard)
 checkPadConnected();
-if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('700 20px Fraunces'), document.fonts.load('900 20px Fraunces')]).then(() => { dirty = true; }, () => {});
+if (document.fonts) {
+  const onFontsLoaded = () => {
+    TEXT_W_CACHE.clear();
+    fitHud();
+    if (S.scene === 'over') fitOverScore();
+    resize(true);
+    dirty = true;
+  };
+  if (document.fonts.load) {
+    Promise.all([
+      document.fonts.load('700 20px Fraunces'),
+      document.fonts.load('800 20px Fraunces'),
+      document.fonts.load('900 20px Fraunces'),
+    ]).then(onFontsLoaded, () => {});
+  }
+  if (document.fonts.ready) document.fonts.ready.then(onFontsLoaded, () => {});
+}
 loadArtFor('title');
 applySettings();
 showScene('title');
