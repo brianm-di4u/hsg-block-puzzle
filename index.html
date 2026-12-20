@@ -409,7 +409,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .ov-trail-goal{margin:10px 0 6px;padding:10px 12px;border-radius:var(--radius-md);border:2px solid var(--brass-ink);background:var(--color-surface);color:var(--color-text);font-family:var(--font-display);font-weight:700;font-size:1.08em;text-align:center;line-height:1.3}
 .ov-trail-goal[hidden],.big-score[hidden],.newbest[hidden],#ov-era[hidden],.ov-recovery[hidden]{display:none}
 .ov-recovery{margin:4px 0 0;text-align:center;font-size:.86em;font-weight:700;color:var(--color-highlight);line-height:1.3}
-.ov-hero{position:relative;width:100%;height:118px;margin:12px 0 8px;padding:0;border-radius:10px;border:1.5px solid rgba(201,162,63,.65);background:#1F5F6B center 72%/cover no-repeat;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);display:none;overflow:hidden;cursor:pointer}
+.ov-hero{position:relative;width:100%;height:118px;margin:12px 0 8px;padding:0;border-radius:10px;border:1.5px solid rgba(201,162,63,.65);background:#1F5F6B center 72%/cover no-repeat;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);display:none;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ov-hero::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);border-radius:inherit}
+.ov-hero-cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 @media (max-height:580px){
   #sc-over .panel,#sc-win .panel{padding:12px 14px}
   #sc-over .panel-foot,#sc-win .panel-foot{margin-top:8px;padding-top:8px;gap:6px}
@@ -470,7 +472,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .ov-hero.on{display:block}
 .ov-hero:hover{border-color:#F7CF62}
 .ov-hero:active:not(:disabled){transform:none}
-.ov-hero-tag{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:rgba(8,24,28,.9);color:#F4F2EC;border:1px solid rgba(240,207,117,.6);font-size:.75em;font-weight:700;letter-spacing:.02em;pointer-events:none}
+.ov-hero-tag{position:absolute;z-index:1;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:rgba(8,24,28,.9);color:#F4F2EC;border:1px solid rgba(240,207,117,.6);font-size:.75em;font-weight:700;letter-spacing:.02em;pointer-events:none}
 .ov-hero-tag svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #b-ovundo{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;border-color:var(--brass-ink);font-weight:700}
 #b-ovundo .undo-cost{font-size:.86em;font-weight:700;color:var(--color-highlight)}
@@ -580,7 +582,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .card .yr{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-weight:400;font-style:italic;font-size:.84em;letter-spacing:.06em;color:var(--color-muted)}
 .card ul{margin:6px 0;padding-left:18px}
 .card .pic{position:relative;height:82px;margin:-12px -12px 8px;border-radius:4px 4px 0 0;background:#1F5F6B center 60%/cover no-repeat;overflow:hidden}
-.card .pic-btn{display:block;width:calc(100% + 24px);height:88px;min-height:88px;margin:-12px -12px 8px;padding:0;border:none;border-bottom:1.5px solid rgba(201,162,63,.55);border-radius:4px 4px 0 0;background:#1F5F6B;position:relative;overflow:hidden;cursor:pointer}
+.card .pic-btn{display:block;width:calc(100% + 24px);height:88px;min-height:88px;margin:-12px -12px 8px;padding:0;border:none;border-bottom:1.5px solid rgba(201,162,63,.55);border-radius:4px 4px 0 0;background:#1F5F6B;position:relative;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .card .pic-btn:hover{border-bottom-color:var(--color-primary)}
 .card .pic-btn:focus-visible,:root.pad-nav .card .pic-btn:focus{outline:3px solid #7ADCC9;outline-offset:-5px}
 .card .pic-btn:focus-visible::after,:root.pad-nav .card .pic-btn:focus::after{content:"";position:absolute;inset:0;pointer-events:none;border:2px solid #08181C;box-shadow:inset 0 0 0 6px rgba(8,24,28,.86);border-radius:4px 4px 0 0}
@@ -979,7 +981,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <div class="ov-trail-goal" id="ov-trail-goal" hidden></div>
       <p class="ov-recovery" id="ov-recovery" hidden></p>
       <div class="share-row" id="ov-share-row" hidden></div>
-      <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span id="ov-hero-txt">View postcard</span></span></button>
+      <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><canvas class="ov-hero-cv" id="ov-hero-cv" width="320" height="200" aria-hidden="true"></canvas><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span id="ov-hero-txt">View postcard</span></span></button>
       <p class="muted" id="ov-era" style="margin:6px 0 0"></p>
       <p class="muted" id="ov-tip" style="margin:8px 0 0"></p>
       <dl class="grid2" id="ov-stats"></dl>
@@ -4441,8 +4443,222 @@ const FONT_SANS = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
 const ART_FILES = ['tile-1', 'tile-2', 'tile-3', 'tile-4', 'tile-5', 'tile-6', 'tile-7', 'tile-8',
   'era-ancient', 'era-frontier', 'era-gilded-spa', 'era-roaring', 'era-midcentury', 'era-revival', 'era-modern', 'title-hero'];
 const BACKDROP_LRU_MAX = 2; // <=2 decoded 1600x1000 backdrops resident in VRAM (~12.2 MB vs 48.8 MB, CD-WF3-01 / W6-S6-01)
-const ART = { on: !/[?&]art=0/.test(location.search), img: {}, decoded: new Set(), lru: [], activeBackdrop: '', lastEraPainted: '', paintedBackdrop: '', paintedEra: '', paintedState: 'idle', requests: {}, loading: 0, failed: [], fallbackDraws: 0 };
+const THUMB_W = 320, THUMB_H = 200; // reusable downsampled preview surfaces for gallery cards & result hero (W3-S4-05 / W6-S6-13)
+const ART = { on: !/[?&]art=0/.test(location.search), img: {}, decoded: new Set(), lru: [], thumbs: {}, thumbQueue: [], thumbDecode: null, thumbToken: 0, activeBackdrop: '', lastEraPainted: '', paintedBackdrop: '', paintedEra: '', paintedState: 'idle', requests: {}, loading: 0, failed: [], fallbackDraws: 0 };
+let cardsThumbObserver = null;
 function isTileArt(name) { return /^tile-/.test(name); }
+function backdropAssetKey(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  const m = raw.match(/(?:^|[/("'])assets\/((?:era-[a-z-]+|title-hero))\.webp(?=[?#)"']|$)/i);
+  return m ? m[1].toLowerCase() : '';
+}
+function captureThumb(name, srcImg) {
+  if (!ART.on || !name || !/^era-/.test(name) || !srcImg || !(srcImg.naturalWidth > 0 && srcImg.naturalHeight > 0)) return null;
+  if (ART.thumbs[name]) return ART.thumbs[name];
+  const cvT = document.createElement('canvas');
+  cvT.width = THUMB_W;
+  cvT.height = THUMB_H;
+  const g = cvT.getContext('2d');
+  if (g) {
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(srcImg, 0, 0, cvT.width, cvT.height);
+  }
+  ART.thumbs[name] = cvT;
+  return cvT;
+}
+function paintThumbCanvas(cvEl, name, eraId) {
+  if (!cvEl) return false;
+  const g = cvEl.getContext('2d');
+  if (!g) return false;
+  let src = ART.thumbs[name];
+  if (!src && artReady(name)) src = captureThumb(name, ART.img[name]);
+  if (src) {
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.clearRect(0, 0, cvEl.width, cvEl.height);
+    g.drawImage(src, 0, 0, cvEl.width, cvEl.height);
+    cvEl.dataset.thumbState = 'ready';
+    return true;
+  }
+  if (typeof drawEraFallbackCanvas === 'function' && eraId) drawEraFallbackCanvas(cvEl, eraId);
+  cvEl.dataset.thumbState = 'pending';
+  return false;
+}
+function refreshThumbCanvases(name) {
+  if (!name || !ART.thumbs[name]) return;
+  for (const cvEl of document.querySelectorAll('#cards-era canvas.pic-img, #ov-hero-cv')) {
+    if (cvEl.dataset.thumb === name) paintThumbCanvas(cvEl, name, cvEl.dataset.eraId || '');
+  }
+}
+function cancelThumbQueue() {
+  ART.thumbToken++;
+  ART.thumbQueue.length = 0;
+  if (ART.thumbDecode) {
+    const cur = ART.thumbDecode;
+    ART.thumbDecode = null;
+    try { cur.img.src = ''; } catch {}
+  }
+  if (cardsThumbObserver) {
+    try { cardsThumbObserver.disconnect(); } catch {}
+    cardsThumbObserver = null;
+  }
+}
+function queueThumbPreview(name) {
+  if (!ART.on || !name || isTileArt(name) || ART.failed.includes(name)) return;
+  if (ART.thumbs[name]) { refreshThumbCanvases(name); return; }
+  if (artReady(name)) { captureThumb(name, ART.img[name]); refreshThumbCanvases(name); return; }
+  if (ART.thumbDecode && ART.thumbDecode.name === name) return;
+  if (!ART.thumbQueue.includes(name)) ART.thumbQueue.push(name);
+  pumpThumbQueue();
+}
+function pumpThumbQueue() {
+  if (!ART.on || ART.thumbDecode || !ART.thumbQueue.length || (typeof UI !== 'undefined' && UI.lightbox) || ART.loading > 0) return;
+  if (typeof S !== 'undefined' && S.scene !== 'cards' && S.scene !== 'over') return;
+  if (typeof S !== 'undefined' && S.scene === 'cards') {
+    const sec = document.getElementById('sec-eras');
+    if (sec && sec.hidden) return;
+  }
+  while (ART.thumbQueue.length) {
+    const name = ART.thumbQueue.shift();
+    if (!name || isTileArt(name) || ART.failed.includes(name)) continue;
+    if (ART.thumbs[name]) { refreshThumbCanvases(name); continue; }
+    if (artReady(name)) { captureThumb(name, ART.img[name]); refreshThumbCanvases(name); continue; }
+    // Keep <=1 resident full-size backdrop while 1 temporary source decodes into a 320x200 thumbnail (total <=2).
+    trimBackdropsTo(BACKDROP_LRU_MAX - 1, ART.activeBackdrop, activeHoldBackdrop());
+    const token = ART.thumbToken;
+    const im = new Image();
+    ART.thumbDecode = { name, img: im, token };
+    ART.requests[name] = (ART.requests[name] || 0) + 1;
+    im.src = 'assets/' + name + '.webp';
+    im.decode().then(() => {
+      if (token === ART.thumbToken && ART.thumbDecode && ART.thumbDecode.img === im) {
+        ART.decoded.add(name);
+        captureThumb(name, im);
+        refreshThumbCanvases(name);
+      }
+      if (ART.thumbDecode && ART.thumbDecode.img === im) ART.thumbDecode = null;
+      im.src = '';
+      setTimeout(pumpThumbQueue, 0);
+    }, () => {
+      const wasActive = token === ART.thumbToken && ART.thumbDecode && ART.thumbDecode.img === im;
+      if (ART.thumbDecode && ART.thumbDecode.img === im) ART.thumbDecode = null;
+      im.src = '';
+      if (wasActive) markArtFailed(name);
+      setTimeout(pumpThumbQueue, 0);
+    });
+    return;
+  }
+}
+function observeEraThumbs() {
+  if (cardsThumbObserver) {
+    try { cardsThumbObserver.disconnect(); } catch {}
+    cardsThumbObserver = null;
+  }
+  if (!ART.on || (typeof S !== 'undefined' && S.scene !== 'cards') || (typeof UI !== 'undefined' && UI.lightbox)) return;
+  const sec = document.getElementById('sec-eras');
+  if (sec && sec.hidden) return;
+  const pending = [...document.querySelectorAll('#cards-era canvas.pic-img')].filter(cvEl => {
+    const name = cvEl.dataset.thumb || '';
+    if (!name || ART.failed.includes(name)) return false;
+    if (ART.thumbs[name] || artReady(name)) { paintThumbCanvas(cvEl, name, cvEl.dataset.eraId || ''); return false; }
+    return true;
+  });
+  if (!pending.length) return;
+  const pb = document.querySelector('#sc-cards .panel-body');
+  if (typeof IntersectionObserver === 'function' && pb) {
+    cardsThumbObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const cvEl = entry.target;
+        const name = cvEl.dataset.thumb || '';
+        if (cardsThumbObserver) cardsThumbObserver.unobserve(cvEl);
+        if (name) queueThumbPreview(name);
+      }
+    }, { root: pb, rootMargin: '120px 0px', threshold: 0.01 });
+    const pbRect = pb.getBoundingClientRect();
+    for (const cvEl of pending) {
+      const r = cvEl.getBoundingClientRect();
+      if (r.height > 0 && r.bottom >= pbRect.top - 120 && r.top <= pbRect.bottom + 120) {
+        queueThumbPreview(cvEl.dataset.thumb || '');
+      } else {
+        cardsThumbObserver.observe(cvEl);
+      }
+    }
+  } else {
+    for (const cvEl of pending) queueThumbPreview(cvEl.dataset.thumb || '');
+  }
+}
+function fullSizeArtBindings() {
+  const cacheKeys = Object.keys(ART.img).filter(k => !isTileArt(k));
+  const cacheReadyKeys = cacheKeys.filter(k => ART.img[k] && ART.img[k].ok);
+  const cacheLoadingKeys = cacheKeys.filter(k => ART.img[k] && !ART.img[k].done);
+  const domSources = [];
+  const domDetails = [];
+  for (const im of document.querySelectorAll('img')) {
+    const key = backdropAssetKey(im.getAttribute('src') || '') || backdropAssetKey(im.currentSrc || im.src || '');
+    if (key) {
+      domSources.push(key);
+      domDetails.push({
+        id: im.id || '',
+        cls: im.className || '',
+        key,
+        complete: !!im.complete,
+        naturalWidth: im.naturalWidth || 0,
+        naturalHeight: im.naturalHeight || 0,
+      });
+    }
+  }
+  const cssSources = [];
+  const cssDetails = [];
+  for (const el of document.querySelectorAll('#ov-hero, .pic, .ov-hero, [style*="webp"]')) {
+    const k1 = backdropAssetKey(el.style && el.style.backgroundImage || '');
+    let k2 = '';
+    if (!k1) {
+      const bg = getComputedStyle(el).backgroundImage;
+      if (bg && bg !== 'none') k2 = backdropAssetKey(bg);
+    }
+    const key = k1 || k2;
+    if (key) {
+      cssSources.push(key);
+      cssDetails.push({ id: el.id || '', cls: el.className || '', key });
+    }
+  }
+  const thumbDecodeActive = ART.thumbDecode ? ART.thumbDecode.name : '';
+  const distinctFullSizeSources = [...new Set([
+    ...cacheKeys,
+    ...(thumbDecodeActive ? [thumbDecodeActive] : []),
+    ...domSources,
+    ...cssSources,
+  ])];
+  const thumbs = {};
+  for (const [k, cvT] of Object.entries(ART.thumbs)) {
+    if (cvT) thumbs[k] = { width: cvT.width, height: cvT.height };
+  }
+  const domThumbCanvases = [...document.querySelectorAll('#cards-era canvas.pic-img, #ov-hero-cv')].map(c => ({
+    id: c.id || '',
+    thumb: c.dataset.thumb || '',
+    state: c.dataset.thumbState || '',
+    width: c.width,
+    height: c.height,
+  }));
+  return {
+    distinctFullSizeSources,
+    distinctFullSizeCount: distinctFullSizeSources.length,
+    cacheKeys,
+    cacheReadyKeys,
+    activeDecodeCount: cacheLoadingKeys.length + (thumbDecodeActive ? 1 : 0) + domDetails.filter(d => !d.complete).length,
+    thumbDecodeActive,
+    thumbQueueLength: ART.thumbQueue.length,
+    domSources,
+    domDetails,
+    cssSources,
+    cssDetails,
+    thumbs,
+    thumbCount: Object.keys(thumbs).length,
+    domThumbCanvases,
+  };
+}
 function touchBackdrop(name) {
   const i = ART.lru.indexOf(name);
   if (i >= 0) ART.lru.splice(i, 1);
@@ -4469,8 +4685,9 @@ function lightboxBackdrop() {
   const e = ERAS[k];
   return e ? ('era-' + e.id) : '';
 }
-function evictBackdrops(keepA = '', keepB = '', keepC = '') {
-  while (ART.lru.length > BACKDROP_LRU_MAX) {
+function trimBackdropsTo(maxCount, keepA = '', keepB = '', keepC = '') {
+  const limit = Math.max(0, maxCount | 0);
+  while (ART.lru.length > limit) {
     let idx = -1;
     for (let i = 0; i < ART.lru.length; i++) {
       const n = ART.lru[i];
@@ -4478,17 +4695,49 @@ function evictBackdrops(keepA = '', keepB = '', keepC = '') {
       const im = ART.img[n];
       if (!im || im.done) { idx = i; break; }
     }
+    if (idx < 0) {
+      for (let i = 0; i < ART.lru.length; i++) {
+        const n = ART.lru[i];
+        if (n === keepA || n === keepB || n === keepC) continue;
+        const im = ART.img[n];
+        if (im && !im.critical) { idx = i; break; }
+      }
+    }
     if (idx < 0) break;
     const victim = ART.lru.splice(idx, 1)[0];
     const old = ART.img[victim];
-    if (old) { old.src = ''; old.ok = false; }
+    if (old) {
+      if (old.ok && typeof S !== 'undefined' && (S.scene === 'cards' || S.scene === 'over' || (typeof UI !== 'undefined' && UI.lightbox))) captureThumb(victim, old);
+      if (!old.done) old.aborted = true;
+      old.src = '';
+      old.ok = false;
+    }
     delete ART.img[victim];
   }
+}
+function evictBackdrops(keepA = '', keepB = '', keepC = '') {
+  trimBackdropsTo(BACKDROP_LRU_MAX, keepA, keepB, keepC);
+}
+function releaseBackdrop(name) {
+  if (!name || isTileArt(name)) return;
+  const old = ART.img[name];
+  if (old) {
+    if (old.ok && typeof S !== 'undefined' && (S.scene === 'cards' || S.scene === 'over' || (typeof UI !== 'undefined' && UI.lightbox))) captureThumb(name, old);
+    if (!old.done) old.aborted = true;
+    old.src = '';
+    old.ok = false;
+    delete ART.img[name];
+  }
+  const li = ART.lru.indexOf(name);
+  if (li >= 0) ART.lru.splice(li, 1);
 }
 function markArtFailed(name) {
   if (!name || !ART_FILES.includes(name)) return;
   if (!ART.failed.includes(name)) ART.failed.push(name);
   if (isTileArt(name)) return;
+  delete ART.thumbs[name];
+  const qi = ART.thumbQueue.indexOf(name);
+  if (qi >= 0) ART.thumbQueue.splice(qi, 1);
   const old = ART.img[name];
   if (old) {
     old.ok = false;
@@ -4520,16 +4769,31 @@ function loadArt(name, critical = true) {
     return;
   }
   if (!tile) evictBackdrops(name, ART.activeBackdrop, activeHoldBackdrop());
-  const im = new Image(); ART.img[name] = im; im.ok = false; im.done = false; im.failed = false; im.critical = critical; if (critical) ART.loading++;
+  const im = new Image(); ART.img[name] = im; im.ok = false; im.done = false; im.failed = false; im.aborted = false; im.critical = critical; if (critical) ART.loading++;
   ART.requests[name] = (ART.requests[name] || 0) + 1;
   im.src = 'assets/' + name + '.webp';
-  im.decode().then(() => { if (ART.img[name] === im) { im.ok = true; ART.decoded.add(name); } }, () => { im.failed = true; if (!ART.failed.includes(name)) ART.failed.push(name); })
+  im.decode().then(() => {
+    if (ART.img[name] === im && !im.aborted) {
+      im.ok = true;
+      ART.decoded.add(name);
+      if (!tile && typeof S !== 'undefined' && (S.scene === 'cards' || S.scene === 'over' || (typeof UI !== 'undefined' && UI.lightbox))) {
+        captureThumb(name, im);
+        refreshThumbCanvases(name);
+      }
+    }
+  }, () => {
+    if (im.aborted) return;
+    im.failed = true;
+    if (!ART.failed.includes(name)) ART.failed.push(name);
+  })
     .finally(() => {
       im.done = true;
       if (im.critical) ART.loading = Math.max(0, ART.loading - 1);
       if (tile) {
         invalidateTileCode(name.slice(5)); // per-code invalidation eliminates 8x boot thrash (CD-WF3-02)
         if (!tileArtPending() && spriteCache.size < 19) scheduleWarmSprites();
+      } else if (im.aborted) {
+        evictBackdrops(ART.activeBackdrop, activeHoldBackdrop(), lightboxBackdrop());
       } else if (im.ok && ART.img[name] === im) {
         if (name === ART.activeBackdrop && name !== 'title-hero') ART.lastEraPainted = name;
         evictBackdrops(ART.activeBackdrop, activeHoldBackdrop(), lightboxBackdrop());
@@ -4541,6 +4805,7 @@ function loadArt(name, critical = true) {
         evictBackdrops(ART.activeBackdrop, activeHoldBackdrop(), lightboxBackdrop());
         bgKey = '';
       }
+      if (!tile && ART.thumbQueue.length) setTimeout(pumpThumbQueue, 0);
       dirty = true;
     });
 }
@@ -10872,13 +11137,19 @@ function fillOver(silent = false) {
   const ovTrailBtn = $('b-ov-trail');
   if (ovTrailBtn) ovTrailBtn.style.display = trail ? '' : 'none';
   $('b-again').textContent = trail ? 'Try again' : 'Play again';
-  const hero = $('ov-hero'), curEraId = eraId(), eraName = 'era-' + curEraId;
+  const hero = $('ov-hero'), heroCv = $('ov-hero-cv'), curEraId = eraId(), eraName = 'era-' + curEraId;
   const heroOk = ART.on && !ART.failed.includes(eraName);
   hero.classList.toggle('on', heroOk);
+  hero.style.backgroundImage = '';
   if (heroOk) {
-    if (!artReady(eraName)) loadArt(eraName, false);
-    hero.style.backgroundImage = 'url("assets/' + eraName + '.webp")';
-    hero.style.backgroundPosition = (ERA_CROP[curEraId] || ERA_CROP.ancient).hero;
+    const pos = (ERA_CROP[curEraId] || ERA_CROP.ancient).hero;
+    hero.style.backgroundPosition = pos;
+    if (heroCv) {
+      heroCv.style.objectPosition = pos;
+      heroCv.dataset.thumb = eraName;
+      heroCv.dataset.eraId = curEraId;
+      if (!paintThumbCanvas(heroCv, eraName, curEraId) && !ART.img[eraName]) queueThumbPreview(eraName);
+    }
     const heroIdx = Math.max(0, ERAS.findIndex(e => e.id === curEraId));
     const heroEra = ERAS[heroIdx] || ERAS[0];
     const heroPreview = heroIdx > eraReached();
@@ -10890,8 +11161,8 @@ function fillOver(silent = false) {
       ? 'Preview ' + heroEra.name + ' painting (unlocks at ' + heroEra.at.toLocaleString('en-US') + ' points in Classic)'
       : 'View ' + heroEra.name + ' postcard full size');
   } else {
-    hero.style.backgroundImage = '';
     hero.style.backgroundPosition = '';
+    if (heroCv) { heroCv.dataset.thumb = ''; heroCv.dataset.eraId = ''; heroCv.dataset.thumbState = ''; }
     hero.dataset.era = '';
     hero.dataset.preview = '';
   }
@@ -11342,12 +11613,13 @@ function syncFailedEraUi(eraName) {
       if (wasFocused && card.focus) card.focus({ preventScroll: true });
     }
   }
-  const hero = $('ov-hero');
+  const hero = $('ov-hero'), heroCv = $('ov-hero-cv');
   if (hero && hero.classList.contains('on') && ERAS[+hero.dataset.era]?.id === id) {
     const wasFocused = document.activeElement === hero;
     hero.classList.remove('on');
     hero.style.backgroundImage = '';
     hero.style.backgroundPosition = '';
+    if (heroCv) { heroCv.dataset.thumb = ''; heroCv.dataset.eraId = ''; heroCv.dataset.thumbState = ''; }
     if (wasFocused && $('b-again') && isVisibleControl($('b-again'))) $('b-again').focus({ preventScroll: true });
   }
   if (UI.lightbox) {
@@ -11375,15 +11647,23 @@ function renderLightbox() {
       if (seq !== lbRenderSeq) return;
       if (fb) fb.hidden = true;
       img.style.display = '';
+      captureThumb(eraName, img);
+      refreshThumbCanvases(eraName);
       const pb = $('sc-lightbox').querySelector('.panel-body'); if (pb) syncScrollCue(pb);
     };
     img.onerror = () => {
-      if (seq !== lbRenderSeq) return;
+      if (seq !== lbRenderSeq || !UI.lightbox) return;
       markArtFailed(eraName);
     };
     img.src = 'assets/' + eraName + '.webp';
     img.style.display = '';
-    if (img.decode) img.decode().catch(() => { if (seq === lbRenderSeq && UI.lightbox) markArtFailed(eraName); });
+    if (img.decode) img.decode().then(() => {
+      if (seq !== lbRenderSeq || !UI.lightbox) return;
+      captureThumb(eraName, img);
+      refreshThumbCanvases(eraName);
+    }, () => {
+      if (seq === lbRenderSeq && UI.lightbox) markArtFailed(eraName);
+    });
   } else {
     img.onload = null;
     img.onerror = null;
@@ -11405,11 +11685,13 @@ function openLightbox(eraIdx, fromEl = null) {
     settleCountUp();
     cancelEndCues();
   }
+  cancelThumbQueue();
   const list = lightboxEraList(eraIdx);
   const pos = Math.max(0, list.indexOf(eraIdx));
   const opener = fromEl || document.activeElement;
   const openerPb = opener && opener.closest ? opener.closest('.panel-body') : null;
-  UI.lightbox = { list, pos, from: opener, pb: openerPb, scrollTop: openerPb ? openerPb.scrollTop : 0 };
+  const openerCardId = opener && opener.dataset ? (opener.dataset.cardId || '') : '';
+  UI.lightbox = { list, pos, from: opener, cardId: openerCardId, pb: openerPb, scrollTop: openerPb ? openerPb.scrollTop : 0 };
   const st = renderLightbox();
   const sc = $('sc-lightbox');
   sc.classList.toggle('settled', reducedMotion());
@@ -11433,15 +11715,35 @@ function stepLightbox(delta) {
 }
 function closeLightbox(restore = true) {
   const lb = UI.lightbox; if (!lb) return;
+  const closedEra = ERAS[lb.list[lb.pos]];
+  const closedName = closedEra ? ('era-' + closedEra.id) : '';
   UI.lightbox = null; overlayClosedAt = performance.now();
+  lbRenderSeq++;
+  const img = $('lb-img'), fb = $('lb-fallback');
+  if (img) {
+    img.onload = null;
+    img.onerror = null;
+    img.removeAttribute('src');
+    img.style.display = 'none';
+  }
+  if (fb) fb.hidden = true;
+  if (closedName && closedName !== ART.activeBackdrop && closedName !== activeHoldBackdrop()) {
+    releaseBackdrop(closedName);
+  }
+  evictBackdrops(ART.activeBackdrop, activeHoldBackdrop());
   $('sc-lightbox').classList.remove('on');
   syncInertness();
   syncTickerTimer();
   if (restore) {
     if (lb.pb && document.contains(lb.pb)) { lb.pb.scrollTop = lb.scrollTop || 0; syncScrollCue(lb.pb); }
     if (lb.from && lb.from.focus && document.contains(lb.from) && isVisibleControl(lb.from)) lb.from.focus({ preventScroll: true });
-    else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
+    else if (lb.cardId) {
+      const cardEl = document.querySelector('#cards-era article[data-card-id="' + lb.cardId + '"]');
+      if (cardEl && cardEl.focus) cardEl.focus({ preventScroll: true });
+      else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
+    } else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
+  if (S.scene === 'cards') observeEraThumbs();
 }
 function openFactView(levelId, fromEl = null) {
   const L = LEVELS.find(l => l.id === levelId);
@@ -12169,6 +12471,15 @@ function showScene(name, restoreEl = null) {
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
   const prev = S.scene;
+  if ((prev === 'cards' || prev === 'over') && name !== prev) {
+    cancelThumbQueue();
+    if (prev === 'cards' && name !== 'cards') evictBackdrops(ART.activeBackdrop, activeHoldBackdrop());
+    if (prev === 'over' && name !== 'over' && name !== 'cards') {
+      const hero = $('ov-hero'), heroCv = $('ov-hero-cv');
+      if (hero) hero.style.backgroundImage = '';
+      if (heroCv) { heroCv.dataset.thumb = ''; heroCv.dataset.eraId = ''; heroCv.dataset.thumbState = ''; }
+    }
+  }
   if (prev === 'cards' && name !== 'cards' && name !== 'over' && name !== 'win') {
     UI.freshCards.clear();
     UI.freshViewed = false;
@@ -13012,16 +13323,17 @@ function eraCardEl(k) {
       btn.type = 'button'; btn.className = 'pic-btn';
       btn.dataset.cardId = 'era:' + e.id;
       btn.setAttribute('aria-label', 'View ' + e.name + ' postcard full size');
-      const img = document.createElement('img');
-      img.className = 'pic-img';
-      img.alt = '';
-      img.decoding = 'async';
-      img.loading = 'eager';
-      img.src = 'assets/' + eraName + '.webp';
-      img.style.objectPosition = (ERA_CROP[e.id] || ERA_CROP.ancient).hero;
-      img.addEventListener('error', () => { markArtFailed(eraName); });
+      const cvThumb = document.createElement('canvas');
+      cvThumb.className = 'pic-img';
+      cvThumb.width = THUMB_W;
+      cvThumb.height = THUMB_H;
+      cvThumb.setAttribute('aria-hidden', 'true');
+      cvThumb.dataset.thumb = eraName;
+      cvThumb.dataset.eraId = e.id;
+      cvThumb.style.objectPosition = (ERA_CROP[e.id] || ERA_CROP.ancient).hero;
+      paintThumbCanvas(cvThumb, eraName, e.id);
       const badge = document.createElement('span'); badge.className = 'pic-badge'; badge.setAttribute('aria-hidden', 'true'); badge.textContent = 'View';
-      btn.append(img, badge);
+      btn.append(cvThumb, badge);
       btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openLightbox(k, btn); });
       el.appendChild(btn);
     } else if (ART.on && ART.failed.includes(eraName)) {
@@ -13054,6 +13366,9 @@ function setCardsFilter(cat = 'all') {
   }
   const pb = $('sc-cards') && $('sc-cards').querySelector('.panel-body');
   if (pb) { pb.scrollTop = 0; syncScrollCue(pb); }
+  const secEras = $('sec-eras');
+  if (secEras && secEras.hidden) cancelThumbQueue();
+  else if (S.scene === 'cards' && !UI.lightbox) observeEraThumbs();
 }
 function fillCards() {
   const ebox = $('cards-era'); ebox.innerHTML = '';
@@ -15060,25 +15375,68 @@ window.__game = {
       case 'clearFx': return FX.filter(f => f.type === 'ripple' || f.type === 'beam' || f.type === 'shard').map(f => ({ type: f.type, tint: f.tint || '', flicker: !!f.flicker, plank: !!f.plank }));
       case 'shakes': return FX.filter(f => f.type === 'shake').map(f => ({ dur: f.dur, amp: f.amp }));
       case 'fxList': return FX.filter(f => f.type === 'popup' || f.type === 'banner').map(f => ({ type: f.type, text: f.text, sub: f.sub || '', x: f.x || 0, y: f.y || 0, size: f.size || 0, level: f.level || 0, turn: f.turn ?? null, ac: f.ac ?? null, ar: f.ar ?? null }));
-      case 'art': return { on: ART.on, files: ART_FILES, loaded: [...ART.decoded], residentBackdrops: Object.keys(ART.img).filter(k => !isTileArt(k) && ART.img[k] && ART.img[k].ok), residentBackdropCount: Object.keys(ART.img).filter(k => !isTileArt(k)).length, requestedBackdrop: ART.activeBackdrop, paintedBackdrop: ART.paintedBackdrop, paintedEra: ART.paintedEra, paintedState: ART.paintedState, requests: { ...ART.requests }, fallbackDraws: ART.fallbackDraws, failed: ART.failed, loading: ART.loading, water: WATER.on, gl: !!WATER.gl, software: !!WATER.software, autoLite: PERF.autoLite, ripples: WATER.ripples.length };
+      case 'art': {
+        const inv = fullSizeArtBindings();
+        return {
+          on: ART.on,
+          files: ART_FILES,
+          loaded: [...ART.decoded],
+          residentBackdrops: inv.cacheReadyKeys,
+          residentBackdropCount: inv.cacheKeys.length,
+          distinctFullSizeSources: inv.distinctFullSizeSources,
+          distinctFullSizeCount: inv.distinctFullSizeCount,
+          activeDecodeCount: inv.activeDecodeCount,
+          thumbDecodeActive: inv.thumbDecodeActive,
+          thumbQueueLength: inv.thumbQueueLength,
+          domSources: inv.domSources,
+          domDetails: inv.domDetails,
+          cssSources: inv.cssSources,
+          cssDetails: inv.cssDetails,
+          thumbs: inv.thumbs,
+          thumbCount: inv.thumbCount,
+          domThumbCanvases: inv.domThumbCanvases,
+          requestedBackdrop: ART.activeBackdrop,
+          paintedBackdrop: ART.paintedBackdrop,
+          paintedEra: ART.paintedEra,
+          paintedState: ART.paintedState,
+          requests: { ...ART.requests },
+          fallbackDraws: ART.fallbackDraws,
+          failed: ART.failed,
+          loading: ART.loading,
+          water: WATER.on,
+          gl: !!WATER.gl,
+          software: !!WATER.software,
+          autoLite: PERF.autoLite,
+          ripples: WATER.ripples.length,
+        };
+      }
       case 'loadAllArt': ART_FILES.forEach(n => loadArt(n)); return ART.loading;
-      case 'perf': return {
-        callbacks: PERF.callbacks,
-        draws: PERF.draws,
-        waterDraws: PERF.waterDraws,
-        spriteAllocs: PERF.spriteAllocs,
-        spriteCount: spriteCache.size,
-        fxCount: FX.length,
-        maxFx: MAX_FX,
-        autoLite: PERF.autoLite,
-        slowWindows: PERF.slowWindows,
-        residentBackdrops: Object.keys(ART.img).filter(k => !isTileArt(k) && ART.img[k] && ART.img[k].ok),
-        residentBackdropCount: Object.keys(ART.img).filter(k => !isTileArt(k)).length,
-        beadGlowBytes: beadGlow ? beadGlow.width * beadGlow.height * 4 : 0,
-        beadGlowDims: beadGlow ? [beadGlow.width, beadGlow.height] : [0, 0],
-        waterSize: WATER.size || 0,
-        canvasReallocs: PERF.canvasReallocs,
-      };
+      case 'perf': {
+        const inv = fullSizeArtBindings();
+        return {
+          callbacks: PERF.callbacks,
+          draws: PERF.draws,
+          waterDraws: PERF.waterDraws,
+          spriteAllocs: PERF.spriteAllocs,
+          spriteCount: spriteCache.size,
+          fxCount: FX.length,
+          maxFx: MAX_FX,
+          autoLite: PERF.autoLite,
+          slowWindows: PERF.slowWindows,
+          residentBackdrops: inv.cacheReadyKeys,
+          residentBackdropCount: inv.cacheKeys.length,
+          distinctFullSizeSources: inv.distinctFullSizeSources,
+          distinctFullSizeCount: inv.distinctFullSizeCount,
+          activeDecodeCount: inv.activeDecodeCount,
+          domSources: inv.domSources,
+          cssSources: inv.cssSources,
+          thumbCount: inv.thumbCount,
+          beadGlowBytes: beadGlow ? beadGlow.width * beadGlow.height * 4 : 0,
+          beadGlowDims: beadGlow ? [beadGlow.width, beadGlow.height] : [0, 0],
+          waterSize: WATER.size || 0,
+          canvasReallocs: PERF.canvasReallocs,
+        };
+      }
       case 'canvasHash': { if (dirty) { draw(performance.now()); dirty = false; } const d = cv.toDataURL(); let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d.charCodeAt(i)) >>> 0; return h; }
       case 'pause': pauseGame(); return S.scene;
       case 'resume': showScene('game'); return S.scene;

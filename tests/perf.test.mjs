@@ -919,4 +919,273 @@ export const tests = [
       t.log('W3-P-N02 two-tab merge log: ' + JSON.stringify(log));
     },
   },
+  {
+    name: 'W3-S4-05 gallery_full_size_sources: cold 7-era gallery, filters, rapid lightbox & resume keep <=2 distinct full-size sources across cache, CSS & DOM',
+    async run(t) {
+      const origVp = t.viewport === 'mobile' ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      const inspectBindings = () => t.page.evaluate(() => {
+        const assetKey = raw => {
+          if (!raw || typeof raw !== 'string') return '';
+          const m = raw.match(/(?:^|[/("'])assets\/((?:era-[a-z-]+|title-hero))\.webp(?=[?#)"']|$)/i);
+          return m ? m[1].toLowerCase() : '';
+        };
+        const cacheKeys = Object.keys(ART.img).filter(k => !/^tile-/.test(k));
+        const cacheReady = cacheKeys.filter(k => ART.img[k] && ART.img[k].ok);
+        const cacheLoading = cacheKeys.filter(k => ART.img[k] && !ART.img[k].done);
+        const domDetails = [];
+        for (const im of document.querySelectorAll('img')) {
+          const key = assetKey(im.getAttribute('src') || '') || assetKey(im.currentSrc || im.src || '');
+          if (key) {
+            domDetails.push({
+              id: im.id || '',
+              cls: im.className || '',
+              key,
+              complete: !!im.complete,
+              naturalWidth: im.naturalWidth || 0,
+              naturalHeight: im.naturalHeight || 0,
+            });
+          }
+        }
+        const cssDetails = [];
+        for (const el of document.querySelectorAll('#ov-hero, .pic, .ov-hero, #sc-cards *, #sc-over *')) {
+          const k1 = assetKey(el.style && el.style.backgroundImage || '');
+          let k2 = '';
+          if (!k1) {
+            const bg = getComputedStyle(el).backgroundImage;
+            if (bg && bg !== 'none') k2 = assetKey(bg);
+          }
+          const key = k1 || k2;
+          if (key) cssDetails.push({ id: el.id || '', cls: el.className || '', key });
+        }
+        const thumbDecode = ART.thumbDecode ? ART.thumbDecode.name : '';
+        const distinct = [...new Set([
+          ...cacheKeys,
+          ...(thumbDecode ? [thumbDecode] : []),
+          ...domDetails.map(d => d.key),
+          ...cssDetails.map(d => d.key),
+        ])];
+        const thumbs = [...document.querySelectorAll('#cards-era canvas.pic-img, #ov-hero-cv')].map(cvEl => {
+          let nonBlank = false;
+          try {
+            const ctx = cvEl.getContext('2d');
+            const d = ctx.getImageData(0, 0, Math.min(32, cvEl.width), Math.min(20, cvEl.height)).data;
+            let lo = 255, hi = 0;
+            for (let i = 0; i < d.length; i += 4) {
+              if (d[i + 3] > 0) {
+                const l = (d[i] + d[i + 1] + d[i + 2]) / 3;
+                if (l < lo) lo = l;
+                if (l > hi) hi = l;
+              }
+            }
+            nonBlank = hi > lo + 2;
+          } catch {}
+          return {
+            id: cvEl.id || '',
+            thumb: cvEl.dataset.thumb || '',
+            state: cvEl.dataset.thumbState || '',
+            width: cvEl.width,
+            height: cvEl.height,
+            nonBlank,
+          };
+        });
+        const apiArt = window.__game.act('art');
+        const browserResources = performance.getEntriesByType('resource')
+          .map(e => e.name)
+          .filter(n => /assets\/(?:era-[a-z-]+|title-hero)\.webp/.test(n));
+        return {
+          distinctFullSizeSources: distinct,
+          distinctFullSizeCount: distinct.length,
+          cacheKeys,
+          cacheReady,
+          activeDecodeCount: cacheLoading.length + (thumbDecode ? 1 : 0) + domDetails.filter(d => !d.complete).length,
+          thumbDecode,
+          thumbQueueLength: Array.isArray(ART.thumbQueue) ? ART.thumbQueue.length : 0,
+          domSources: domDetails.map(d => d.key),
+          domDetails,
+          cssSources: cssDetails.map(d => d.key),
+          cssDetails,
+          thumbs,
+          apiDistinctCount: apiArt.distinctFullSizeCount ?? null,
+          apiThumbCount: apiArt.thumbCount ?? null,
+          browserWebpEntries: [...new Set(browserResources)].length,
+        };
+      });
+      const waitThumbsSettled = () => t.page.waitForFunction(() => (
+        !ART.thumbDecode &&
+        (!Array.isArray(ART.thumbQueue) || ART.thumbQueue.length === 0) &&
+        ART.loading === 0
+      ), null, { timeout: 10000 });
+
+      const steps = [];
+      try {
+        // Seed all 7 eras unlocked + a saved Classic game, then reload for a genuinely cold gallery!
+        await t.page.evaluate(() => {
+          localStorage.clear();
+          loadSave();
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', false);
+          SAVE.best.classic = 5000;
+          SAVE.eraMax = 6;
+          persist();
+          newGame({ mode: 'classic', seed: 321 });
+          S.board = new Array(81).fill(0);
+          S.board[0] = 1; S.board[1] = 2; S.board[10] = 3;
+          S.tray = [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }];
+          S.score = 180; S.placed = 3; S.era = 1; S.heat = 2; S.groups = 1;
+          saveResume();
+        });
+        await t.page.reload({ waitUntil: 'load' });
+        await t.page.waitForFunction(() => !!window.__game && window.__game.isIdle(), null, { timeout: 12000 });
+
+        if (t.viewport === 'mobile') {
+          await t.page.setViewportSize({ width: 320, height: 568 });
+          await t.page.evaluate(() => resize(true));
+          await t.waitFrames(2);
+        }
+
+        // 1. Open cold 27-card gallery on All (27)
+        await t.page.click('#b-cards');
+        await t.page.waitForSelector('#sc-cards.on', { timeout: 5000 });
+        await waitThumbsSettled();
+        await t.waitFrames(2);
+        const onOpen = await inspectBindings();
+        const cardCounts = await t.page.evaluate(() => ({
+          allText: document.getElementById('ctab-all').textContent.trim(),
+          eraBtns: document.querySelectorAll('#cards-era button.pic-btn').length,
+          eraCaps: [...document.querySelectorAll('#cards-era .card p')].map(p => p.textContent.trim()),
+          expectedCaps: ERAS.map(e => e.cap),
+        }));
+        steps.push({ step: 'cold-open', ...onOpen });
+        t.equal(cardCounts.allText, 'All (27)', 'gallery opens on All (27)');
+        t.equal(cardCounts.eraBtns, 7, 'all 7 earned era postcards are interactive buttons');
+        t.equal(cardCounts.eraCaps, cardCounts.expectedCaps, 'all 7 era captions remain intact');
+        t.equal(onOpen.domSources, [], 'cold gallery does NOT eagerly bind full-size <img> sources');
+        t.equal(onOpen.cssSources, [], 'cold gallery binds 0 CSS full-size sources');
+        t.expect(onOpen.distinctFullSizeCount <= 2, `cold open <=2 distinct full-size sources (got ${onOpen.distinctFullSizeCount}: ${onOpen.distinctFullSizeSources.join(',')})`);
+        t.equal(onOpen.apiDistinctCount, onOpen.distinctFullSizeCount, 'act("art") reports exact distinct full-size count');
+
+        // 2. Scroll to every single one of the 7 era postcards and verify bounded previews + <=2 sources
+        const eraIds = ['ancient', 'frontier', 'gilded-spa', 'roaring', 'midcentury', 'revival', 'modern'];
+        for (const eid of eraIds) {
+          await t.page.evaluate(id => {
+            const card = document.getElementById('card-era-' + id);
+            if (card) card.scrollIntoView({ block: 'center', behavior: 'auto' });
+          }, eid);
+          await t.waitFrames(2);
+          await t.page.waitForFunction(id => {
+            const cvEl = document.querySelector(`#card-era-${id} canvas.pic-img`);
+            return !!cvEl && cvEl.dataset.thumbState === 'ready' && !ART.thumbDecode && (!Array.isArray(ART.thumbQueue) || ART.thumbQueue.length === 0);
+          }, eid, { timeout: 10000 });
+          const snap = await inspectBindings();
+          const cardThumb = snap.thumbs.find(x => x.thumb === 'era-' + eid);
+          steps.push({ step: 'scroll-' + eid, distinct: snap.distinctFullSizeCount, sources: snap.distinctFullSizeSources, thumb: cardThumb, activeDecodeCount: snap.activeDecodeCount });
+          t.expect(snap.distinctFullSizeCount <= 2, `scroll ${eid}: <=2 distinct full-size sources (got ${snap.distinctFullSizeCount}: ${snap.distinctFullSizeSources.join(',')})`);
+          t.equal(snap.domSources, [], `scroll ${eid}: 0 full-size <img> bindings`);
+          t.expect(!!cardThumb && cardThumb.width <= 320 && cardThumb.height <= 200 && cardThumb.nonBlank, `scroll ${eid}: downsampled <=320x200 thumbnail painted (${JSON.stringify(cardThumb)})`);
+        }
+        await t.page.screenshot({ path: path.join(t.shotDir, 'w4-b03-gallery-eras.png') });
+
+        // 3. Switch filters across Bathhouse Row -> Water Cards -> Era Postcards -> All
+        for (const tabId of ['#ctab-places', '#ctab-water', '#ctab-eras', '#ctab-all']) {
+          await t.page.click(tabId);
+          await waitThumbsSettled();
+          await t.waitFrames(2);
+          const snap = await inspectBindings();
+          steps.push({ step: 'filter-' + tabId, distinct: snap.distinctFullSizeCount, sources: snap.distinctFullSizeSources, activeDecodeCount: snap.activeDecodeCount });
+          t.expect(snap.distinctFullSizeCount <= 2, `filter ${tabId}: <=2 distinct full-size sources (got ${snap.distinctFullSizeCount})`);
+          t.equal(snap.domSources, [], `filter ${tabId}: 0 full-size <img> bindings`);
+        }
+
+        // 4. Scroll to Roaring Spa Town, open Lightbox (touch on mobile, click on desktop), step rapidly through all 7
+        const beforeLb = await t.page.evaluate(() => {
+          const btn = document.querySelector('#card-era-roaring button.pic-btn');
+          const pb = document.querySelector('#sc-cards .panel-body');
+          btn.scrollIntoView({ block: 'center', behavior: 'auto' });
+          btn.focus({ preventScroll: true });
+          return { scrollTop: pb.scrollTop };
+        });
+        if (t.viewport === 'mobile') await t.page.tap('#card-era-roaring button.pic-btn');
+        else await t.page.click('#card-era-roaring button.pic-btn');
+        await t.page.waitForSelector('#sc-lightbox.on', { timeout: 5000 });
+        await t.page.waitForFunction(() => {
+          const im = document.getElementById('lb-img');
+          return im && im.complete && im.naturalWidth === 1600 && im.naturalHeight === 1000;
+        }, null, { timeout: 10000 });
+        await t.waitFrames(2);
+        const lbOpenSnap = await inspectBindings();
+        steps.push({ step: 'lightbox-open', ...lbOpenSnap });
+        t.expect(lbOpenSnap.distinctFullSizeCount <= 2, `lightbox open: <=2 distinct full-size sources (got ${lbOpenSnap.distinctFullSizeCount}: ${lbOpenSnap.distinctFullSizeSources.join(',')})`);
+        await t.page.screenshot({ path: path.join(t.shotDir, 'w4-b03-gallery-lightbox.png') });
+
+        // Rapid step through all 7 eras back to Roaring Spa Town
+        for (let i = 0; i < 7; i++) {
+          await t.page.keyboard.press('ArrowRight');
+          await t.page.waitForTimeout(25);
+        }
+        await t.page.waitForFunction(() => {
+          const im = document.getElementById('lb-img');
+          return document.getElementById('lb-title').textContent.trim() === 'Roaring Spa Town' &&
+            im && im.complete && im.naturalWidth === 1600 && ART.loading === 0;
+        }, null, { timeout: 10000 });
+        await t.waitFrames(2);
+        const lbRapidSnap = await inspectBindings();
+        const lbCap = await t.page.textContent('#lb-cap');
+        steps.push({ step: 'lightbox-after-rapid-7', ...lbRapidSnap });
+        t.expect(lbRapidSnap.distinctFullSizeCount <= 2, `rapid 7-era step: <=2 distinct full-size sources (got ${lbRapidSnap.distinctFullSizeCount}: ${lbRapidSnap.distinctFullSizeSources.join(',')})`);
+        t.equal(lbCap.trim(), await t.page.evaluate(() => ERAS[3].cap), 'rapid step ends with exact Roaring Spa Town caption');
+
+        // 5. Close Lightbox -> verify obsolete Lightbox source released + exact opener focus & scrollTop restored
+        await t.page.keyboard.press('Escape');
+        await t.page.waitForFunction(() => !document.getElementById('sc-lightbox').classList.contains('on'), null, { timeout: 5000 });
+        await waitThumbsSettled();
+        await t.waitFrames(2);
+        const afterLbClose = await inspectBindings();
+        const restoreCheck = await t.page.evaluate(() => {
+          const a = document.activeElement;
+          const pb = document.querySelector('#sc-cards .panel-body');
+          return {
+            activeIsRoaringBtn: !!(a && a.classList.contains('pic-btn') && a.dataset.cardId === 'era:roaring'),
+            scrollTop: pb.scrollTop,
+          };
+        });
+        steps.push({ step: 'lightbox-closed', ...afterLbClose, restoreCheck });
+        t.equal(afterLbClose.domSources, [], 'closing Lightbox clears #lb-img full-size source binding');
+        t.expect(afterLbClose.distinctFullSizeCount <= 2, `after Lightbox close: <=2 distinct full-size sources (got ${afterLbClose.distinctFullSizeCount})`);
+        t.equal(restoreCheck.activeIsRoaringBtn, true, 'closing Lightbox returns focus to exact triggering postcard button');
+        t.expect(Math.abs(restoreCheck.scrollTop - beforeLb.scrollTop) <= 4, `closing Lightbox preserves scroll offset (${restoreCheck.scrollTop} vs ${beforeLb.scrollTop})`);
+
+        // 6. Close Cards -> Title -> Continue saved Classic game -> make real placement
+        await t.page.keyboard.press('Escape');
+        await t.page.waitForFunction(() => window.__game.getState().scene === 'title', null, { timeout: 5000 });
+        await t.page.click('#b-continue');
+        await t.page.waitForFunction(() => window.__game.getState().scene === 'game' && window.__game.isIdle(), null, { timeout: 10000 });
+        const resumed = await t.state();
+        const afterResumeSnap = await inspectBindings();
+        const playRes = await t.game('act', 'place', 0, 4, 4);
+        const afterPlaySnap = await inspectBindings();
+        const memMB = await t.memoryMB();
+        steps.push({ step: 'resumed-and-played', resumedScore: resumed.score, placedOk: playRes.ok, afterResume: afterResumeSnap.distinctFullSizeSources, afterPlay: afterPlaySnap.distinctFullSizeSources, separateBrowserMemoryMB: memMB, separateBrowserWebpCacheEntries: afterPlaySnap.browserWebpEntries });
+
+        t.equal([resumed.score, resumed.placed, resumed.board[0], resumed.board[1], resumed.board[10]], [180, 3, 1, 2, 3], 'saved Classic game survives cold gallery & rapid lightbox traversal');
+        t.equal(playRes.ok, true, 'local play accepts real placement after gallery return');
+        t.expect(afterResumeSnap.distinctFullSizeCount <= 2 && afterPlaySnap.distinctFullSizeCount <= 2, `resumed play <=2 distinct full-size sources (${afterResumeSnap.distinctFullSizeCount}/${afterPlaySnap.distinctFullSizeCount})`);
+
+        fs.mkdirSync(t.shotDir, { recursive: true });
+        fs.writeFileSync(path.join(t.shotDir, `w4-b03-gallery-sources-${t.viewport}.json`), JSON.stringify({
+          viewport: t.viewport,
+          testedSize: t.viewport === 'mobile' ? '320x568' : '1280x800',
+          separateBrowserMetrics: { memoryMB: memMB, resourceWebpEntries: afterPlaySnap.browserWebpEntries },
+          steps,
+        }, null, 2));
+        t.log(`W3-S4-05 gallery [${t.viewport}]: maxDistinct=${Math.max(...steps.map(s => s.distinctFullSizeCount ?? s.distinct ?? 0))}, thumbs=${afterPlaySnap.apiThumbCount}, browserMemMB=${memMB}, browserWebpCache=${afterPlaySnap.browserWebpEntries}`);
+      } finally {
+        if (t.viewport === 'mobile') {
+          await t.page.setViewportSize(origVp);
+          await t.page.evaluate(() => resize(true));
+        }
+        await t.game('act', 'setting', 'motion', 'system');
+      }
+    },
+  },
 ];
