@@ -6036,11 +6036,11 @@ function ensurePieceScratch(pw, ph) {
     pieceScratch = sc;
     pieceScratchCtx = sc.getContext('2d');
     bind2dSurface(sc, 'scratch', () => {
-      unbind2dSurface(sc);
       if (pieceScratch === sc) {
-        pieceScratch = null;
-        pieceScratchCtx = null;
-        scheduleSurfaceRewarm();
+        pieceScratchCtx = sc.getContext('2d');
+        wakeLoop(true);
+      } else {
+        unbind2dSurface(sc);
       }
     });
   }
