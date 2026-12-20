@@ -8675,11 +8675,13 @@ function drawFx(now) {
         for (let ci = 0; ci < f.cells.length; ci++) {
           const { i, code } = f.cells[ci];
           if (cellClaimed(f, i)) continue;
+          ctx.globalAlpha = 1;
           const cr = Math.floor(i / 9), cc = i % 9;
           const gx = b.gx + cc * cell, gy = b.gy + cr * cell;
           const v = code === 7 ? tufaVariant(cr, cc) : 0;
           if (code === 8) {
             ctx.save();
+            ctx.globalAlpha = 1;
             ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
             drawTile(8, gx, gy, cell, 1 - Q, 0);
             ctx.fillStyle = 'rgba(155,255,240,' + (0.42 * (1 - Q)) + ')';
@@ -8910,6 +8912,7 @@ function drawFx(now) {
       for (let ci = 0; ci < f.cells.length; ci++) {
         const { i, code } = f.cells[ci];
         if (cellClaimed(f, i)) continue;
+        ctx.globalAlpha = 1;
         const x = b.gx + (i % 9) * cell, y = b.gy + Math.floor(i / 9) * cell;
         const d = f.delayOf ? f.delayOf(i) : 0;
         const holdEnd = antic > 0 ? (d > 1e-4 ? 0.75 : 1.0) : 0;
@@ -8927,14 +8930,12 @@ function drawFx(now) {
           } else if (code === 7) {
             const wa = Math.min(0.42, 0.34 * hold + 0.18 * matGlint);
             if (wa > 0.01) {
-              ctx.globalAlpha = 1;
               ctx.fillStyle = 'rgba(232,218,186,' + wa.toFixed(3) + ')';
               rr(ctx, x + 2, y + 2, cell - 4, cell - 4, cell * 0.14); ctx.fill();
             }
           } else if (hold > 0.01) {
             const sc = 1 + 0.03 * hold, off = cell * (1 - sc) / 2, fw = cell * sc - 4;
             if (fw > 2) {
-              ctx.globalAlpha = 1;
               ctx.fillStyle = 'rgba(255,240,185,' + (0.48 * hold).toFixed(3) + ')';
               rr(ctx, x + off + 2, y + off + 2, fw, fw, Math.min(fw / 2, cell * 0.14 * sc)); ctx.fill();
             }
@@ -8944,6 +8945,7 @@ function drawFx(now) {
         const QQ = clamp01((Qw - d) / Math.max(0.01, 1 - d));
         if (code === 8) {
           ctx.save();
+          ctx.globalAlpha = 1;
           ctx.beginPath(); ctx.rect(x, y, cell, cell); ctx.clip();
           if (QQ < 0.56) {
             const va = Math.pow(clamp01(1 - QQ / 0.56), 1.6);
@@ -8966,14 +8968,13 @@ function drawFx(now) {
           const wa = QQ < 0.14 ? fl0 + (peakA - fl0) * (QQ / 0.14) : Math.max(0, peakA * (1 - (QQ - 0.14) / 0.20));
           const fw = cell * sc - 4;
           if (wa > 0.005 && fw > 2) {
-            ctx.globalAlpha = 1;
             ctx.fillStyle = code === 7 ? 'rgba(226,212,184,' + wa.toFixed(3) + ')' : 'rgba(255,250,224,' + wa.toFixed(3) + ')';
             rr(ctx, x + off + 2, y + off + 2, fw, fw, Math.min(fw / 2, cell * 0.14 * sc)); ctx.fill();
           }
         }
         const glowBase = 0.18 * holdEnd;
         const a = QQ < 0.14 ? glowBase + (1 - glowBase) * (QQ / 0.14) : Math.pow(clamp01(1 - (QQ - 0.14) / 0.86), 2.2);
-        if (a > 0.01) { ctx.globalAlpha = a * 0.8; ctx.drawImage(glowSp, x - cell * 0.2, y - cell * 0.2, cell * 1.4, cell * 1.4); }
+        if (a > 0.01) { ctx.save(); ctx.globalAlpha = a * 0.8; ctx.drawImage(glowSp, x - cell * 0.2, y - cell * 0.2, cell * 1.4, cell * 1.4); ctx.restore(); }
       }
       ctx.restore();
     } else if (f.type === 'beam') { // a bright band sweeps along the cleared row, column or pool
