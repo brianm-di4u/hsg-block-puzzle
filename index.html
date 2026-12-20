@@ -8774,7 +8774,7 @@ function scheduleHintConnectorExpire(now = performance.now()) {
 function currentHintRound() { return Number.isInteger(S.hintRound) ? S.hintRound : -1; }
 function hintAvail() { return S.scene === 'game' && !S.over && S.mode !== 'trail' && currentHintRound() < S.round && S.tray.some(t => t && fitsAnywhere(S.board, t.id)); }
 function useHint() {
-  if (S.mode === 'trail' || S.scene !== 'game' || S.over) return { ok: false };
+  if (S.mode === 'trail' || S.scene !== 'game' || S.over || UI.drag) return { ok: false };
   if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce((currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.') + (dailyPureEligible() ? ' Pure Soak still eligible.' : '')); return { ok: false }; }
   const h = findHint(S);
   const fit = trayFitState();
@@ -11977,6 +11977,7 @@ cv.addEventListener('pointermove', e => {
     }
     dirty = true; return;
   }
+  if (d) return; // owning pointer retains exclusive carry/hover control during an active drag (W4-P-N01)
   if (S.scene === 'game' && !S.over && e.pointerType === 'mouse') {
     const hk = slotAt(p), nextHover = (hk >= 0 && S.tray[hk]) ? hk : -1;
     if (nextHover !== UI.hoverSlot) { UI.hoverSlot = nextHover; UI.hoverAt = performance.now(); dirty = true; }
@@ -12103,7 +12104,9 @@ function nextValidSpot() {
   return true;
 }
 function confirmPlace() {
-  if (UI.sel < 0 || !UI.ghost) { const k = S.tray.findIndex(Boolean); if (k >= 0) selectSlot(k); return { ok: false }; }
+  if (UI.drag) return { ok: false };
+  if (UI.sel < 0 || !S.tray[UI.sel]) { const k = S.tray.findIndex(Boolean); if (k >= 0) selectSlot(k); return { ok: false }; }
+  if (!UI.ghost || UI.ghost.slot !== UI.sel) { selectSlot(UI.sel); return { ok: false }; }
   if (!UI.ghost.valid) { UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'kbd', pan: (UI.ghost.c - 4) / 4.5 * 0.5 }); announce('Blocked. ' + ghostDesc(UI.ghost) + ' Move the piece.', { replace: true }); dirty = true; return { ok: false }; }
   return doPlace(UI.sel, UI.ghost.r, UI.ghost.c);
 }
@@ -12297,6 +12300,13 @@ window.addEventListener('keydown', e => {
   }
   const markKbd = () => { audioInit(); if (!UI.kbd) { UI.kbd = true; dirty = true; } };
   const focusBoard = () => { if (document.activeElement !== cv) cv.focus({ preventScroll: true }); };
+  // Active pointer drag holds exclusive carry ownership over aim, confirm, and Hint (W4-P-N01 / wf-4 §2F).
+  if (UI.drag && ((k >= '1' && k <= '3') || k === 'q' || k === 'Q' || k === 'e' || k === 'E' ||
+      k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight' ||
+      k === 'Enter' || k === ' ' || k === 'v' || k === 'V' || k === 'h' || k === 'H')) {
+    e.preventDefault();
+    return;
+  }
   if (k >= '1' && k <= '3') { markKbd(); selectSlot(+k - 1); focusBoard(); e.preventDefault(); }
   else if (k === 'q' || k === 'Q') { markKbd(); cycleSel(-1); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
   else if (k === 'e' || k === 'E') { markKbd(); cycleSel(1); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
@@ -12399,7 +12409,7 @@ function padButton(name) {
     return;
   }
   if (S.over) { if (name === 'B') padKey('u'); else if (name === 'A' && UI.overAt) padKey('Enter'); return; }
-  if (name === 'A') { cv.focus({ preventScroll: true }); padKey('Enter'); }
+  if (name === 'A') { if (UI.drag) return; cv.focus({ preventScroll: true }); padKey('Enter'); }
   else if (name === 'B') {
     // Board B cancels an active drag or aimed piece first, triggering Undo only when no piece is active (W4-S2-01 / CD-WF4-09 / W6-S5-08)
     if (UI.drag) { cancelDrag({ animate: true }); UI.sel = -1; sfx('click', { dir: -1, soft: 0.6 }); announce('Selection cleared.', { replace: true }); }
