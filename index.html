@@ -54,8 +54,9 @@
   :root:not(.theme-light) .play:hover,:root:not(.theme-light) .play-cont:hover{border-color:#7ADCC9}
   :root:not(.theme-light) .play:active:not(:disabled),:root:not(.theme-light) .play-cont:active:not(:disabled){box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 #705214}
   :root:not(.theme-light) .play svg,:root:not(.theme-light) .play-cont svg{fill:#131C1E!important}
-  :root:not(.theme-light) .cta-row.returning #b-classic,:root:not(.theme-light) .cta-row.returning .new-mode-btn{background-color:var(--color-surface);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
+  :root:not(.theme-light) .cta-row.returning #b-classic,:root:not(.theme-light) .cta-row.returning .new-mode-btn{background-color:var(--color-bg);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
   :root:not(.theme-light) .cta-row.returning #b-classic:hover,:root:not(.theme-light) .cta-row.returning .new-mode-btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+  :root:not(.theme-light) .cta-row.returning #b-classic:active:not(:disabled),:root:not(.theme-light) .cta-row.returning .new-mode-btn:active:not(:disabled){box-shadow:none}
 }
 :root.theme-dark{
   --color-bg:#131C1E; --color-surface:#1B272A; --color-text:#EAE2D0; --color-muted:#A6B2AE;
@@ -72,8 +73,9 @@
 :root.theme-dark .play:hover,:root.theme-dark .play-cont:hover{border-color:#7ADCC9}
 :root.theme-dark .play:active:not(:disabled),:root.theme-dark .play-cont:active:not(:disabled){box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 1px 0 #705214}
 :root.theme-dark .play svg,:root.theme-dark .play-cont svg{fill:#131C1E!important}
-:root.theme-dark .cta-row.returning #b-classic,:root.theme-dark .cta-row.returning .new-mode-btn{background-color:var(--color-surface);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
+:root.theme-dark .cta-row.returning #b-classic,:root.theme-dark .cta-row.returning .new-mode-btn{background-color:var(--color-bg);background-image:none;color:var(--color-text);border-color:var(--toggle-border);box-shadow:none}
 :root.theme-dark .cta-row.returning #b-classic:hover,:root.theme-dark .cta-row.returning .new-mode-btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+:root.theme-dark .cta-row.returning #b-classic:active:not(:disabled),:root.theme-dark .cta-row.returning .new-mode-btn:active:not(:disabled){box-shadow:none}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--color-bg);color:var(--color-text);font-family:var(--font-sans);font-size:16px;-webkit-text-size-adjust:100%;overscroll-behavior:none}
 :root.big body{font-size:20px}
@@ -95,6 +97,8 @@ button:disabled{opacity:1;background:var(--color-disabled-bg);color:var(--color-
 button.primary{background:var(--color-primary) linear-gradient(rgba(255,255,255,.16),rgba(0,0,0,.14));color:var(--color-on-primary);border-color:var(--color-primary);font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 3px 0 rgba(0,0,0,.28)}
 button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 0 rgba(0,0,0,.28)}
 #cf-yes{border-color:var(--color-danger);color:var(--color-danger);font-weight:700}
+#cf-other{border-color:var(--toggle-border);background:var(--color-bg);color:var(--color-text);box-shadow:none}
+#cf-other:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* GPU-only Pillar-5 UI Mograph keyframes (never animating backdrop-filter; 100% Frame-1 clickable, CD-WF5-06) */
@@ -208,7 +212,7 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
   background-position:6px 6px,calc(100% - 6px) 6px,6px calc(100% - 6px),calc(100% - 6px) calc(100% - 6px);color:var(--color-text);border:2px solid #C9A23F;border-radius:var(--radius-xl);padding:20px;width:min(560px,100%);max-height:100%;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.22);margin:auto}
 .panel-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--color-border)}
 .panel .panel-head h2{margin:0;min-width:0;flex:1 1 auto;overflow-wrap:break-word}
-.btn-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;min-width:45px;min-height:45px;padding:0;border-radius:999px;border:2px solid var(--color-border);background:var(--color-surface);color:var(--color-text)}
+.btn-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;min-width:45px;min-height:45px;padding:0;border-radius:999px;border:2px solid var(--toggle-border);background:var(--color-bg);color:var(--color-text);box-shadow:none}
 .btn-close:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .btn-close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 .panel-body{position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:5px 6px 12px;scroll-padding-block:10px;scrollbar-width:thin;scrollbar-color:var(--brass-ink) transparent}
@@ -223,6 +227,8 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 :root.theme-dark .panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38)}
 :root.theme-dark .panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 -16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38),inset 0 -2px 0 rgba(232,201,116,.38)}
 .panel-foot{flex:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)}
+.panel-foot button:not(.primary){background:var(--color-bg);border-color:var(--toggle-border);color:var(--color-text);box-shadow:none}
+.panel-foot button:not(.primary):hover{border-color:var(--color-primary);color:var(--color-primary)}
 .panel h2{flex:none;font-family:var(--font-display);font-weight:900;margin:0 0 12px;font-size:1.75em;color:var(--color-primary);letter-spacing:.005em}
 .panel h3{font-family:var(--font-display);font-weight:700;font-size:1.25em;color:var(--color-primary);margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--color-border)}
 .panel p,.panel li{line-height:1.45}
@@ -248,7 +254,7 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 #sc-title .panel>*+*{margin-top:10px}
 #sc-title button svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .cta-row{display:flex;gap:8px;align-items:stretch}
-.cta-row.returning{display:grid;grid-template-columns:minmax(0,72fr) minmax(72px,28fr);gap:8px;align-items:stretch}
+.cta-row.returning{display:grid;grid-template-columns:minmax(0,72fr) minmax(76px,28fr);gap:8px;align-items:stretch}
 .play,.play-cont{width:100%;display:flex;align-items:center;gap:12px;padding:12px 16px;background-color:#8E3622;background-image:linear-gradient(#B9472D,#8E3622);color:#fff;border:2px solid #5C2416;border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 0 #5C2416}
 .play:hover,.play-cont:hover{border-color:#F7CF62}
 .play:active:not(:disabled),.play-cont:active:not(:disabled){transform:translateY(3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 1px 0 #5C2416}
@@ -259,12 +265,16 @@ button.primary:active:not(:disabled){transform:translateY(2px);box-shadow:inset 
 .play b{font-family:var(--font-display);font-weight:900;font-size:1.45em;line-height:1.05}
 .play-cont b{font-family:var(--font-display);font-weight:900;font-size:1.08em;line-height:1.15;overflow-wrap:anywhere}
 .play .t span{font-size:.85em;opacity:1}
-.cta-row.returning #b-classic,.cta-row.returning .new-mode-btn{justify-content:center;gap:0;padding:10px 8px;min-height:45px;background-color:var(--color-surface);background-image:none;color:var(--color-text);border:2px solid var(--toggle-border);border-radius:14px;box-shadow:none}
+.cta-row.returning #b-classic,.cta-row.returning .new-mode-btn{justify-content:center;gap:0;padding:6px 8px;min-height:45px;background-color:var(--color-bg);background-image:none;color:var(--color-text);border:2px solid var(--toggle-border);border-radius:14px;box-shadow:none}
 .cta-row.returning #b-classic:hover,.cta-row.returning .new-mode-btn:hover{border-color:var(--color-primary);color:var(--color-primary)}
+.cta-row.returning #b-classic:hover .new-mode-tag,.cta-row.returning .new-mode-btn:hover .new-mode-tag{color:var(--color-primary)}
 .cta-row.returning #b-classic:active:not(:disabled),.cta-row.returning .new-mode-btn:active:not(:disabled){transform:translateY(1px);box-shadow:none}
 .cta-row.returning #b-classic svg,.cta-row.returning #b-classic #classic-sub{display:none}
-.cta-row.returning #b-classic .t{align-items:center;text-align:center}
-.cta-row.returning #b-classic b,.cta-row.returning .new-mode-btn b{font-family:var(--font-display);font-weight:900;font-size:1.05em;line-height:1.05}
+.cta-row.returning #b-classic .t,.cta-row.returning .new-mode-btn .t{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.cta-row.returning #b-classic b,.cta-row.returning .new-mode-btn b{font-family:var(--font-display);font-weight:900;font-size:1.02em;line-height:1.05}
+.new-mode-tag{display:none}
+.cta-row.returning .new-mode-tag{display:block;font-family:var(--font-sans);font-size:.70em;font-weight:700;line-height:1.1;color:var(--color-muted);margin-top:1px}
+.new-mode-tag[hidden]{display:none}
 .cta-row.saved-other[hidden]{display:none}
 .play-other{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:45px;background-color:var(--color-bg);color:var(--color-text);border:2px solid var(--toggle-border);border-radius:14px;box-shadow:none}
 .play-other:hover{border-color:var(--color-primary);background-color:var(--color-surface)}
@@ -286,10 +296,14 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .links .lcnt{display:block;font-size:.78em;font-weight:700;color:var(--color-muted);font-variant-numeric:lining-nums tabular-nums;line-height:1.05}
 .links button.unread{border-color:var(--brass-ink)}
 .links button.unread::after{content:"New";position:absolute;top:-5px;right:4px;padding:1px 5px;border-radius:999px;font-family:var(--font-sans);font-size:10px;font-weight:800;line-height:1.1;letter-spacing:.02em;background:var(--brass-ink);color:var(--color-on-primary);box-shadow:0 0 0 2px var(--panel)}
-.ticker{display:block;width:100%;margin:0;padding:4px 6px;border:1px solid transparent;border-radius:var(--radius-sm);background:transparent;text-align:left;font-size:.85em;font-weight:400;color:var(--color-muted);min-height:44px;line-height:1.35;transition:opacity 110ms ease-out,border-color 120ms ease-out,background-color 120ms ease-out}
-.ticker:hover{border-color:var(--color-border);background:rgba(120,100,60,.08)}
+.ticker{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0;padding:6px 8px;border:1.5px solid var(--toggle-border);border-radius:var(--radius-md);background:var(--color-bg);text-align:left;font-size:.85em;font-weight:400;color:var(--color-muted);min-height:44px;line-height:1.35;transition:border-color 120ms ease-out,background-color 120ms ease-out}
+.ticker:hover{border-color:var(--color-primary);background:var(--color-bg)}
 .ticker:active:not(:disabled){transform:none}
-.ticker.swap{opacity:0}
+.ticker-text{flex:1 1 auto;min-width:0;transition:opacity 110ms ease-out}
+.ticker-text.swap{opacity:0}
+.ticker-cue{flex:none;display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:999px;border:1.5px solid var(--toggle-border);background:var(--color-bg);color:var(--color-primary);font-size:.84em;font-weight:700;line-height:1.15;white-space:nowrap}
+.ticker:hover .ticker-cue{border-color:var(--color-primary)}
+#sc-title .ticker-cue svg{width:13px;height:13px;stroke-width:2.4}
 :root:not(.lay-land) #sc-title .brand{align-self:center;margin-left:0;margin-top:2vh}
 :root:not(.lay-land) #sc-title .panel{align-self:stretch;width:100%;margin:auto 0 0}
 :root:not(.lay-land) .logo{font-size:clamp(2.4em,12vw,3.6em)}
@@ -326,6 +340,8 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   :root.big table.keys td:first-child{font-weight:700;color:var(--color-primary)}
   :root.big .cal{gap:3px}
   :root.big .cal button{font-size:.62em;padding:4px 2px}
+  :root.big .ticker{flex-wrap:wrap;gap:6px}
+  :root.big .ticker-cue{margin-left:auto}
 }
 @media (max-height:430px){
   :root.lay-land #sc-title{padding:max(10px,env(safe-area-inset-top)) max(clamp(16px,4vw,48px),env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(clamp(16px,4vw,48px),env(safe-area-inset-left))}
@@ -776,7 +792,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   :root:not(.motion-full) .newbest.hit::after{animation:none;opacity:0}
   :root:not(.motion-full) #h-score.pop,:root:not(.motion-full) #h-best.gleam,:root:not(.motion-full) .winstars .star.lit,:root:not(.motion-full) .win-card-in,:root:not(.motion-full) #ov-stats>*,:root:not(.motion-full) .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
   :root:not(.motion-full) .screen.overlay.on::before,:root:not(.motion-full) .screen.overlay.on .panel,:root:not(.motion-full) #sc-title.on .brand,:root:not(.motion-full) #sc-title.on .panel,:is(:root.lay-land.tray-left,:root):not(.motion-full) :is(#toast,#achtoast,#tip).on,:root:not(.motion-full) #bg.bg-xfade{animation:none}
-  :root:not(.motion-full) button,:root:not(.motion-full) #hud button,:root:not(.motion-full) .levels .lv-fact-btn,:root:not(.motion-full) .set select,:root:not(.motion-full) .set input[type=checkbox],:root:not(.motion-full) .set input[type=checkbox]::before,:root:not(.motion-full) .ticker,:root:not(.motion-full) .aq-fill,:root:not(.motion-full) .ring-fill,:root:not(.motion-full) .card .pic-img{transition:none}
+  :root:not(.motion-full) button,:root:not(.motion-full) #hud button,:root:not(.motion-full) .levels .lv-fact-btn,:root:not(.motion-full) .set select,:root:not(.motion-full) .set input[type=checkbox],:root:not(.motion-full) .set input[type=checkbox]::before,:root:not(.motion-full) .ticker,:root:not(.motion-full) .ticker-text,:root:not(.motion-full) .aq-fill,:root:not(.motion-full) .ring-fill,:root:not(.motion-full) .card .pic-img{transition:none}
   :root:not(.motion-full) button:active:not(:disabled),:root:not(.motion-full) .levels .lv-fact-btn:active,:root:not(.motion-full) .play:active:not(:disabled),:root:not(.motion-full) .play-cont:active:not(:disabled),:root:not(.motion-full) button.primary:active:not(:disabled),:root:not(.motion-full) .set select:active{transform:none;border-color:var(--color-highlight)}
   :root:not(.motion-full) #hud button:active:not(:disabled),:root:not(.motion-full) #tip button:active:not(:disabled){transform:none;border-color:#F7CF62;background:#122F32;box-shadow:inset 0 0 0 2px #F7CF62}
 }
@@ -785,7 +801,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 :root.motion-reduced .newbest.hit::after{animation:none;opacity:0}
 :root.motion-reduced #h-score.pop,:root.motion-reduced #h-best.gleam,:root.motion-reduced .winstars .star.lit,:root.motion-reduced .win-card-in,:root.motion-reduced #ov-stats>*,:root.motion-reduced .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
 :root.motion-reduced .screen.overlay.on::before,:root.motion-reduced .screen.overlay.on .panel,:root.motion-reduced #sc-title.on .brand,:root.motion-reduced #sc-title.on .panel,:is(:root.lay-land.tray-left,:root).motion-reduced :is(#toast,#achtoast,#tip).on,:root.motion-reduced #bg.bg-xfade{animation:none}
-:root.motion-reduced button,:root.motion-reduced #hud button,:root.motion-reduced .levels .lv-fact-btn,:root.motion-reduced .set select,:root.motion-reduced .set input[type=checkbox],:root.motion-reduced .set input[type=checkbox]::before,:root.motion-reduced .ticker,:root.motion-reduced .aq-fill,:root.motion-reduced .ring-fill,:root.motion-reduced .card .pic-img{transition:none}
+:root.motion-reduced button,:root.motion-reduced #hud button,:root.motion-reduced .levels .lv-fact-btn,:root.motion-reduced .set select,:root.motion-reduced .set input[type=checkbox],:root.motion-reduced .set input[type=checkbox]::before,:root.motion-reduced .ticker,:root.motion-reduced .ticker-text,:root.motion-reduced .aq-fill,:root.motion-reduced .ring-fill,:root.motion-reduced .card .pic-img{transition:none}
 :root.motion-reduced button:active:not(:disabled),:root.motion-reduced .levels .lv-fact-btn:active,:root.motion-reduced .play:active:not(:disabled),:root.motion-reduced .play-cont:active:not(:disabled),:root.motion-reduced button.primary:active:not(:disabled),:root.motion-reduced .set select:active{transform:none;border-color:var(--color-highlight)}
 :root.motion-reduced #hud button:active:not(:disabled),:root.motion-reduced #tip button:active:not(:disabled){transform:none;border-color:#F7CF62;background:#122F32;box-shadow:inset 0 0 0 2px #F7CF62}
 </style>
@@ -804,11 +820,11 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   <div class="panel">
     <div class="cta-row" id="cta-row">
       <button class="primary play-cont" id="b-continue" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="t"><b id="b-continue-txt">Continue game</b></span></button>
-      <button class="play" id="b-classic" data-mode="classic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="t"><b id="b-classic-lbl">Play Classic</b><span id="classic-sub">Endless · Standard · 7 eras.</span></span></button>
+      <button class="play" id="b-classic" data-mode="classic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="t"><b id="b-classic-lbl">Play Classic</b><span class="new-mode-tag" id="b-classic-mode-tag" hidden>Classic</span><span id="classic-sub">Endless · Standard · 7 eras.</span></span></button>
     </div>
     <div class="cta-row returning saved-other" id="saved-other-row" hidden>
       <button type="button" class="play-other" id="b-continue-other"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="t"><b id="b-continue-other-txt">Resume saved game</b></span></button>
-      <button type="button" class="new-mode-btn" id="b-new-springs" aria-label="Start new Springs game"><b>New</b></button>
+      <button type="button" class="new-mode-btn" id="b-new-springs" aria-label="Start new Springs game"><span class="t"><b>New</b><span class="new-mode-tag">Springs</span></span></button>
     </div>
     <div class="modes">
       <button data-mode="daily"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><b>Daily Soak</b><span class="sub" id="daily-sub">Today’s board on this device.</span><span class="mtag" id="daily-mtag">8 tufa · daily</span></button>
@@ -819,7 +835,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <button data-go="cards" id="b-cards">Fact cards<span class="lcnt" id="cards-cnt"></span></button><button data-go="records" id="b-records">Records<span class="lcnt" id="records-cnt"></span></button>
       <button data-go="help">How to play</button><button data-go="settings">Settings</button>
     </div>
-    <button type="button" class="ticker" id="ticker" title="Click or press Enter for another Hot Springs fact"></button>
+    <button type="button" class="ticker" id="ticker" title="Click or press Enter for another Hot Springs fact"><span class="ticker-text" id="ticker-text"></span><span class="ticker-cue"><span class="ticker-cue-lbl">Next fact</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span></button>
   </div>
 </section>
 </main>
@@ -1085,7 +1101,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <p class="muted">Art: 3D block-outs painted with AI image tools for this game.</p>
       <p class="muted">The backdrops are game art of downtown Hot Springs seen from the hills above Central Avenue and Bathhouse Row, one per era, from the wild creek valley before 1804 to today. Times of day, seasons and small details are artistic; landmarks follow sources listed in the game files. Terrain: USGS 3D Elevation Program (public domain). Building footprints: © OpenStreetMap contributors (ODbL). Font: Fraunces (SIL Open Font License).</p>
     </div>
-    <div class="row panel-foot"><button data-back class="primary">Back</button></div>
+    <div class="row panel-foot"><button data-back>Back</button></div>
   </div>
 </section>
 
@@ -1116,7 +1132,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <label class="set"><span>Menu theme</span><select id="s-theme"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <label class="set"><span>Effects</span><select id="s-effects"><option value="full">Full (live water)</option><option value="lite">Lite (faster)</option></select></label>
     </div>
-    <div class="row panel-foot"><button data-back class="primary">Done</button></div>
+    <div class="row panel-foot"><button data-back>Done</button></div>
   </div>
 </section>
 
@@ -11251,25 +11267,41 @@ function classicTopBest() {
   const b = SAVE.best, diff = Object.values(b.diff || {}).map(d => (d && d.classic) || 0);
   return Math.max(b.classic || 0, ...diff, 0);
 }
+function commitTickerSwap() {
+  const pending = tickerPending;
+  tickerPending = null;
+  if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
+  const tx = $('ticker-text');
+  if (tx) tx.classList.remove('swap');
+  if (!pending) return;
+  tickerI = pending.nextIdx % TICKER.length;
+  if (tx) tx.textContent = TICKER[tickerI];
+  if (pending.manual && S.scene === 'title') announce(TICKER[tickerI]);
+}
 function advanceTicker(manual = false) {
-  const el = $('ticker');
-  if (!el) return;
-  tickerI = (tickerI + 1) % TICKER.length;
-  clearTimeout(tickerSwapTimer);
+  const el = $('ticker'), tx = $('ticker-text');
+  if (!el || !tx) return;
   if (manual && tickerInterval) { clearInterval(tickerInterval); tickerInterval = 0; syncTickerTimer(); }
+  if (tickerPending) {
+    if (manual && !tickerPending.manual) {
+      tickerPending.manual = true;
+      if (reducedMotion()) commitTickerSwap();
+      return;
+    }
+    if (manual && tickerPending.manual) commitTickerSwap();
+    else return;
+  }
+  const nextIdx = (tickerI + 1) % TICKER.length;
   if (reducedMotion()) {
-    el.classList.remove('swap');
-    el.textContent = TICKER[tickerI];
+    tickerI = nextIdx;
+    tx.classList.remove('swap');
+    tx.textContent = TICKER[tickerI];
     if (manual) announce(TICKER[tickerI]);
     return;
   }
-  el.classList.add('swap');
-  tickerSwapTimer = setTimeout(() => {
-    tickerSwapTimer = 0;
-    el.textContent = TICKER[tickerI];
-    el.classList.remove('swap');
-    if (manual) announce(TICKER[tickerI]);
-  }, 110);
+  tickerPending = { nextIdx, manual };
+  tx.classList.add('swap');
+  tickerSwapTimer = setTimeout(() => { commitTickerSwap(); }, 110);
 }
 function captureTitleOffer(mode) {
   if (savesLocked()) return null;
@@ -11316,6 +11348,8 @@ function fillTitle() {
   }
   const isClassicSaved = returning && (cont.mode === 'classic' || bothSaved);
   $('b-classic-lbl').textContent = returning ? (isClassicSaved ? 'New' : 'Classic') : 'Play Classic';
+  const clsModeTag = $('b-classic-mode-tag');
+  if (clsModeTag) clsModeTag.hidden = !isClassicSaved;
   if (returning) bClassic.setAttribute('aria-label', isClassicSaved ? 'Start new Classic game' : 'Play Classic');
   else bClassic.removeAttribute('aria-label');
   if (bNewSp) bNewSp.setAttribute('aria-label', 'Start new Springs game');
@@ -11362,16 +11396,24 @@ function fillTitle() {
     if (recsUnread) bRecs.setAttribute('aria-label', 'Records, ' + goalsGot + ' of ' + GOALS.length + ', new goal earned');
     else bRecs.removeAttribute('aria-label');
   }
-  $('ticker').classList.remove('swap');
-  $('ticker').textContent = TICKER[tickerI % TICKER.length];
+  if (tickerPending && !tickerPending.manual) {
+    clearTimeout(tickerSwapTimer);
+    tickerSwapTimer = 0;
+    tickerPending = null;
+  }
+  const tkTx = $('ticker-text');
+  if (tkTx) {
+    if (!tickerPending) tkTx.classList.remove('swap');
+    tkTx.textContent = TICKER[tickerI % TICKER.length];
+  }
 }
-let tickerSwapTimer = 0, tickerInterval = 0;
+let tickerSwapTimer = 0, tickerInterval = 0, tickerPending = null;
 function tickerShouldRun() {
   const el = $('ticker');
   return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader && !PORTAL.open && !reducedMotion() && !!(el && el.getClientRects().length > 0);
 }
 function syncTickerTimer() {
-  // Lifecycle-managed Title ticker (W6-S6-06): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered.
+  // Lifecycle-managed Title ticker (W6-S6-06, CD-WF5-14): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered; commit index+text+speech together and finish manual swaps once.
   const want = tickerShouldRun();
   if (want && !tickerInterval) {
     tickerInterval = setInterval(() => {
@@ -11383,10 +11425,23 @@ function syncTickerTimer() {
     tickerInterval = 0;
   }
   if (!want && tickerSwapTimer) {
-    clearTimeout(tickerSwapTimer);
-    tickerSwapTimer = 0;
-    const el = $('ticker');
-    if (el) { el.textContent = TICKER[tickerI % TICKER.length]; el.classList.remove('swap'); }
+    if (tickerPending && tickerPending.manual) {
+      if (S.scene !== 'title' || document.hidden || UI.confirm || UI.lightbox || UI.factView || UI.reader || PORTAL.open) {
+        clearTimeout(tickerSwapTimer);
+        tickerSwapTimer = 0;
+        tickerPending = null;
+        const tx = $('ticker-text');
+        if (tx) { tx.textContent = TICKER[tickerI % TICKER.length]; tx.classList.remove('swap'); }
+      } else if (reducedMotion()) {
+        commitTickerSwap();
+      }
+    } else {
+      clearTimeout(tickerSwapTimer);
+      tickerSwapTimer = 0;
+      tickerPending = null;
+      const tx = $('ticker-text');
+      if (tx) { tx.textContent = TICKER[tickerI % TICKER.length]; tx.classList.remove('swap'); }
+    }
   }
 }
 function trailSolved(id) { return LEVELS.some(l => l.id === id) && SAVE.trail.done.includes(id); }
@@ -12319,19 +12374,19 @@ function wireDom() {
   let previewAt = 0;   // dragging the Volume slider ticks a click every 120 ms, so the level can be judged as it moves
   $('s-volume').addEventListener('input', e => {
     setSetting('volume', +e.target.value / 100);
-    if (!SAVE.settings.sound) return;
+    if (!SAVE.settings.sound || !SAVE.settings.sfx) return;
     const now = performance.now();
     if (now - previewAt >= 120) { previewAt = now; audioInit(); sfx('click'); }
   });
-  $('s-volume').addEventListener('change', () => { if (SAVE.settings.sound) { audioInit(); sfx('click'); } });
-  $('s-sfx').addEventListener('change', e => { audioInit(); setSetting('sfx', e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
+  $('s-volume').addEventListener('change', () => { if (SAVE.settings.sound && SAVE.settings.sfx) { audioInit(); sfx('click'); } });
+  $('s-sfx').addEventListener('change', e => { setSetting('sfx', e.target.checked); if (SAVE.settings.sound) { audioInit(); if (e.target.checked) sfx('click', { dir: 1 }); } });
   const auditionPauseAudio = (canHear = true) => { if (canHear && SAVE.settings.sound && S.scene === 'settings' && UI.returnTo === 'pause' && !UI.auditionAudio) { UI.auditionAudio = true; audioMood(); } };
-  $('s-music').addEventListener('change', e => { audioInit(); setSetting('music', e.target.checked); auditionPauseAudio(e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
+  $('s-music').addEventListener('change', e => { setSetting('music', e.target.checked); if (SAVE.settings.sound) { audioInit(); auditionPauseAudio(e.target.checked); if (SAVE.settings.sfx) sfx('click', { dir: e.target.checked ? 1 : -1 }); } });
   $('s-musicvol').addEventListener('input', e => { setSetting('musicVol', e.target.value / 100); if (SAVE.settings.sound && SAVE.settings.music) { audioInit(); auditionPauseAudio(true); } });
-  $('s-musicvol').addEventListener('change', () => { if (SAVE.settings.sound && SAVE.settings.music) { audioInit(); sfx('click'); } });
-  $('s-ambience').addEventListener('change', e => { audioInit(); setSetting('ambience', e.target.checked); auditionPauseAudio(e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
+  $('s-musicvol').addEventListener('change', () => { if (SAVE.settings.sound && SAVE.settings.music && SAVE.settings.sfx) { audioInit(); sfx('click'); } });
+  $('s-ambience').addEventListener('change', e => { setSetting('ambience', e.target.checked); if (SAVE.settings.sound) { audioInit(); auditionPauseAudio(e.target.checked); if (SAVE.settings.sfx) sfx('click', { dir: e.target.checked ? 1 : -1 }); } });
   $('s-ambvol').addEventListener('input', e => { setSetting('ambVol', e.target.value / 100); if (SAVE.settings.sound && SAVE.settings.ambience) { audioInit(); auditionPauseAudio(true); if (AU.kit && !AU.kit.held && SAVE.settings.music && musicLevel() > 0) AU.kit.music.duck(6, 600); } });
-  $('s-ambvol').addEventListener('change', () => { if (SAVE.settings.sound && SAVE.settings.ambience) { audioInit(); sfx('click'); } });
+  $('s-ambvol').addEventListener('change', () => { if (SAVE.settings.sound && SAVE.settings.ambience && SAVE.settings.sfx) { audioInit(); sfx('click'); } });
   $('s-motion').addEventListener('change', e => { audioInit(); setSetting('motion', e.target.value); sfx('click', { dir: 1 }); });
   $('s-patterns').addEventListener('change', e => { audioInit(); setSetting('patterns', e.target.value); sfx('click', { dir: e.target.value === 'off' ? -1 : 1 }); });
   $('s-undo').addEventListener('change', e => { audioInit(); setSetting('undo', +e.target.value); sfx('click', { dir: 1 }); });
