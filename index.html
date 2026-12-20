@@ -4438,6 +4438,84 @@ Object.defineProperty(window, 'dirty', {
 const spriteCache = new Map();
 const bgCache = document.getElementById('bg');
 let bgKey = '', boardCache = null, boardKey = '';
+const SURFACE_2D = new Map();
+const SURFACE_STATS = { bound: 0, retired: 0, lost: 0, restored: 0, rewarms: 0, dragsCancelled: 0 };
+let needsSurfaceRewarm = false;
+function bind2dSurface(canvas, kind, onRestored, onLost = null) {
+  if (!canvas || SURFACE_2D.has(canvas)) return canvas;
+  const lostFn = e => {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    SURFACE_STATS.lost++;
+    if (typeof onLost === 'function') onLost(e);
+  };
+  const restFn = e => {
+    SURFACE_STATS.restored++;
+    if (typeof onRestored === 'function') onRestored(e);
+  };
+  canvas.addEventListener('contextlost', lostFn);
+  canvas.addEventListener('contextrestored', restFn);
+  SURFACE_2D.set(canvas, { kind, lostFn, restFn });
+  SURFACE_STATS.bound++;
+  return canvas;
+}
+function unbind2dSurface(canvas) {
+  if (!canvas) return;
+  const rec = SURFACE_2D.get(canvas);
+  if (!rec) return;
+  canvas.removeEventListener('contextlost', rec.lostFn);
+  canvas.removeEventListener('contextrestored', rec.restFn);
+  SURFACE_2D.delete(canvas);
+  SURFACE_STATS.retired++;
+}
+function deleteSpriteEntry(key) {
+  const sp = spriteCache.get(key);
+  if (!sp) return;
+  unbind2dSurface(sp.c);
+  spriteCache.delete(key);
+}
+function clearSpriteCache() {
+  for (const sp of spriteCache.values()) unbind2dSurface(sp.c);
+  spriteCache.clear();
+}
+function scheduleSurfaceRewarm() {
+  needsSurfaceRewarm = true;
+  wakeLoop(true);
+}
+function cancelUnsafeCaptureOnLoss() {
+  if (UI.boardPress) { cancelBoardPress(); SURFACE_STATS.dragsCancelled++; }
+  if (UI.drag) { cancelDrag({ animate: false }); SURFACE_STATS.dragsCancelled++; }
+}
+bind2dSurface(cv, 'fg', () => {
+  cancelUnsafeCaptureOnLoss();
+  clearGradCache();
+  if (bgCache.getContext('2d')?.isContextLost?.()) bgKey = '';
+  if (boardCache?.getContext('2d')?.isContextLost?.()) boardKey = '';
+  wakeLoop(true);
+}, () => {
+  cancelUnsafeCaptureOnLoss();
+});
+bind2dSurface(bgCache, 'bg', () => {
+  bgKey = '';
+  wakeLoop(true);
+});
+{
+  const heroCvEl = document.getElementById('ov-hero-cv');
+  if (heroCvEl) bind2dSurface(heroCvEl, 'hero-thumb', () => {
+    const tn = heroCvEl.dataset.thumb || '', eid = heroCvEl.dataset.eraId || '';
+    if (tn && !ART.failed.includes(tn)) {
+      if (!paintThumbCanvas(heroCvEl, tn, eid)) queueThumbPreview(tn);
+    } else if (eid && typeof drawEraFallbackCanvas === 'function') {
+      drawEraFallbackCanvas(heroCvEl, eid);
+    }
+  });
+  const lbFbEl = document.getElementById('lb-fallback');
+  if (lbFbEl) bind2dSurface(lbFbEl, 'lb-fallback', () => {
+    if (!lbFbEl.hidden && UI.lightbox) {
+      const e = ERAS[UI.lightbox.list[UI.lightbox.pos]];
+      if (e && typeof drawEraFallbackCanvas === 'function') drawEraFallbackCanvas(lbFbEl, e.id);
+    }
+  });
+}
 const FX = [];          // transient effects
 const MAX_FX = 180;     // harmonized runtime particle ceiling with tertiary-only eviction (CD-WF4-05 / CD-WF6-05)
 const TERTIARY_FX = new Set(['shard', 'drop', 'steam']);
@@ -4475,6 +4553,14 @@ function captureThumb(name, srcImg) {
     g.drawImage(srcImg, 0, 0, cvT.width, cvT.height);
   }
   ART.thumbs[name] = cvT;
+  bind2dSurface(cvT, 'thumb', () => {
+    unbind2dSurface(cvT);
+    if (ART.thumbs[name] === cvT) {
+      delete ART.thumbs[name];
+      if (artReady(name)) { captureThumb(name, ART.img[name]); refreshThumbCanvases(name); }
+      else if (S.scene === 'cards' || S.scene === 'over') queueThumbPreview(name);
+    }
+  });
   return cvT;
 }
 function paintThumbCanvas(cvEl, name, eraId) {
@@ -4745,7 +4831,7 @@ function markArtFailed(name) {
   if (!name || !ART_FILES.includes(name)) return;
   if (!ART.failed.includes(name)) ART.failed.push(name);
   if (isTileArt(name)) return;
-  delete ART.thumbs[name];
+  if (ART.thumbs[name]) { unbind2dSurface(ART.thumbs[name]); delete ART.thumbs[name]; }
   const qi = ART.thumbQueue.indexOf(name);
   if (qi >= 0) ART.thumbQueue.splice(qi, 1);
   const old = ART.img[name];
@@ -4765,7 +4851,7 @@ function markArtFailed(name) {
 }
 function invalidateTileCode(code) {
   const prefix = code + '|';
-  for (const k of spriteCache.keys()) if (k.startsWith(prefix)) spriteCache.delete(k);
+  for (const k of [...spriteCache.keys()]) if (k.startsWith(prefix)) deleteSpriteEntry(k);
 }
 function loadArt(name, critical = true) {
   if (!ART.on || !ART_FILES.includes(name)) return;
@@ -5490,7 +5576,7 @@ function resize(force = false) {
   fitNotices();
   clearGradCache();
   const spriteSig = LAY.board.cell.toFixed(2) + '|' + LAY.trayScale.toFixed(2) + '|' + DPR;
-  if (spriteSig !== lastSpriteSig) { lastSpriteSig = spriteSig; spriteCache.clear(); }
+  if (spriteSig !== lastSpriteSig) { lastSpriteSig = spriteSig; clearSpriteCache(); }
   const boardSig = LAY.board.size + '|' + DPR;
   if (boardSig !== lastBoardSig) { lastBoardSig = boardSig; boardKey = ''; }
   bgKey = '';
@@ -5505,6 +5591,7 @@ function resize(force = false) {
 function warmSprites() { // build strictly 2 canonical mip tiers + 3 un-rotated Tufa overlays (<=19/22 permanent sprites, W3-P-N04 / W6-S6-06)
   if (!LAY) return;
   if (tileArtPending()) return;
+  if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; }
   effectivePattern = patternMode();
   for (let k = 1; k <= 8; k++) { tileSprite(k, LAY.board.cell); tileSprite(k, LAY.trayScale); }
   for (let v = 1; v <= 3; v++) tileSprite(7, LAY.board.cell, v);
@@ -5908,6 +5995,13 @@ function tileSprite(code, s, variant = 0) {
     if (code === 8 && art) drawVentCollar(g, -ox + s / 2, -oy + s / 2, s);
     if (code <= 6 && pm !== 'off') drawPattern(g, code, -ox + s / 2, -oy + s / 2, s, TILE_HEX[code - 1], pm);
     sp = { c, ox, oy, D };
+    bind2dSurface(c, 'sprite', () => {
+      unbind2dSurface(c);
+      if (spriteCache.get(key) === sp) {
+        spriteCache.delete(key);
+        scheduleSurfaceRewarm();
+      }
+    });
     spriteCache.set(key, sp);
   }
   return sp;
@@ -5926,7 +6020,19 @@ function drawTile(code, x, y, s, alpha = 1, variant = 0) {
 }
 let pieceScratch = null, pieceScratchCtx = null;
 function ensurePieceScratch(pw, ph) {
-  if (!pieceScratch) { pieceScratch = document.createElement('canvas'); pieceScratchCtx = pieceScratch.getContext('2d'); }
+  if (!pieceScratch) {
+    const sc = document.createElement('canvas');
+    pieceScratch = sc;
+    pieceScratchCtx = sc.getContext('2d');
+    bind2dSurface(sc, 'scratch', () => {
+      unbind2dSurface(sc);
+      if (pieceScratch === sc) {
+        pieceScratch = null;
+        pieceScratchCtx = null;
+        scheduleSurfaceRewarm();
+      }
+    });
+  }
   if (pieceScratch.width < pw || pieceScratch.height < ph) {
     pieceScratch.width = Math.max(pieceScratch.width, pw);
     pieceScratch.height = Math.max(pieceScratch.height, ph);
@@ -6141,7 +6247,13 @@ function ensureBoard() {
   const key = b.size + '|' + DPR + '|' + (WATER.on ? 'gl' : '2d') + '|' + fk + '|' + hTier;
   if (boardKey === key) return;
   boardKey = key;
-  boardCache = boardCache || document.createElement('canvas');
+  if (!boardCache) {
+    boardCache = document.createElement('canvas');
+    bind2dSurface(boardCache, 'board', () => {
+      boardKey = '';
+      wakeLoop(true);
+    });
+  }
   const o = BOARD_PAD, px = Math.ceil((b.size + o * 2) * DPR);
   boardCache.width = boardCache.height = px;
   const g = boardCache.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -7878,6 +7990,10 @@ function getSteamSprite() { // translucent wispy steam curl (cumulative peak alp
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
     g.restore();
   }
+  bind2dSurface(c, 'steam', () => {
+    unbind2dSurface(c);
+    if (steamSprite === c) { steamSprite = null; scheduleSurfaceRewarm(); }
+  });
   return (steamSprite = c);
 }
 function steamHudFade(y, b, cell) { // fade steam smoothly to alpha=0 before top bezel b.gy + 8 so zero steam crosses #hud (CD-WF4-05)
@@ -7895,6 +8011,11 @@ function getBeadGlow() { // <=64 KB 128x128 9-slice sprite for hot-water inner b
   g.strokeStyle = 'rgba(255,190,96,.95)'; g.lineWidth = 3;
   g.strokeRect(5, 5, 118, 118);
   g.restore();
+  const bgEl = beadGlow;
+  bind2dSurface(bgEl, 'beadGlow', () => {
+    unbind2dSurface(bgEl);
+    if (beadGlow === bgEl) { beadGlow = null; scheduleSurfaceRewarm(); }
+  });
   return beadGlow;
 }
 let glowSprite = null;
@@ -7904,6 +8025,10 @@ function getGlowSprite() {
   const gl = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   gl.addColorStop(0, 'rgba(255,250,225,.9)'); gl.addColorStop(0.6, 'rgba(120,230,210,.35)'); gl.addColorStop(1, 'rgba(120,230,210,0)');
   g.fillStyle = gl; g.fillRect(0, 0, 64, 64);
+  bind2dSurface(c, 'glow', () => {
+    unbind2dSurface(c);
+    if (glowSprite === c) { glowSprite = null; scheduleSurfaceRewarm(); }
+  });
   return (glowSprite = c);
 }
 function groupCenter(g) {
@@ -9266,6 +9391,11 @@ function drawWaterContact(b, cell, landWeights) {
 }
 function draw(now) {
   PERF.draws++;
+  if (needsSurfaceRewarm && !tileArtPending()) {
+    needsSurfaceRewarm = false;
+    SURFACE_STATS.rewarms++;
+    warmSprites();
+  }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const playing = inGame();
   ensureBg(playing ? eraId() : 'title');
@@ -11683,6 +11813,10 @@ function makeFallbackPostcardPic(e) {
   const c = document.createElement('canvas');
   c.width = 320; c.height = 200;
   drawEraFallbackCanvas(c, e.id);
+  bind2dSurface(c, 'card-fallback', () => {
+    if (document.contains(c)) drawEraFallbackCanvas(c, e.id);
+    else unbind2dSurface(c);
+  });
   div.appendChild(c);
   return div;
 }
@@ -11695,6 +11829,7 @@ function syncFailedEraUi(eraName) {
     const btn = card.querySelector('button.pic-btn');
     if (btn) {
       const wasFocused = document.activeElement === btn;
+      btn.querySelectorAll('canvas').forEach(unbind2dSurface);
       btn.replaceWith(makeFallbackPostcardPic(e));
       if (wasFocused && card.focus) card.focus({ preventScroll: true });
     }
@@ -13427,6 +13562,10 @@ function eraCardEl(k) {
       cvThumb.dataset.eraId = e.id;
       cvThumb.style.objectPosition = (ERA_CROP[e.id] || ERA_CROP.ancient).hero;
       paintThumbCanvas(cvThumb, eraName, e.id);
+      bind2dSurface(cvThumb, 'card-thumb', () => {
+        if (!document.contains(cvThumb)) { unbind2dSurface(cvThumb); return; }
+        if (!paintThumbCanvas(cvThumb, eraName, e.id)) queueThumbPreview(eraName);
+      });
       const badge = document.createElement('span'); badge.className = 'pic-badge'; badge.setAttribute('aria-hidden', 'true'); badge.textContent = 'View';
       btn.append(cvThumb, badge);
       btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openLightbox(k, btn); });
@@ -13466,7 +13605,7 @@ function setCardsFilter(cat = 'all') {
   else if (S.scene === 'cards' && !UI.lightbox) observeEraThumbs();
 }
 function fillCards() {
-  const ebox = $('cards-era'); ebox.innerHTML = '';
+  const ebox = $('cards-era'); ebox.querySelectorAll('canvas').forEach(unbind2dSurface); ebox.innerHTML = '';
   ERAS.forEach((_, k) => ebox.appendChild(eraCardEl(k)));
   $('cards-era-sub').textContent = (eraReached() + 1) + ' of ' + ERAS.length + ' collected. Score in Classic to move the town forward; tap any collected postcard to inspect the full painting.';
   const wbox = $('cards-water'); wbox.innerHTML = '';
@@ -15556,6 +15695,7 @@ window.__game = {
           beadGlowDims: beadGlow ? [beadGlow.width, beadGlow.height] : [0, 0],
           waterSize: WATER.size || 0,
           canvasReallocs: PERF.canvasReallocs,
+          surface2d: { boundCount: SURFACE_2D.size, ...SURFACE_STATS, webglListening: !!WATER.listening },
         };
       }
       case 'canvasHash': { if (dirty) { draw(performance.now()); dirty = false; } const d = cv.toDataURL(); let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d.charCodeAt(i)) >>> 0; return h; }
