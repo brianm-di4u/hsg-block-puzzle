@@ -2724,7 +2724,7 @@ function eraId() {
 const AU = {
   ctx: null, master: null, sum: null, smooth: null, duck: null, noise: null, kit: null, limiter: null,
   reverb: null, reverbSend: null, reverbHP: null,
-  endCues: [], turnCues: [], warnCues: [], eraCues: [], uiCues: [], runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
+  endCues: [], turnCues: [], warnCues: [], eraCues: [], uiCues: [], turnCueSeq: -1, turnCueKeys: new Set(), runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
   lastClearLock: -Infinity, lastStep: -Infinity,
 };
 // The master gain is Volume x MASTER_SCALE (1.25: default master is 0.875, so cues peak 0.2 to 0.45 and music 0.06 to 0.16).
@@ -3392,6 +3392,8 @@ function cancelTurnTimers() {
   cancelWarn();
   for (let i = 0; i < UI.turnTimers.length; i++) clearTimeout(UI.turnTimers[i]);
   UI.turnTimers.length = 0;
+  AU.turnCueSeq = -1;
+  AU.turnCueKeys.clear();
   fadeGainNodes(AU.turnCues);
   fadeGainNodes(AU.eraCues);
   if (AU.kit && AU.kit.music && typeof AU.kit.music.clearDuck === 'function') AU.kit.music.clearDuck(0.03);
@@ -3414,6 +3416,13 @@ function sfx(name, o = {}) {
   const nowMs = performance.now();
   if (name === 'step') { if (nowMs - AU.lastStep < STEP_GAP) return; AU.lastStep = nowMs; }
   if (name === 'clearLock') { if (nowMs - AU.lastClearLock < CLEAR_LOCK_GAP) return; AU.lastClearLock = nowMs; }
+  // Group identical turn-scoped award / heat-tier attacks requested for the same turn and instant (W4-S5-05 / W4-S4-06).
+  if (o.turnGroup != null && (name === 'ach' || name === 'heat')) {
+    if (AU.turnCueSeq !== o.turnGroup) { AU.turnCueSeq = o.turnGroup; AU.turnCueKeys.clear(); }
+    const gKey = name + ':' + Math.round((o.at || 0) * 1000);
+    if (AU.turnCueKeys.has(gKey)) return;
+    AU.turnCueKeys.add(gKey);
+  }
   CUE_LOG.push(name); if (CUE_LOG.length > 60) CUE_LOG.shift();
   if (name === 'invalid') {
     const src = o.src || 'default';
@@ -9122,7 +9131,7 @@ function doPlace(slot, r, c) {
     if (res.vents) sfx('vent', { pan, at: 0.14 });
     if (res.stones) sfx('tufa', { pan, at: 0.14 });
     if (!S.over && S.mode !== 'trail' && heatTier(S.heat) > heatTier(snap.heat)) {
-      sfx('heat', { tier: heatTier(S.heat), at: 0.28 });
+      sfx('heat', { tier: heatTier(S.heat), at: 0.28, turnGroup: turnId });
     }
     if (!S.over && S.mode !== 'trail' && S.heat >= 12 && snap.heat < 12) {
       sfx('boil', { at: 0.34 });
@@ -9201,7 +9210,7 @@ function doPlace(slot, r, c) {
     scheduleWarn(res.G ? 620 : 160, turnId, AU.runToken, deadNow > deadBefore, newlyDoomed);
   }
   if (S.mode !== 'trail' && !res.G && S.heat < snap.heat && hintOnce('cool')) toast('The water cooled', 'A piece that clears nothing cools the water, and cooler water scores less. Clear a group to heat it up.', 5000);
-  goalsOnPlace(res);
+  goalsOnPlace(res, turnId);
   let msg = 'Placed. ';
   if (res.G) msg += 'Cleared ' + res.G + (res.G > 1 ? ' groups. ' : ' group. ');
   if (S.mode === 'trail') msg += goalText() + '. ';
@@ -9499,10 +9508,10 @@ function earn(id, at = 0, staged = false, quiet = false) {
     goalQueue.push(g);
     if (!goalBusy && !teachesHeat()) showGoalToast();
   }
-  if (!quiet) sfx('ach', at > 0 ? { at } : {});
+  if (!quiet) sfx('ach', at > 0 ? { at, turnGroup: UI.turnSeq } : { turnGroup: UI.turnSeq });
   return true;
 }
-function goalsOnPlace(res) {
+function goalsOnPlace(res, turnId = UI.turnSeq) {
   let earned = 0;
   if (res.G >= 1 && earn('first-soak', 0.48, false, true)) earned++;
   if (S.mode !== 'trail') {
@@ -9516,7 +9525,7 @@ function goalsOnPlace(res) {
   }
   if (earned > 0) {
     if (S.over) UI.endGoalsEarned = (UI.endGoalsEarned || 0) + earned;
-    else sfx('ach', { at: 0.48 });
+    else sfx('ach', { at: 0.48, turnGroup: turnId });
   }
 }
 function goalsOnEnd(boiledNow = false) {
