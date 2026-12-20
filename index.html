@@ -1126,14 +1126,14 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <ul>
         <li>+1 for each tile you place.</li>
         <li>Group clear base points are 18 for 1 group, 72 for 2 at once, and 162 for 3 at once (18 × groups² base) — each clear heats the water first, then multiplies the base by the new heat multiplier (from cold 60°F, 1 group pays 23 at ×1.25 and 2 at once pay 108 at ×1.5, separate from placement and empty-board points).</li>
-        <li>Every clear heats the water (back-to-back clears warm cool water faster; each opened vent adds +1 heat; dissolving a tufa stone scores +20 × multiplier). Below 102°F cool water takes two dry placements in a row to lose a step in Classic and Daily Soak (Springs cools faster on dry moves — dropping 2 steps from 102°F up — to balance +1 heat per opened vent). Heat multiplies clear points up to ×4 at 143°F, the springs' average temperature (NPS). Reaching 143°F ("Boiling", after William Dunbar's 1804 name: "the boiling springs") grants one dry-placement Boil-Hold grace before cooling begins.</li>
+        <li>Every clear heats the water (back-to-back clears warm cool water faster; each opened vent adds +1 heat; dissolving a tufa stone scores +20 × multiplier). Below 102°F cool water takes two dry placements in a row to lose a step in Classic and Daily Soak (Springs cools faster on dry moves, dropping 2 steps from 102°F up). Heat multiplies clear points up to ×4 at 143°F, the springs' average temperature (NPS). Reaching 143°F ("Boiling", after William Dunbar's 1804 name: "the boiling springs") grants one dry-placement Boil-Hold grace before cooling begins.</li>
         <li>Empty the whole floor with a clear for a +300 × heat multiplier clear-spring bonus.</li>
       </ul>
       <h3>Modes</h3>
       <ul>
         <li><b>Classic</b>: endless, exclusive home of the 7-era climb (0 to 4,000) and Era Postcards, transforming the backdrop, music and ambience; higher scores also bring trickier pieces up through High Flow (5,500) and Peak Flow (8,000).</li>
         <li><b>Daily Soak</b>: today’s board is made on this device from your clock’s date under a date-seeded Era of the Day, with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), escalating rounds, Bronze (2,500), Silver (5,500) and Gold (9,000) par milestones, and the same dated sequence of pieces for everyone on that day — redrawing a fresh tray only if none of its three pieces can fit on the floor, without shifting later trays. A new board comes at your midnight, and one best score per day counts; finish without Undo or Hint for a Pure Soak badge.</li>
-        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Acts I–III across 0–19, 20–35, and Act III Full Surge at 36–47 — the final 11 springs). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Open all 47 to win. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
+        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Act I Valley of Vapors 0–19, Act II Rising Vapors 20–35, and Act III Full Surge at 36–47 — starting with 11 springs left). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Later acts bring harder shapes and up to 7 active vents while enough remain; open all 47 to win. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
         <li><b>Difficulty</b> (Settings): Relaxed serves more small pieces and keeps the rescue deal strong; Master serves more big ones and thins it. It applies to Classic and Springs, each difficulty keeps its own best, and Daily Soak and Spring Trail are the same for everyone.</li>
         <li><b>Spring Trail</b>: 12 Bathhouse Row landmarks plus 12 Spring Science mastery boards — pure spatial deduction with a visible Up Next piece queue, zero arcade Score or Heat, and unlimited Undo graded by stars (earn Row Walker on Ring 1 and Trail Master on all 24).</li>
       </ul>
@@ -1444,7 +1444,7 @@ const SPRINGS_ACTS = [
   null,
   { id: 1, name: 'Valley of Vapors', sub: 'Act I · Opening Vents', range: '0–19' },
   { id: 2, name: 'Rising Vapors',    sub: 'Act II · Halfway Surge', range: '20–35' },
-  { id: 3, name: 'Final 11 Springs', sub: 'Act III · Full Surge', range: '36–47' },
+  { id: 3, name: 'Full Surge',       sub: 'Act III · Full Surge', range: '36–47' },
 ];
 function springsAct(n) { return n >= 36 ? 3 : n >= 20 ? 2 : 1; }
 function diffOf(g) { return (g.mode === 'classic' || g.mode === 'springs') && DIFFICULTIES.includes(g.diff) ? g.diff : 'standard'; }
@@ -4648,7 +4648,7 @@ function noticeCopy(el,title,body) {
   else if (title === 'The water cooled') detail = 'Clear to heat it up';
   else if (title === 'Try Undo') detail = 'These pieces won’t all fit';
   else if (title === 'Undo used') detail = body.includes('star') ? body.replace('This puzzle is ','') : 'Refills next tray';
-  else if (title.includes(' · Act III')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Faster vents' : 'Vents rise faster'; }
+  else if (title.includes(' · Act III')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Harder shapes' : 'Harder shapes surge'; }
   else if (title.includes(' · Act ')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Two vents' : 'Two vents each round'; }
   else if (S.mode === 'trail') detail = 'Open Clue to read';
   el.notice = { title, body, shortTitle, detail };
@@ -6441,11 +6441,13 @@ function drawInfo(now) {
     let cands;
     if (S.mode === 'springs') {
       const act = springsAct(S.springs || 0), actInfo = SPRINGS_ACTS[act];
-      const rem = Math.max(0, 47 - Math.min(47, S.springs));
+      const spOp = Math.min(47, S.springs || 0), rem = Math.max(0, 47 - spOp);
+      const roman = ['', 'I', 'II', 'III'][act];
       const actNote = act === 1 ? ' · ' + rem + ' left · Act II at 20' : act === 2 ? ' · ' + rem + ' left · Act III at 36' : rem > 0 ? ' · ' + rem + ' left' : ' · All flowing';
-      const full = actInfo.name + ' · Act ' + ['', 'I', 'II', 'III'][act] + ' · ' + goalText() + actNote;
-      const mid = 'Act ' + ['', 'I', 'II', 'III'][act] + ' · ' + goalText() + actNote;
-      cands = LAY.short ? [mid, goalText() + actNote, goalText()] : [full, mid, goalText()];
+      const full = actInfo.name + ' · Act ' + roman + ' · ' + goalText() + actNote;
+      const mid = 'Act ' + roman + ' · ' + goalText() + actNote;
+      const tight = 'Act ' + roman + ' · ' + spOp + '/47 · ' + (rem > 0 ? rem + ' left' : 'All flowing');
+      cands = LAY.short ? [mid, goalText() + actNote, tight, goalText()] : [full, mid, tight, goalText()];
     } else if (S.mode === 'daily') {
       const tufaLeft = count(S.board, 7), par = dailyPar(S.score), next = dailyNextPar(S.score);
       const tufaFull = tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa left' : ' · Tufa cleared';
@@ -9929,7 +9931,7 @@ function doPlace(slot, r, c) {
     const actNow = springsAct(S.springs), actPrev = springsAct(snap.springs);
     if (actNow > actPrev) {
       const info = SPRINGS_ACTS[actNow], remNow = Math.max(0, 47 - Math.min(47, S.springs));
-      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): vents rise faster across the valley.' : 'Valley pressure rises (' + remNow + ' left): two vents surface each round.', 4800);
+      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): harder shapes arrive across the valley.' : 'Valley pressure rises (' + remNow + ' left): up to two vents surface each round.', 4800);
       bgKey = ''; boardKey = '';
       if (!S.over) audioMood();
     }
@@ -9955,6 +9957,11 @@ function doPlace(slot, r, c) {
   else {
     if (res.G) msg += '+'+res.points+' points. '+pointParts(res).map(part=>part.join(' ')).join(', ')+'. ';
     msg += 'Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees. ×'+res.mult.toFixed(2).replace(/0$/,'')+'. ';
+    if (S.mode === 'springs' && res.vents) {
+      const spOp = Math.min(47, S.springs || 0), spRem = Math.max(0, 47 - spOp);
+      const actChanged = !S.won && springsAct(spOp) > springsAct(snap.springs || 0);
+      msg += (actChanged ? SPRINGS_ACTS[springsAct(spOp)].sub + '. ' : '') + spOp + ' of 47 vents opened, ' + spRem + ' remaining. ';
+    }
   }
   if (res.ventsSpawned && res.ventsSpawned.length) msg += res.ventsSpawned.length > 1 ? res.ventsSpawned.length + ' new vents surfaced. ' : 'New vent surfaced. ';
   if (S.over) {
@@ -10178,7 +10185,10 @@ function doUndo() {
     AU.kit.amb.set('heat', S.mode === 'trail' ? 0 : Math.max(spFloor, Math.min(1, S.heat / 12)));
   }
   const stNow = S.mode === 'trail' ? trailStars(S.undosUsed) : 0;
-  announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + stNow + (stNow === 1 ? ' star now. ' : ' stars now. ') : 'Score ' + S.score + '. ') + (wasPure ? 'Pure Soak badge forfeited. ' : '') + trayDesc());
+  const spUndo = S.mode === 'springs'
+    ? ('Act ' + ['', 'I', 'II', 'III'][springsAct(S.springs || 0)] + ', ' + Math.min(47, S.springs || 0) + ' of 47 vents opened, ' + Math.max(0, 47 - Math.min(47, S.springs || 0)) + ' remaining. ')
+    : '';
+  announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + stNow + (stNow === 1 ? ' star now. ' : ' stars now. ') : 'Score ' + S.score + '. ') + spUndo + (wasPure ? 'Pure Soak badge forfeited. ' : '') + trayDesc());
   saveResume(); updateHud();
   if (UI.reader) { if (S.scene === 'game' && !S.over) renderBoardReader(); else closeBoardReader(false); }
   dirty = true;
@@ -10623,6 +10633,7 @@ function fillOver(silent = false) {
   const ts = trail ? trailEndInfo() : null;
   const spAct = S.mode === 'springs' ? springsAct(S.springs || 0) : 1;
   const spCount = Math.min(47, S.springs || 0);
+  const spRem = Math.max(0, 47 - spCount);
   const trailLv = ts ? ts.lv : null;
   $('ov-title').textContent = won ? 'All 47 springs flowing!' : trail ? ts.reason : 'No room left';
   $('ov-sub').textContent = trail
@@ -10637,7 +10648,7 @@ function fillOver(silent = false) {
     if (S.mode === 'springs') {
       ovEra.textContent = won
         ? 'All 47 thermal springs are flowing across the Valley of Vapors — 143°F water rising from the Ouachita hills after 4,400 years underground.'
-        : 'Valley of Vapors · ' + SPRINGS_ACTS[spAct].sub + '. ' + spCount + ' of 47 springs opened.';
+        : 'Valley of Vapors · ' + SPRINGS_ACTS[spAct].sub + '. ' + spCount + ' of 47 springs opened (' + spRem + ' left).';
     } else if (S.mode === 'daily') {
       ovEra.textContent = 'Era of the Day: ' + era.name + ' (' + era.years + '). ' + era.cap;
     } else {
@@ -10760,7 +10771,7 @@ function fillOver(silent = false) {
     if (S.mode === 'classic') rows.push(['Era reached', ERAS[S.era].name]);
     else if (S.mode === 'springs') rows.push(['Act reached', SPRINGS_ACTS[spAct].name]);
     else if (S.mode === 'daily') rows.push(['Era of the Day', era.name]);
-    if (S.mode === 'springs') rows.unshift(['Springs opened', spCount + ' / 47']);
+    if (S.mode === 'springs') rows.unshift(['Springs opened', won ? '47 / 47' : spCount + ' / 47 (' + spRem + ' left)']);
     const anchor = rows.findIndex(r => r[0] === 'Era reached' || r[0] === 'Act reached' || r[0] === 'Era of the Day');
     const at = anchor >= 0 ? anchor + 1 : rows.length;
     if (S.mode === 'classic' && !won && S.era < ERAS.length - 1) rows.splice(at, 0, ['To ' + ERAS[S.era + 1].name, (ERAS[S.era + 1].at - S.score).toLocaleString('en-US') + ' points']);
@@ -10868,16 +10879,25 @@ function overTip() {
       ? 'None of your remaining pieces fits (1 left)'
       : 'None of your remaining pieces fit') + ' — play continues while any remaining piece fits.';
   if (S.mode === 'springs') {
-    const activeVents = count(S.board, 8), left = Math.max(0, 47 - (S.springs || 0));
-    if (S.springs === 0) return cause + ' In Springs, open vents by filling their row, column, or 3×3 pool — each opened vent adds +1 heat.';
+    const spOp = Math.min(47, S.springs || 0);
+    const activeVents = count(S.board, 8), left = Math.max(0, 47 - spOp);
+    if (spOp === 0) return cause + ' In Springs, open vents by filling their row, column, or 3×3 pool — each opened vent adds +1 heat.';
     if (activeVents >= 4) return cause + ' Active vents (' + activeVents + ' on board) take up room — build rows, columns, or 3×3 pools across them to open them and clear space.';
-    if (left <= 11) {
-      const tactic = left > 1 && activeVents !== 1
-        ? 'Pair active vents into one clear so the basin stays open.'
-        : 'Route one clean row, column, or 3×3 pool through the final vent to finish.';
+    if (springsAct(spOp) === 3) {
+      const tactic = left === 1
+        ? (activeVents >= 1
+          ? 'Route one clean row, column, or 3×3 pool through the final vent to finish.'
+          : 'Keep open space through the refill so you can route a clear through the final vent.')
+        : activeVents >= 2
+          ? 'Pair active vents into one clear so the basin stays open.'
+          : activeVents === 1
+            ? 'Route a row, column, or 3×3 pool through the active vent while keeping room for harder shapes.'
+            : 'Clear open space for harder shapes before the next vents surface.';
       return cause + ' You reached the Act III surge (' + left + ' vent' + (left === 1 ? '' : 's') + ' left). ' + tactic;
     }
-    return cause + ' Aim rows, columns, and 3×3 pools across active vents (' + left + ' left to 47) while keeping an open pocket for larger shapes.';
+    return cause + (activeVents === 1
+      ? ' Aim a row, column, or 3×3 pool across the active vent (' + left + ' left to 47) while keeping an open pocket for larger shapes.'
+      : ' Aim rows, columns, and 3×3 pools across active vents (' + left + ' left to 47) while keeping an open pocket for larger shapes.');
   }
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
@@ -13938,9 +13958,10 @@ cv.addEventListener('pointerdown', e => {
   if (!cell && (UI.sel >= 0 || UI.ghost)) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; announce('Selection cleared.', { replace: true }); dirty = true; return; }
   if (!cell && LAY && !LAY.land && LAY.info && UI.infoAbbrev && S.mode !== 'trail'
       && p.x >= LAY.info.x && p.x <= LAY.info.x + LAY.info.w && p.y >= LAY.info.y && p.y <= LAY.info.y + LAY.info.h) {
-    const fullName = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : ERAS[S.era].name;
+    const spOp = Math.min(47, S.springs || 0), spRem = Math.max(0, 47 - spOp);
+    const fullName = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(spOp)].name : ERAS[S.era].name;
     const sub = S.mode === 'springs'
-      ? ('Act ' + ['', 'I', 'II', 'III'][springsAct(S.springs || 0)] + ' · ' + goalText())
+      ? ('Act ' + ['', 'I', 'II', 'III'][springsAct(spOp)] + ' · ' + goalText() + ' · ' + (spRem > 0 ? spRem + ' left' : 'All flowing'))
       : (ERAS[S.era].years + ' · ' + goalText());
     toast(fullName, sub, 3200);
   }

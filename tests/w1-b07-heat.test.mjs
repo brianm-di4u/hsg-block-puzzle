@@ -326,8 +326,8 @@ export const tests=[{
           ['springs',()=>newGame({mode:'springs',seed:321}),'Open all 47 vents: complete a vent’s row, column or pool.'],
           ['cool',()=>{newGame({mode:'classic',seed:321});hideToast();toast('The water cooled','A piece that clears nothing cools the water, and cooler water scores less. Clear a group to heat it up.');},'cooler water scores less'],
           ['undo',()=>{newGame({mode:'classic',seed:321});hideToast();toast('Undo used','Undo refills with each new tray.');},'Undo refills with each new tray.'],
-          ['act2',()=>{newGame({mode:'springs',seed:321});hideToast();toast('Rising Vapors · Act II','Valley pressure rises; two vents surface each round.');},'Valley pressure rises; two vents surface each round.'],
-          ['act3',()=>{newGame({mode:'springs',seed:321});hideToast();toast('Final 10 Springs · Act III','Final 10 surge: vents rise faster across the valley.');},'Final 10 surge: vents rise faster across the valley.'],
+          ['act2',()=>{newGame({mode:'springs',seed:321});hideToast();toast('Rising Vapors · Act II','Valley pressure rises (27 left): up to two vents surface each round.');},'Valley pressure rises (27 left): up to two vents surface each round.'],
+          ['act3',()=>{newGame({mode:'springs',seed:321});hideToast();toast('Full Surge · Act III','Act III surge (11 left): harder shapes arrive across the valley.');},'Act III surge (11 left): harder shapes arrive across the valley.'],
         ];
         for(const [tag,fn,need] of cases){
           await p.evaluate(()=>{clearGoalToasts();hideToast();});
@@ -362,15 +362,15 @@ export const tests=[{
           SAVE.settings.tipsSeen=false;newGame({mode:'springs',seed:321});
           if(LAY.land)tipShow('verb'); else tipEnd();
         });
-        await p.evaluate(()=>toast('Rising Vapors · Act II','Valley pressure rises; two vents surface each round.'));
+        await p.evaluate(()=>toast('Rising Vapors · Act II','Valley pressure rises (27 left): up to two vents surface each round.'));
         const act2=await p.evaluate(sample,'act2');
-        await p.evaluate(()=>toast('Final 10 Springs · Act III','Final 10 surge: vents rise faster across the valley.'));
+        await p.evaluate(()=>toast('Full Surge · Act III','Act III surge (11 left): harder shapes arrive across the valley.'));
         const act3=await p.evaluate(sample,'act3');
         rows.push({w,h,big,act2,act3});
         const m2=act2.messages[0],m3=act3.messages[0];
-        t.expect(!act2.issues.length&&m2&&/two vents/i.test(m2.text)&&m2.full.includes('Valley pressure rises; two vents surface each round.'),
+        t.expect(!act2.issues.length&&m2&&/two vents/i.test(m2.text)&&m2.full.includes('Valley pressure rises (27 left): up to two vents surface each round.'),
           `mobile ${w}x${h} big=${big} act2: ${JSON.stringify(m2)} issues=${JSON.stringify(act2.issues)}`);
-        t.expect(!act3.issues.length&&m3&&/vents rise faster/i.test(m3.text)&&!/two vents/i.test(m3.text)&&m3.full.includes('Final 10 surge: vents rise faster across the valley.'),
+        t.expect(!act3.issues.length&&m3&&/11 left/.test(m3.text)&&/harder shapes/i.test(m3.text)&&!/two vents|faster|Final 10/i.test(m3.text)&&m3.full.includes('Act III surge (11 left): harder shapes arrive across the valley.'),
           `mobile ${w}x${h} big=${big} act3: ${JSON.stringify(m3)} issues=${JSON.stringify(act3.issues)}`);
         if(w===320&&big)await t.shot('b11-mobile-320-act3-big',{wait:false});
         if(w===863&&big)await t.shot('b11-mobile-863x256-act3-big',{wait:false});
