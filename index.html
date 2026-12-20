@@ -9843,7 +9843,7 @@ function failSafe() {
     if (UI.confirm) { UI.confirm = null; $('sc-confirm').classList.remove('on'); syncInertness(); }
     if (UI.tip) { clearTimeout(UI.tip.timer); UI.tip = null; tipRender(); }
     clearModePulse();
-    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; FX.length = 0;
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
     UI.doomed = trayFitState().doomed;
     audioPressure();
@@ -14897,7 +14897,7 @@ cv.addEventListener('pointerdown', e => {
         dirty = true;
         e.preventDefault();
       } else {
-        UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'drag' }); UI.ghost = tgt; announce(ghostDesc(tgt) + ' Choose another spot or click outside to cancel.', { replace: true }); dirty = true;
+        UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'drag' }); UI.ghost = tgt; checkClearLock(UI.ghost); announce(ghostDesc(tgt) + ' Choose another spot or click outside to cancel.', { replace: true }); dirty = true;
       }
       return;
     }
@@ -15545,7 +15545,7 @@ window.addEventListener('blur', () => {
   if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
   if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; dirty = true; }
-  if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; dirty = true; if (UI.reader) renderBoardReader(); }
+  if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; if (UI.reader) renderBoardReader(); }
   if (!needsLoop()) cancelScheduledLoop();
 });
 window.addEventListener('focus', () => {
