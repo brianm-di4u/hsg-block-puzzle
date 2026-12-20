@@ -3285,9 +3285,16 @@ function playCue(name, o, t) {
       break;
     }
     case 'invalid': tone(330, t, 0.11, 'triangle', 0.29, 300); tone(247, t + 0.11, 0.16, 'triangle', 0.29, 210); hiss(t, 0.08, 0.05, 900, 500, 0.8); break;   // preserved above P-N02 250 Hz HPF >= 0.20 floor (CD-WF4-04)
-    case 'deal': {     // three soft wood ticks synced 1:1 to 0/45/90 ms staggered deals, an octave under the clear chimes
-      hiss(t, 0.16, 0.05, 1800, 5200, 0.8, 'bandpass', 0.003);
-      [0, 1, 2].forEach(k => { tone(DEAL_BASE + k * 49, t + k * 0.045, 0.08, 'triangle', 0.24, null, 0.002); tone((DEAL_BASE + k * 49) * 2, t + k * 0.045, 0.04, 'sine', 0.07, null, 0.0015); });
+    case 'deal': {     // soft wood ticks synced 1:1 to occupied arrival slots at 45 ms spacing, an octave under the clear chimes (W4-S4-05)
+      const slots = Array.isArray(o.slots) ? o.slots.filter(k => Number.isInteger(k) && k >= 0 && k < 3) : [0, 1, 2];
+      if (!slots.length) break;
+      const hissDur = Math.max(0.06, 0.07 + (slots.length - 1) * 0.045);
+      hiss(t, hissDur, 0.05, 1800, 5200, 0.8, 'bandpass', 0.003);
+      slots.forEach((k, i) => {
+        const dt = i * 0.045;
+        tone(DEAL_BASE + k * 49, t + dt, 0.08, 'triangle', 0.24, null, 0.002);
+        tone((DEAL_BASE + k * 49) * 2, t + dt, 0.04, 'sine', 0.07, null, 0.0015);
+      });
       break;
     }
     case 'undo': tone(500, t, 0.14, 'triangle', 0.31, 280); tone(250, t + 0.02, 0.12, 'sine', 0.12, 170); hiss(t, 0.12, 0.08, 1800, 600, 0.8); break;
@@ -10655,10 +10662,14 @@ function doPlace(slot, r, c) {
       if (!S.over) sfx('ventSpawn', { pan: (vc - 4) / 4.5 * 0.6, at: 0.14 + idx * 0.07 });
     }
   }
-  if (res.newRound) {
-    const red = reducedMotion();
-    if (!red) [0, 1, 2].forEach(k => addFx({ type: 'deal', slot: k, delay: k * 45, dur: 170 }));
-    if (!S.over) sfx('deal', { pan: 0 }); // synced 1:1 to 0/45/90 ms staggered deals (CD-WF4-01 / W6-S5-03)
+  if (res.newRound && !S.over) {
+    const dealSlots = [];
+    for (let k = 0; k < 3; k++) if (S.tray[k]) dealSlots.push(k);
+    if (dealSlots.length) {
+      const red = reducedMotion();
+      if (!red) dealSlots.forEach((k, i) => addFx({ type: 'deal', slot: k, delay: i * 45, dur: 170 }));
+      sfx('deal', { pan: 0, slots: dealSlots }); // synced 1:1 to occupied arrival slots at 45 ms spacing (CD-WF4-01 / W4-S4-05)
+    }
   }
   // Reserve the meter before either the era transition or award can claim it.
   const priorLesson = UI.tip?.cur;
