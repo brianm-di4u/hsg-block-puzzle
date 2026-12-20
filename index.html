@@ -2830,7 +2830,8 @@ function audioPressure() {
 // Always falls back to concert A=440 / E=330 when offline (AU.kit === null) or music is muted (S5-04 / S5-14 parity).
 function activeHarmony(scoreOverride = null, atTime = null) {
   if (!AU.kit || AU.kit.held || musicLevel() <= 0) return null;
-  const sc = scoreOverride || AU.kit.music.score;
+  const tRef = (typeof atTime === 'number' && Number.isFinite(atTime)) ? atTime : (AU.ctx ? AU.ctx.currentTime : 0);
+  const sc = scoreOverride || (typeof AU.kit.music.scoreAt === 'function' ? AU.kit.music.scoreAt(tRef) : AU.kit.music.score);
   if (!sc || typeof sc.key !== 'number') return null;
   const rawPc = ((sc.key % 12) + 12) % 12;
   const minor = Array.isArray(sc.scale) && sc.scale.includes(3) && !sc.scale.includes(4);
@@ -2963,7 +2964,7 @@ function playCue(name, o, t) {
     case 'clear': {    // a water rush, then glass-bell notes that climb with the heat and the chain (key-locked via activeHarmony)
       const G = o.G || 1, h = o.heat || 0, n = G + 2, v = Math.min(0.224, 0.42 / Math.sqrt(n));
       const first = Math.min(8, Math.floor(h / 2) + Math.min(CLEAR_LIFT, Math.max(0, (o.run || 1) - 1)));
-      const hrm = activeHarmony(), root = hrm ? hrm.tonicNear(69) : 440;
+      const hrm = activeHarmony(null, t + 0.04), root = hrm ? hrm.tonicNear(69) : 440;
       hiss(t, 0.7 + G * 0.15, 0.21, 900, 5200, 0.7);
       hiss(t, 0.5 + G * 0.12, 0.105, 300, 1500, 0.5, 'lowpass');
       for (let k = 0; k < n; k++) {
@@ -3009,7 +3010,7 @@ function playCue(name, o, t) {
       break;
     }
     case 'boil': {     // resonant 143F Boiling shimmer bell
-      const hrm = activeHarmony(), base = hrm ? hrm.tonicNear(76) : 659.25;
+      const hrm = activeHarmony(null, t), base = hrm ? hrm.tonicNear(76) : 659.25;
       [0, 7, 12, 16].forEach((st, k) => {
         const f = semi(base, st);
         tone(f, t + k * 0.055, 0.72, 'sine', 0.14, null, 0.004);
@@ -3019,7 +3020,7 @@ function playCue(name, o, t) {
       break;
     }
     case 'hint': {     // distinct two-note luminous bathhouse chime replacing recycled 'pick'
-      const hrm = activeHarmony(), base = hrm ? hrm.tonicNear(74) : 587.33;
+      const hrm = activeHarmony(null, t), base = hrm ? hrm.tonicNear(74) : 587.33;
       [0, 7].forEach((st, k) => {
         const f = semi(base, st);
         tone(f, t + k * 0.095, 0.34, 'sine', 0.18, null, 0.003);
@@ -3034,20 +3035,20 @@ function playCue(name, o, t) {
       break;
     }
     case 'clearLock': { // whisper-quiet crystalline harmonic detent on 0 -> >=1 would-clear entry (<= 0.04 peak, CD-WF4-02)
-      const hrm = activeHarmony(), f = hrm ? hrm.tonicNear(81) : 880;
+      const hrm = activeHarmony(null, t), f = hrm ? hrm.tonicNear(81) : 880;
       tone(f, t, 0.085, 'sine', 0.024, null, 0.002);
       tone(f * 1.5, t + 0.012, 0.065, 'sine', 0.012, null, 0.002);
       break;
     }
     case 'trailStar': { // staggered antique-brass bell chime matching 120 ms Spring Trail star reveal
-      const hrm = activeHarmony(SCORES.win), base = hrm ? hrm.tonicNear(72) : 523.25;
+      const hrm = activeHarmony(SCORES.win, t), base = hrm ? hrm.tonicNear(72) : 523.25;
       const f = semi(base, [0, 4, 7][Math.min(2, o.star || 0)]);
       tone(f, t, 0.45, 'sine', 0.16, null, 0.003);
       tone(f * 2.76, t, 0.22, 'sine', 0.045, null, 0.002);
       break;
     }
     case 'era': {
-      const hrm = activeHarmony(o.score || SCORES[eraId()]), base = hrm ? hrm.tonicNear(64) : MOTIF_BASE;
+      const hrm = activeHarmony(o.score || SCORES[eraId()], t), base = hrm ? hrm.tonicNear(64) : MOTIF_BASE;
       [...MOTIF, 16].forEach((st, k) => { tone(semi(base, st), t + k * 0.12, 1.0, 'sine', 0.2); tone(semi(base / 2, st), t + k * 0.12, 1.2, 'sine', 0.08); });
       break;   // the motif, then a third above it
     }
@@ -3063,19 +3064,19 @@ function playCue(name, o, t) {
       break;
     }
     case 'win': {
-      const hrm = activeHarmony(SCORES.win), root = hrm ? hrm.tonicNear(60) : 392, tailBase = hrm ? hrm.tonicNear(60) : MOTIF_BASE;
+      const hrm = activeHarmony(SCORES.win, t), root = hrm ? hrm.tonicNear(60) : 392, tailBase = hrm ? hrm.tonicNear(60) : MOTIF_BASE;
       const g = JIT.g || 1, winScale = 0.962 * (g > 0.91 ? (0.91 + (g - 0.91) * 0.52) / g : 1);
       [0, 4, 7, 12, 16, 19, 24].forEach((st, k) => tone(semi(root, st), t + k * 0.08, 0.5, 'sine', 0.274 * winScale));
       tone(root / 2, t, 1.2, 'sine', 0.135 * winScale); hiss(t, 1.2, 0.105 * winScale, 800, 4000); motif(t + 0.8, tailBase, 0.09);
       break;   // ends on the game's motif, softly
     }
     case 'ach': {      // a goal earned: three bell notes (brass-bright) with a little shimmer
-      const hrm = activeHarmony(), base = hrm ? hrm.tonicNear(76) : 660;
+      const hrm = activeHarmony(null, t), base = hrm ? hrm.tonicNear(76) : 660;
       [0, 7, 12].forEach((st, k) => { const f = semi(base, st); tone(f, t + k * 0.1, 0.55, 'sine', 0.2); tone(f * 2.76, t + k * 0.1, 0.3, 'sine', 0.05); });
       hiss(t, 0.35, 0.05, 3200, 6500, 1.2); break;
     }
     case 'heat': {     // the water climbs a tier: a rising filtered rush and a note that goes up with the tier
-      const hrm = activeHarmony(), base = hrm ? hrm.tonicNear(67) : 392;
+      const hrm = activeHarmony(null, t + 0.05), base = hrm ? hrm.tonicNear(67) : 392;
       const st = hrm ? PENTA[Math.min(PENTA.length - 1, o.tier || 2)] : (o.tier || 2) * 2;
       const f = semi(base, st);
       hiss(t, 0.5, 0.14, 500, 3200, 0.9); tone(f, t + 0.05, 0.5, 'sine', 0.26); tone(f * 1.5, t + 0.12, 0.4, 'sine', 0.12); break;
@@ -3090,19 +3091,19 @@ function playCue(name, o, t) {
       break;
     }
     case 'best': {     // a new best: a bright rising arpeggio that rings out
-      const hrm = activeHarmony(), base = hrm ? hrm.tonicNear(72) : 523;
+      const hrm = activeHarmony(null, t), base = hrm ? hrm.tonicNear(72) : 523;
       [0, 4, 7, 12, 16].forEach((st, k) => { const f = semi(base, st); tone(f, t + k * 0.08, 0.6, 'triangle', 0.2); tone(f * 2, t + k * 0.08, 0.3, 'sine', 0.06); });
       hiss(t, 0.5, 0.05, 3000, 7000, 1.2); break;
     }
     case 'card': {     // a fact card collected: slow glass-bell notes, like a page being turned in an old bathhouse
-      const hrm = activeHarmony(), base = hrm ? hrm.tonicNear(74) : 587;
+      const hrm = activeHarmony(null, t), base = hrm ? hrm.tonicNear(74) : 587;
       (hrm ? [0, 4, 7, 12] : [0, 5, 9, 14]).forEach((st, k) => { const f = semi(base, st); tone(f, t + k * 0.13, 0.7, 'sine', 0.2); tone(f * 2.76, t + k * 0.13, 0.35, 'sine', 0.05); tone(f * 0.5, t + k * 0.13, 0.5, 'sine', 0.06); });
       break;
     }
     case 'pause': tone(440, t, 0.22, 'sine', 0.3, 330); tone(220, t + 0.02, 0.2, 'sine', 0.1, 165); hiss(t, 0.18, 0.04, 1800, 600, 0.8); break;
     case 'resume': tone(330, t, 0.22, 'sine', 0.3, 440); tone(165, t + 0.02, 0.2, 'sine', 0.1, 220); hiss(t, 0.18, 0.04, 600, 1800, 0.8); break;
     case 'bonus': {
-      const hrm = activeHarmony(), base = hrm ? hrm.tonicNear(72) : 523;
+      const hrm = activeHarmony(null, t), base = hrm ? hrm.tonicNear(72) : 523;
       (hrm ? [0, 4, 7, 12] : [0, 5, 9, 12]).forEach((st, k) => { tone(semi(base, st), t + k * 0.06, 0.4, 'triangle', 0.2); tone(semi(base * 2, st), t + k * 0.06, 0.2, 'sine', 0.05); });
       break;
     }
@@ -3389,11 +3390,11 @@ function makeAudioKit(ctx, out, opt = {}) {
       m.bus.gain.setValueAtTime(Math.max(0.0001, valAt), startAt);
       m.bus.gain.linearRampToValueAtTime(0.0001, endAt);
     }
-    if (m.sources) {
+    if (hardCap && m.sources) {
       for (const s of m.sources) {
         if (s.startAt >= endAt) {
           try { s.node.stop(now); } catch (e) { /* already stopped */ }
-        } else if (hardCap) {
+        } else {
           try { s.node.stop(Math.min(s.endAt, endAt + 0.01)); } catch (e) { /* already stopped */ }
         }
       }
@@ -4174,8 +4175,8 @@ function noticeCopy(el,title,body) {
   else if (title === 'The water cooled') detail = 'Clear to heat it up';
   else if (title === 'Try Undo') detail = 'These pieces won’t all fit';
   else if (title === 'Undo used') detail = body.includes('star') ? body.replace('This puzzle is ','') : 'Refills next tray';
-  else if (title.includes(' · Act III')) detail = 'Vents rise faster';
-  else if (title.includes(' · Act ')) detail = 'Two vents each round';
+  else if (title.includes(' · Act III')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Faster vents' : 'Vents rise faster'; }
+  else if (title.includes(' · Act ')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Two vents' : 'Two vents each round'; }
   else if (S.mode === 'trail') detail = 'Open Clue to read';
   el.notice = { title, body, shortTitle, detail };
   el.setAttribute('aria-label',title+(body?'. '+body:'')+' Dismiss');
@@ -8884,9 +8885,16 @@ function doPlace(slot, r, c) {
   if (!res.G && WATER.on && !reducedMotion()) { // mass-scaled basin water ripple on non-clearing drop (wf-4 §1C)
     WATER.ripple((c + pn.wd / 2) / 9, (r + pn.h / 2) / 9, 0.14 + 0.02 * pn.n);
   }
+  const nextEra = S.mode === 'classic' ? Math.max(S.era, eraFor(S.score)) : S.era;
+  let eraAudioScheduled = false;
   if (res.G) {
     retireClearCells(res.cleared.map(x => x.i), turnId, false);
     spawnClearFx(res, turnId);
+    if (S.mode === 'classic' && nextEra !== prevEra) {
+      S.era = nextEra;
+      eraAudioScheduled = true;
+      if (!S.over) { fadeGainNodes(AU.eraCues); audioMood({ quantize: true }); }
+    }
     const clearAt = (res.G >= 2 || res.bonus) ? 0.04 : 0;
     sfx('clear', { G: res.G, heat: S.mode === 'trail' ? 0 : S.heat, pan, run: CLEAR_RUN.get(S), at: clearAt, skipHaptic: true });
     clearFeedback(res, cx, cy, snap.heat, turnId);
@@ -8922,7 +8930,7 @@ function doPlace(slot, r, c) {
   const priorLesson = UI.tip?.cur;
   tipAfterPlace(res);
   if (S.mode === 'classic') {
-    S.era = Math.max(S.era, eraFor(S.score));
+    S.era = nextEra;
     if (S.era !== prevEra) {
       const e = ERAS[S.era], fresh = noteEra(S.era);
       if (fresh) {
@@ -8931,14 +8939,24 @@ function doPlace(slot, r, c) {
       }
       toast(e.name + ' · ' + e.years, (hintOnce('era') ? 'Your score moved the town forward; higher scores also bring trickier pieces. ' : '') + (e.cue || e.cap) + (fresh ? ' Postcard added to Fact cards.' : ''), 5500);
       bgKey = ''; loadArt('era-' + e.id);
-      if (!S.over) { sfx('era', { score: SCORES[e.id], at: 0.48 }); audioMood({ quantize: true }); }
+      if (!S.over) {
+        if (!eraAudioScheduled) { fadeGainNodes(AU.eraCues); audioMood({ quantize: true }); }
+        const k = AU.kit, pAt = (k && !k.held && musicLevel() > 0 && AU.ctx && AU.ctx.state === 'running') ? k.music.pendingAt : null;
+        if (typeof pAt === 'number' && Number.isFinite(pAt)) {
+          const tNow = AU.ctx.currentTime, leadNow = tNow < FIRST_CUE_CLOCK ? FIRST_CUE_LEAD : 0.01;
+          sfx('era', { score: SCORES[e.id], baseAt: Math.max(tNow + leadNow, pAt), at: 0 });
+        } else {
+          sfx('era', { score: SCORES[e.id], at: 0.48 });
+        }
+      }
     }
   } else if (S.mode === 'springs' && !S.won) {
     const actNow = springsAct(S.springs), actPrev = springsAct(snap.springs);
     if (actNow > actPrev) {
       const info = SPRINGS_ACTS[actNow], remNow = Math.max(0, 47 - Math.min(47, S.springs));
-      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): vents rise faster across the valley.' : 'Valley pressure rises; two vents surface each round.', 4800);
-      sfx('heat', { tier: actNow + 2, at: 0.28 }); bgKey = ''; boardKey = ''; audioMood();
+      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): vents rise faster across the valley.' : 'Valley pressure rises (' + remNow + ' left): two vents surface each round.', 4800);
+      bgKey = ''; boardKey = '';
+      if (!S.over) audioMood();
     }
   }
   audioPressure();
@@ -9236,7 +9254,7 @@ function showGoalToast(ms = GOAL_TOAST_MS) {
   goalEndsAt = performance.now() + ms;
   goalTimer = setTimeout(() => showGoalToast(), ms);
 }
-function earn(id, at = 0, staged = false) {
+function earn(id, at = 0, staged = false, quiet = false) {
   if (SAVE.ach[id]) return false;
   const g = GOALS.find(x => x[0] === id);
   if (!g) return false;
@@ -9247,34 +9265,38 @@ function earn(id, at = 0, staged = false) {
     goalQueue.push(g);
     if (!goalBusy && !teachesHeat()) showGoalToast();
   }
-  sfx('ach', at > 0 ? { at } : {});
+  if (!quiet) sfx('ach', at > 0 ? { at } : {});
   return true;
 }
 function goalsOnPlace(res) {
-  if (res.G >= 1) earn('first-soak', 0.48);
+  let earned = 0;
+  if (res.G >= 1 && earn('first-soak', 0.48, false, true)) earned++;
   if (S.mode !== 'trail') {
-    if (res.G >= 4) earn('four-at-once', 0.48);
-    if (S.heat >= 12) earn('boiling', 0.48);
-    if (res.bonus) earn('clear-spring', 0.48);
+    if (res.G >= 4 && earn('four-at-once', 0.48, false, true)) earned++;
+    if (S.heat >= 12 && earn('boiling', 0.48, false, true)) earned++;
+    if (res.bonus && earn('clear-spring', 0.48, false, true)) earned++;
   }
   if (S.mode === 'classic') {
-    if (S.era >= 2) earn('gilded-spa', 0.48);
-    if (S.era >= 6) earn('modern-spa-city', 0.48);
+    if (S.era >= 2 && earn('gilded-spa', 0.48, false, true)) earned++;
+    if (S.era >= 6 && earn('modern-spa-city', 0.48, false, true)) earned++;
   }
+  if (earned > 0) sfx('ach', { at: 0.48 });
 }
 function goalsOnEnd(boiledNow = false) {
-  if (boiledNow && S.mode !== 'trail') { if (SAVE.goals.boiled >= 10) earn('bathhouse-regular', 0.9, true); }
-  if (S.mode === 'springs' && S.won) earn('every-spring', 0.9, true);
-  if (S.mode === 'trail' && S.won && trailStars(S.undosUsed || 0) === 3) earn('steady-hand', 0.9, true);
+  let earned = 0;
+  if (boiledNow && S.mode !== 'trail') { if (SAVE.goals.boiled >= 10 && earn('bathhouse-regular', 0.9, true, true)) earned++; }
+  if (S.mode === 'springs' && S.won && earn('every-spring', 0.9, true, true)) earned++;
+  if (S.mode === 'trail' && S.won && trailStars(S.undosUsed || 0) === 3 && earn('steady-hand', 0.9, true, true)) earned++;
   if (S.mode === 'daily' && S.daily) {
     const d = SAVE.daily;
     d.played = [...new Set([...d.played, S.daily])].sort().slice(-120);
     const run = dailyStreak(S.daily);
     d.longest = Math.max(d.longest, run);
-    if (run >= 3) earn('three-days', 0.9, true);
-    if (run >= 7) earn('week-at-springs', 0.9, true);
+    if (run >= 3 && earn('three-days', 0.9, true, true)) earned++;
+    if (run >= 7 && earn('week-at-springs', 0.9, true, true)) earned++;
   }
-  if (S.mode !== 'trail' && SAVE.stats.lines >= 440) earn('four-thousand-years', 0.9, true);
+  if (S.mode !== 'trail' && SAVE.stats.lines >= 440 && earn('four-thousand-years', 0.9, true, true)) earned++;
+  if (earned > 0) sfx('ach', { at: 0.9 });
 }
 function addDays(day, n) { const [y, m, d] = day.split('-').map(Number); return todayStr(new Date(y, m - 1, d + n)); }
 function dailyDays() { return new Set([...SAVE.daily.played, ...Object.keys(SAVE.best.daily)]); }
