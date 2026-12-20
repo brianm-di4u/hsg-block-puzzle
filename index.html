@@ -1480,10 +1480,17 @@ function hintOnce(id) {   // true the first time only, and never for a save that
   h[id] = true; persist(); return true;
 }
 function dayLabel(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
-function noteEra(e) {
-  const fresh = e > eraReached();
+function claimEras(e, prevEra = 0) {
+  const prevOwned = Math.max(eraReached(), prevEra | 0);
+  const earned = [];
+  if (e > prevOwned) {
+    for (let i = prevOwned + 1; i <= e && i < ERAS.length; i++) earned.push(i);
+  }
   if (e > SAVE.eraMax) { SAVE.eraMax = e; persist(); }
-  return fresh;
+  return earned;
+}
+function noteEra(e) {
+  return claimEras(e).length > 0;
 }
 function eraFor(score) { let e = 0; for (let i = 0; i < ERAS.length; i++) if (score >= ERAS[i].at) e = i; return e; }
 // The backdrops (P-N03) now change at 150, 400, 800, 1,500, 2,500 and 4,000 so a casual game sees several (it was 400, 1,000,
@@ -2674,7 +2681,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -4305,7 +4312,15 @@ function noticeCopy(el,title,body) {
   const shortTitle = era?.name || (goal ? title.slice(6) : title.split(' · ')[0]);
   let detail = body;
   if (goal) detail = title === 'Goal: First Soak' ? 'First group cleared' : 'Goal reached';
-  else if (era) detail = body.includes('Postcard added') ? 'New postcard in Fact cards' : 'Read in Fact cards';
+  else if (era) {
+    const multi = body.match(/Postcards added to Fact cards:\s*([^.]+)/);
+    if (multi) {
+      const n = multi[1].split(/,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean).length;
+      detail = n + ' postcards in Fact cards';
+    } else {
+      detail = body.includes('Postcard added') ? 'New postcard in Fact cards' : 'Read in Fact cards';
+    }
+  }
   else if (title === 'Daily Soak') detail = dayLabel(S.daily)+' · One best per day';
   else if (title === 'Springs') detail = 'Open all 47 vents';
   else if (title === 'Drag to place') detail = 'Tap to place in Settings';
@@ -9091,12 +9106,19 @@ function doPlace(slot, r, c) {
   if (S.mode === 'classic') {
     S.era = nextEra;
     if (S.era !== prevEra) {
-      const e = ERAS[S.era], fresh = noteEra(S.era);
-      if (fresh) {
-        if (!UI.newEras.includes(e.name)) UI.newEras.push(e.name);
-        UI.freshCards.add('era:' + e.id);
+      const e = ERAS[S.era], earnedIdx = claimEras(S.era, prevEra);
+      const earnedEras = earnedIdx.map(i => ERAS[i]);
+      if (earnedEras.length) UI.freshViewed = false;
+      for (const er of earnedEras) {
+        if (!UI.newEras.includes(er.name)) UI.newEras.push(er.name);
+        UI.freshCards.add('era:' + er.id);
       }
-      toast(e.name + ' · ' + e.years, (hintOnce('era') ? 'Your score moved the town forward; higher scores also bring trickier pieces. ' : '') + (e.cue || e.cap) + (fresh ? ' Postcard added to Fact cards.' : ''), 5500);
+      const cardNote = earnedEras.length > 1
+        ? ' Postcards added to Fact cards: ' + joinReadable(earnedEras.map(er => er.name)) + '.'
+        : earnedEras.length === 1
+          ? ' Postcard added to Fact cards.'
+          : '';
+      toast(e.name + ' · ' + e.years, (hintOnce('era') ? 'Your score moved the town forward; higher scores also bring trickier pieces. ' : '') + (e.cue || e.cap) + cardNote, 5500);
       bgKey = ''; loadArt('era-' + e.id);
       if (!S.over) {
         if (!eraAudioScheduled) { fadeGainNodes(AU.eraCues); audioMood({ quantize: true }); }
@@ -9672,7 +9694,7 @@ function endGame(res) {
     if (UI.trailWin.first) {
       SAVE.trail.done.push(S.level);
       UI.justLitLevel = S.level;
-      if (CARDS[S.level]) UI.freshCards.add('place:' + S.level);
+      if (CARDS[S.level]) { UI.freshCards.add('place:' + S.level); UI.freshViewed = false; }
     }
     if (stars > prev) SAVE.trail.stars[S.level] = stars;
     UI.trailWin.crown = !finished && trailAllDone() ? 'all' : !titled && trailTitle() ? 'title' : '';   // the solve that finishes the first ring, or the whole Trail (S4-04)
@@ -9682,6 +9704,7 @@ function endGame(res) {
   goalsOnEnd(boiledNow);
   const streakNow = dailyLongest();
   const newlyEarnedWater = S.mode === 'trail' ? [] : WATER_CARDS.filter(c => !waterCardOpen(c, linesBefore, streakBefore) && waterCardOpen(c, st.lines, streakNow));
+  if (newlyEarnedWater.length) UI.freshViewed = false;
   newlyEarnedWater.forEach(c => UI.freshCards.add('water:' + c.id));
   UI.newCards = newlyEarnedWater.map(c => c.title);
   persist(S.mode === 'classic' || hadLegacySpringsSave ? 'clear' : 'none');
@@ -9891,8 +9914,8 @@ function fillOver(silent = false) {
   }
   if (UI.earned && UI.earned.length) rows.push(['Goals earned', UI.earned.join(', ')]);
   if (!trail && UI.newEras && UI.newEras.length) {
-    const firstEra = ERAS.find(e => e.name === UI.newEras[0] || e.id === UI.newEras[0]);
-    rows.push(['Era postcard collected', UI.newEras.join(', '), { jump: 'cards-era', cardId: firstEra ? 'era:' + firstEra.id : '', linkKey: 'award:era' }]);
+    const eraIds = UI.newEras.map(n => ERAS.find(e => e.name === n || e.id === n)).filter(Boolean).map(e => 'era:' + e.id);
+    rows.push([UI.newEras.length > 1 ? 'Era postcards collected' : 'Era postcard collected', UI.newEras.join(', '), { jump: 'cards-era', cardId: eraIds[0] || '', cardIds: eraIds, linkKey: 'award:era' }]);
   }
   if (!trail && UI.newCards && UI.newCards.length) {
     const firstWater = WATER_CARDS.find(c => c.title === UI.newCards[0] || c.id === UI.newCards[0]);
@@ -9916,7 +9939,7 @@ function fillOver(silent = false) {
       btn.setAttribute('aria-label', k + ': ' + v + '. Open Fact cards');
       btn.addEventListener('click', () => {
         audioInit(); sfx('click', { dir: 1 });
-        openAwardCards(meta.cardId, meta.jump, btn, meta.linkKey);
+        openAwardCards(meta.cardId, meta.jump, btn, meta.linkKey, meta.cardIds);
       });
       dd.appendChild(btn);
     } else if (meta && meta.daily) {
@@ -9937,7 +9960,7 @@ function fillOver(silent = false) {
   syncAllScrollCues();
   requestAnimationFrame(syncAllScrollCues);
 }
-function openAwardCards(cardId, fallbackId, openerBtn, linkKey) {
+function openAwardCards(cardId, fallbackId, openerBtn, linkKey, cardIds = null) {
   UI.overReturnKey = linkKey || '';
   showScene('cards');
   if (UI.returnTo === 'over' && openerBtn) UI.returnFocus.over = openerBtn;
@@ -9945,7 +9968,11 @@ function openAwardCards(cardId, fallbackId, openerBtn, linkKey) {
   const card = cardId ? document.querySelector('#sc-cards [data-card-id="' + cardId + '"]') : null;
   const target = card || $(fallbackId);
   document.querySelectorAll('#sc-cards .card-target').forEach(el => el.classList.remove('card-target'));
-  if (card) card.classList.add('card-target');
+  const targetIds = Array.isArray(cardIds) && cardIds.length ? cardIds : (cardId ? [cardId] : []);
+  for (const tid of targetIds) {
+    const el = document.querySelector('#sc-cards [data-card-id="' + tid + '"]');
+    if (el) el.classList.add('card-target');
+  }
   if (pb && target) {
     const tabs = $('cards-tabs');
     const stickyOff = tabs && getComputedStyle(tabs).position === 'sticky' ? tabs.offsetHeight + 8 : 8;
@@ -10993,6 +11020,13 @@ function showScene(name, restoreEl = null) {
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
   if (name !== 'title' && tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
   const prev = S.scene;
+  if (prev === 'cards' && name !== 'cards' && name !== 'over' && name !== 'win') {
+    UI.freshCards.clear();
+    UI.freshViewed = false;
+  } else if ((prev === 'over' || prev === 'win') && name !== 'over' && name !== 'win' && name !== 'cards' && UI.freshViewed) {
+    UI.freshCards.clear();
+    UI.freshViewed = false;
+  }
   if (((prev === 'over' || prev === 'win') && name !== prev) || (prev === 'game' && S.over && name !== 'over' && name !== 'win' && name !== 'game')) {
     cancelEndCues();
     if (prev === 'over' && name === 'cards') {
@@ -11863,7 +11897,7 @@ function fillCards() {
   if ($('ctab-water')) $('ctab-water').textContent = 'Water Cards (' + cc.water + '/' + WATER_CARDS.length + ')';
   setCardsFilter('all'); // CD-WF5-05 / PREC-03: always default to All (27) so #cards-era stays immediately rendered
   UI.seenCards = cc.total;
-  UI.freshCards.clear();
+  UI.freshViewed = true;
 }
 function fillRecords() {
   const st = SAVE.stats, dl = $('rec-stats'); dl.innerHTML = '';
