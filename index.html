@@ -549,6 +549,41 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 }
 #sc-fact{z-index:25}
 .fact-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:.88em;color:var(--color-muted)}
+/* On-demand accessible board reader & focus-revealed play trigger (W5-S5-04 / CD-WF5-06) */
+#b-reader{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 6px);transform:translateX(-50%);z-index:26;min-width:132px;min-height:44px;padding:8px 14px;border-radius:999px;border:2px solid #F7CF62;background:#0A2429;color:#FFF7E0;font:700 14px/1.2 var(--font-sans);box-shadow:0 4px 16px #061A1F99;opacity:0;pointer-events:none;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#b-reader:focus,#b-reader:focus-visible{opacity:1;pointer-events:auto;outline:3px solid #7ADCC9;outline-offset:2px;box-shadow:0 0 0 7px #08181C}
+#b-reader[hidden]{display:none}
+#sc-reader{z-index:25}
+#sc-reader button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#sc-reader .panel{width:min(660px,100%)}
+.rd-sec{border:1.5px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg);padding:10px 12px;margin:0 0 10px}
+.rd-sec:last-child{margin-bottom:0}
+.rd-sec h3{margin:0 0 6px;padding:0 0 4px;font-size:1.05em;border-bottom:1px solid var(--color-border)}
+.rd-sec p{margin:0 0 6px;font-size:.92em;line-height:1.4;overflow-wrap:break-word}
+.rd-sec p:last-child{margin-bottom:0}
+.rd-note{color:var(--color-muted)}
+.rd-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rd-actions button{flex:1 1 115px;min-width:0;padding:6px 10px;font-size:.88em}
+.rd-tray{display:grid;gap:6px}
+.rd-slot{width:100%;text-align:left;padding:8px 10px;font-size:.88em;line-height:1.35;overflow-wrap:break-word}
+.rd-slot[aria-pressed="true"],.rd-row-btn[aria-pressed="true"]{background:var(--color-surface);border-color:var(--color-primary);box-shadow:inset 0 0 0 1px var(--color-primary);font-weight:700}
+.rd-tray-lbl{font-weight:700;color:var(--color-primary);margin:6px 0 4px!important;font-size:.86em!important}
+.rd-next-list{margin:0 0 6px;padding-left:20px;display:grid;gap:4px}
+.rd-next-list:last-child{margin-bottom:0}
+.rd-next-list li{font-size:.88em;line-height:1.35;overflow-wrap:break-word}
+.rd-row-nav{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.rd-row-nav button{flex:0 1 auto;min-width:45px;padding:6px 10px;font-size:.82em;white-space:nowrap}
+.rd-row-ind{font-weight:700;font-size:.88em;font-variant-numeric:lining-nums tabular-nums;color:var(--color-primary);text-align:center;flex:1 0 auto;white-space:nowrap}
+.rd-row-detail{border:1.5px solid var(--color-border);border-radius:var(--radius-sm);background:var(--panel);padding:8px;margin-bottom:8px}
+.rd-cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:6px}
+.rd-cell{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:5px 7px;text-align:left;font-size:.8em;line-height:1.15;min-width:0;min-height:45px;border-width:1.5px}
+.rd-cell b{font-variant-numeric:tabular-nums}
+.rd-cell small{font-size:.9em;color:var(--color-muted)}
+.rd-cell.occ{background:var(--color-surface);border-color:var(--brass-ink)}
+.rd-cell.occ small{color:var(--color-text)}
+.rd-cell.aim,.rd-cell.clr{border-color:var(--color-highlight);box-shadow:inset 0 0 0 2px var(--color-highlight)}
+.rd-rows{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.rd-row-btn{width:100%;text-align:left;padding:7px 10px;font-size:.84em;line-height:1.35;overflow-wrap:break-word}
 
 /* Settings (4-section IA with Difficulty at top, bathhouse brass hardware controls & live tabular % readouts) */
 .set-head{margin:16px 0 4px}
@@ -811,6 +846,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 <div id="award-live" class="sr" role="status" aria-live="polite"></div>
 <div id="achtoast"></div>
 <div id="tip" role="group" aria-label="Tip"><span id="tip-text"></span><button id="tip-skip" type="button">Skip tips</button></div>
+<button type="button" id="b-reader" hidden title="Open board reader (I)">Board reader</button>
 
 <section class="screen overlay" id="sc-pause" role="dialog" aria-modal="true" aria-labelledby="pause-title">
   <div class="panel" style="width:min(380px,100%)">
@@ -819,6 +855,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <p class="muted" id="pause-goal" style="margin:0 0 4px"></p>
       <div class="row col">
         <button class="primary" id="b-resume">Resume</button>
+        <button id="b-pause-reader" type="button">Board reader</button>
         <button id="b-restart">Restart</button>
         <button id="b-pause-trail" style="display:none">Spring Trail</button>
         <button data-go="help">How to play</button>
@@ -967,6 +1004,51 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   </div>
 </section>
 
+<section class="screen overlay" id="sc-reader" role="dialog" aria-modal="true" aria-labelledby="reader-title">
+  <div class="panel">
+    <div class="panel-head"><h2 id="reader-title">Board reader</h2><button class="btn-close" id="reader-close" type="button" aria-label="Close board reader" title="Close (Esc or I)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="panel-body" id="reader-body" data-read-region role="region" aria-label="Board reader details">
+      <div class="rd-sec" id="rd-status-sec" role="region" aria-labelledby="rd-status-h">
+        <h3 id="rd-status-h">Status and supply</h3>
+        <p id="rd-status"></p>
+        <p id="rd-supply"></p>
+      </div>
+      <div class="rd-sec" id="rd-target-sec" role="region" aria-labelledby="rd-target-h">
+        <h3 id="rd-target-h">Active target and preview</h3>
+        <p id="rd-target"></p>
+        <div class="rd-actions" role="group" aria-label="Placement actions">
+          <button type="button" id="rd-next-valid">Next valid spot (V)</button>
+          <button type="button" id="rd-confirm" class="primary">Confirm placement</button>
+          <button type="button" id="rd-cancel">Cancel aim</button>
+          <button type="button" id="rd-undo">Undo</button>
+        </div>
+      </div>
+      <div class="rd-sec" id="rd-tray-sec" role="region" aria-labelledby="rd-tray-h">
+        <h3 id="rd-tray-h">Current tray</h3>
+        <div class="rd-tray" id="rd-tray" role="group" aria-label="Select a tray piece"></div>
+      </div>
+      <div class="rd-sec" id="rd-forecast-sec" role="region" aria-labelledby="rd-forecast-h">
+        <h3 id="rd-forecast-h">Up next</h3>
+        <div id="rd-forecast"></div>
+      </div>
+      <div class="rd-sec" id="rd-rows-sec" role="region" aria-labelledby="rd-rows-h">
+        <h3 id="rd-rows-h">Board rows (1 to 9)</h3>
+        <div class="rd-row-nav" role="group" aria-label="Row navigation">
+          <button type="button" id="rd-row-prev" aria-label="Previous row">Prev row</button>
+          <span class="rd-row-ind" id="rd-row-ind">Row 1 of 9</span>
+          <button type="button" id="rd-row-next" aria-label="Next row">Next row</button>
+        </div>
+        <div class="rd-row-detail" id="rd-row-detail" role="region" aria-label="Selected row coordinates">
+          <p id="rd-row-summary"></p>
+          <div class="rd-cells" id="rd-cells" role="group" aria-label="Row 1 cells"></div>
+        </div>
+        <ol class="rd-rows" id="rd-rows" aria-label="All nine board rows"></ol>
+      </div>
+    </div>
+    <div class="row panel-foot"><button type="button" id="reader-done">Back to board</button></div>
+  </div>
+</section>
+
 <section class="screen overlay" id="sc-help" role="dialog" aria-modal="true" aria-labelledby="help-title">
   <div class="panel" style="width:min(640px,100%)">
     <div class="panel-head"><h2 id="help-title">How to play</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -992,7 +1074,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <table class="keys">
         <tr><td>Mouse</td><td>Drag a piece and drop it. Or click a piece, then click the board.</td></tr>
         <tr><td>Touch</td><td>Drag a piece onto the board (it floats above your finger and snaps to the nearest open spot). Prefer tapping? Turn on <b>Tap to place</b> in Settings: tap a piece, tap the board to preview, and tap the preview to place.</td></tr>
-        <tr><td>Keyboard</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, or <kbd>Tab</kbd> pick a piece · arrows move · <kbd>Enter</kbd>/<kbd>Space</kbd> place · <kbd>V</kbd> next valid spot · <kbd>R</kbd> board summary · <kbd>U</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>H</kbd> hint (written Clue in Spring Trail) · <kbd>M</kbd> mute · <kbd>P</kbd> pause · <kbd>Esc</kbd> cancel or pause</td></tr>
+        <tr><td>Keyboard</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, or <kbd>Tab</kbd> pick a piece · arrows move · <kbd>Enter</kbd>/<kbd>Space</kbd> place · <kbd>V</kbd> next valid spot · <kbd>R</kbd> board summary · <kbd>I</kbd> board reader · <kbd>U</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>H</kbd> hint (written Clue in Spring Trail) · <kbd>M</kbd> mute · <kbd>P</kbd> pause · <kbd>Esc</kbd> cancel or pause</td></tr>
         <tr><td>Gamepad</td><td>D-pad or left stick moves · <kbd>A</kbd> places · <kbd>B</kbd> cancels piece or undoes (back in menus) · <kbd>LB</kbd>/<kbd>RB</kbd> pick a piece · <kbd>Y</kbd> hint (written Clue in Spring Trail) · <kbd>Start</kbd> pauses</td></tr>
       </table>
       <p class="muted">Undo: one per round by default in Classic and Springs (change it in Settings), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs. In Daily Soak, using Hint or Undo forfeits the Pure Soak badge.</p>
@@ -2558,7 +2640,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -8137,7 +8219,7 @@ function dragBody(d, now) {
   return { id: p.id, x: bx, y: by, s };
 }
 function needsAnim(now = performance.now()) {
-  if (document.hidden || UI.confirm) return false;
+  if (document.hidden || UI.confirm || UI.reader) return false;
   if (S.scene === 'title') return !reducedMotion() && (now - UI.lastInput < 30000);
   if (S.scene !== 'game') return false; // 0 GPU/2D redraws behind Pause, Settings, Help, Cards, Records, Trail, Over, Win (CD-WF3-04)
   if (FX.length > 0 || (UI.drag && UI.drag.moved) || UI.heatAnim || UI.scoreAnim || UI.heatPulseAt) return true;
@@ -8151,7 +8233,7 @@ let lastDraw = 0, lastFrame = 0;
 // Low-end safety net: require 2 consecutive slow 60-frame windows (>38 ms) to latch PERF.autoLite, resetting cleanly on Effects: Full (W6-S6-01).
 function watchFrame(now) {
   const dt = now - lastFrame; lastFrame = now;
-  const active = S.scene === 'game' && !document.hidden && !UI.confirm && (FX.length > 0 || (UI.drag && UI.drag.moved));
+  const active = S.scene === 'game' && !document.hidden && !UI.confirm && !UI.reader && (FX.length > 0 || (UI.drag && UI.drag.moved));
   if (!active || dt > 250 || dt <= 0) { PERF.n = 0; PERF.sum = 0; return; }
   if (PERF.autoLite) return;
   PERF.n++; PERF.sum += dt;
@@ -8785,21 +8867,38 @@ function trayDesc() {
   const doomMsg = trayDoomed() ? (undoAvail() ? 'Not all of these pieces will fit — undo to rethink. ' : 'Not all of these pieces will fit. ') : '';
   return doomMsg + 'Tray: ' + S.tray.map((t, k) => (t ? (k + 1) + ' ' + PIECES[t.id].name + (fitsAnywhere(S.board, t.id) ? '' : ' (no room)') : (k + 1) + ' empty')).join('; ') + '.';
 }
+function clearGroupLabel(gr) {
+  return gr.type === 'row' ? 'row ' + (gr.i + 1) : gr.type === 'col' ? 'column ' + (gr.i + 1) : 'pool ' + (gr.i + 1);
+}
+function joinReadable(items) {
+  if (!items.length) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return items[0] + ' and ' + items[1];
+  return items.slice(0, -1).join(', ') + ', and ' + items[items.length - 1];
+}
 function ghostDesc(gh) {
   if (!gh) return '';
   const t = S.tray[gh.slot];
   const base = 'Row ' + (gh.r + 1) + ', column ' + (gh.c + 1);
   if (!t || !gh.valid) return base + ', blocked.';
-  const groups = ghostClearGroups(t.id, gh.r, gh.c);
+  const info = ghostClearInfo(t.id, gh.r, gh.c);
+  const groups = info.groups;
   if (!groups.length) return base + ', valid.';
-  const gone = new Set();
-  for (const gr of groups) for (const idx of gr.cells) gone.add(idx);
   let vents = 0, stones = 0;
-  gone.forEach(idx => { if (S.board[idx] === 8) vents++; else if (S.board[idx] === 7) stones++; });
+  for (let i = 0; i < info.union.length; i++) {
+    const v = S.board[info.union[i]];
+    if (v === 8) vents++;
+    else if (v === 7) stones++;
+  }
+  const names = joinReadable(groups.map(clearGroupLabel));
+  const shared = groups.length * 9 - info.union.length;
+  const cellNote = shared > 0
+    ? info.union.length + ' unique cells, ' + (shared === 1 ? '1 shared cell counted once' : shared + ' shared cells counted once')
+    : info.union.length + ' cells';
   let out = base + ', valid, clears ' + groups.length + (groups.length === 1 ? ' group' : ' groups');
   if (vents) out += ', opens ' + vents + (vents === 1 ? ' vent' : ' vents');
   if (stones) out += ', clears ' + stones + (stones === 1 ? ' tufa stone' : ' tufa stones');
-  return out + '.';
+  return out + ': ' + names + ' (' + cellNote + ').';
 }
 function trailPieceDesc(id) {
   const p = PIECES[id];
@@ -8864,8 +8963,11 @@ function boardSummary() {
     const doomMsg = trayDoomed() ? (undoAvail() ? 'Not all of these pieces will fit — undo to rethink. ' : 'Not all of these pieces will fit. ') : '';
     parts.push(doomMsg + 'Tray: ' + S.tray.map((t,k) => (k+1) + ' ' + (t ? trailPieceDesc(t.id) + (fitsAnywhere(S.board, t.id) ? '' : ' (no room)') : 'empty')).join('; ') + '.');
     if (UI.ghost) parts.push('Piece ' + (UI.ghost.slot + 1) + '. ' + ghostDesc(UI.ghost));
-    parts.push('H reads the clue. Enter confirms an aim. Escape cancels or pauses.');
-  } else parts.push(trayDesc());
+    parts.push('H reads the clue. I opens the board reader. Enter confirms an aim. Escape cancels or pauses.');
+  } else {
+    parts.push(trayDesc());
+    if (UI.ghost) parts.push('Piece ' + (UI.ghost.slot + 1) + '. ' + ghostDesc(UI.ghost));
+  }
   return parts.join(' ');
 }
 function snapshot() {
@@ -9022,9 +9124,13 @@ function doPlace(slot, r, c) {
   if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over) msg+=' '+tipText(UI.tip.cur);
   announce(msg, { commit: true, turnId });
   syncGauges(false, { prevHeat: snap.heat, G: res.G });
-  if (S.over) endGame(res);
+  if (S.over) {
+    if (UI.reader) closeBoardReader(false);
+    endGame(res);
+  }
   else saveResume();
   updateHud();
+  if (UI.reader && !S.over) renderBoardReader();
   dirty = true;
   return res;
 }
@@ -9216,7 +9322,9 @@ function doUndo() {
   }
   const stNow = S.mode === 'trail' ? trailStars(S.undosUsed) : 0;
   announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + stNow + (stNow === 1 ? ' star now. ' : ' stars now. ') : 'Score ' + S.score + '. ') + (wasPure ? 'Pure Soak badge forfeited. ' : '') + trayDesc());
-  saveResume(); updateHud(); dirty = true;
+  saveResume(); updateHud();
+  if (UI.reader) { if (S.scene === 'game' && !S.over) renderBoardReader(); else closeBoardReader(false); }
+  dirty = true;
   return { ok: true };
 }
 // ---------------------------------------------------------------- return loop: daily streak and lifetime goals
@@ -10162,6 +10270,353 @@ function closeFactView(restore = true) {
   }
 }
 
+// On-demand accessible board reader (W5-S5-04 / CD-WF5-06 / CD-WF5-12):
+// exact 81-cell row navigation, oriented tray & visible Trail Next silhouettes, remaining supply,
+// active target & projected group identities, bound to selectSlot / nextValidSpot / confirmPlace / cancelCurrentAim / doUndo.
+function cellKindLabel(code) {
+  if (!code) return 'empty';
+  if (code === 7) return 'tufa stone';
+  if (code === 8) return 'vent';
+  return 'glazed tile';
+}
+function cellShortLabel(code) {
+  if (!code) return 'Empty';
+  if (code === 7) return 'Stone';
+  if (code === 8) return 'Vent';
+  return 'Tile';
+}
+function boardRowCells(r) {
+  const empty = [], tiles = [], stones = [], vents = [];
+  for (let c = 0; c < 9; c++) {
+    const v = S.board[r * 9 + c], cn = c + 1;
+    if (!v) empty.push(cn);
+    else if (v === 7) stones.push(cn);
+    else if (v === 8) vents.push(cn);
+    else tiles.push(cn);
+  }
+  return { empty, tiles, stones, vents };
+}
+function boardRowDesc(r) {
+  const rn = r + 1;
+  const { empty, tiles, stones, vents } = boardRowCells(r);
+  const fmtCols = cols => cols.map(c => 'col ' + c).join(', ');
+  const parts = [];
+  if (tiles.length) parts.push('tile at ' + fmtCols(tiles));
+  if (stones.length) parts.push('stone at ' + fmtCols(stones));
+  if (vents.length) parts.push('vent at ' + fmtCols(vents));
+  if (empty.length === 9) parts.push('all empty (col 1 to col 9)');
+  else if (empty.length) parts.push('empty at ' + fmtCols(empty));
+  else parts.push('full (0 empty)');
+  return 'Row ' + rn + ': ' + parts.join('; ') + '.';
+}
+function ensureReaderDom() {
+  const trayEl = $('rd-tray');
+  if (trayEl && !trayEl.children.length) {
+    for (let k = 0; k < 3; k++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'rd-slot-' + k;
+      btn.className = 'rd-slot';
+      btn.dataset.slot = String(k);
+      btn.addEventListener('click', () => {
+        if (!UI.reader || S.scene !== 'game' || S.over || !S.tray[k]) return;
+        audioInit();
+        if (UI.sel === k) {
+          cancelCurrentAim({ animate: false, sound: true, announce: 'Selection cleared.' });
+        } else {
+          selectSlot(k, true);
+        }
+        renderBoardReader();
+      });
+      trayEl.appendChild(btn);
+    }
+  }
+  const cellsEl = $('rd-cells');
+  if (cellsEl && !cellsEl.children.length) {
+    for (let c = 0; c < 9; c++) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'rd-cell-' + c;
+      btn.className = 'rd-cell';
+      btn.dataset.col = String(c);
+      btn.addEventListener('click', () => {
+        if (!UI.reader) return;
+        audioInit();
+        aimReaderCell(UI.reader.row, c);
+      });
+      cellsEl.appendChild(btn);
+    }
+  }
+  const rowsEl = $('rd-rows');
+  if (rowsEl && !rowsEl.children.length) {
+    for (let r = 0; r < 9; r++) {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'rd-row-' + r;
+      btn.className = 'rd-row-btn';
+      btn.dataset.row = String(r);
+      btn.addEventListener('click', () => {
+        audioInit(); sfx('step', { soft: 0.5 });
+        selectReaderRow(r, true);
+      });
+      li.appendChild(btn);
+      rowsEl.appendChild(li);
+    }
+  }
+}
+function selectReaderRow(r, speak = false) {
+  if (!UI.reader) return;
+  const nr = Math.max(0, Math.min(8, r));
+  UI.reader.row = nr;
+  renderBoardReader();
+  if (speak) announce(boardRowDesc(nr), { replace: true });
+}
+function stepReaderRow(delta) {
+  if (!UI.reader) return;
+  const cur = UI.reader.row || 0;
+  const nr = cur + delta;
+  if (nr < 0 || nr > 8) {
+    sfx('step', { soft: 0.4 });
+    announce('Already at row ' + (cur + 1) + '. ' + boardRowDesc(cur), { replace: true });
+    return;
+  }
+  sfx('step', { soft: 0.5 });
+  selectReaderRow(nr, true);
+}
+function aimReaderCell(r, c) {
+  if (!UI.reader || S.scene !== 'game' || S.over) return;
+  if (UI.sel < 0 || !S.tray[UI.sel]) {
+    const kind = cellKindLabel(S.board[r * 9 + c]);
+    announce('Row ' + (r + 1) + ', column ' + (c + 1) + ': ' + kind + '. Select a tray piece first to aim.', { replace: true });
+    return;
+  }
+  const t = S.tray[UI.sel], p = PIECES[t.id];
+  const nr = Math.max(0, Math.min(9 - p.h, r));
+  const nc = Math.max(0, Math.min(9 - p.wd, c));
+  UI.cur = { r: nr, c: nc };
+  UI.ghost = ghostAt(UI.sel, nr, nc);
+  const pan = (nc + p.wd / 2 - 4.5) / 4.5 * 0.5;
+  sfx('step', { pan });
+  checkClearLock(UI.ghost, pan);
+  announce(ghostDesc(UI.ghost), { replace: true });
+  dirty = true;
+  renderBoardReader();
+}
+function renderBoardReader() {
+  if (!UI.reader) return;
+  ensureReaderDom();
+  const row = Math.max(0, Math.min(8, UI.reader.row || 0));
+  UI.reader.row = row;
+  let tilesN = 0, stonesN = 0, ventsN = 0, emptyN = 0;
+  for (let i = 0; i < 81; i++) {
+    const v = S.board[i];
+    if (!v) emptyN++;
+    else if (v === 7) stonesN++;
+    else if (v === 8) ventsN++;
+    else tilesN++;
+  }
+  const countsTxt = 'Board: ' + stonesN + (stonesN === 1 ? ' tufa stone, ' : ' tufa stones, ') +
+    ventsN + (ventsN === 1 ? ' vent, ' : ' vents, ') +
+    tilesN + (tilesN === 1 ? ' glazed tile, ' : ' glazed tiles, ') +
+    emptyN + (emptyN === 1 ? ' empty cell.' : ' empty cells.');
+  const inTray = S.tray.filter(Boolean).length;
+  let statusTxt = '', supplyTxt = '';
+  if (S.mode === 'trail') {
+    const L = LEVELS.find(l => l.id === S.level);
+    statusTxt = (L ? L.name + '. ' : 'Spring Trail. ') + goalText() + '. ' + trailStarStatus(S.undosUsed || 0) + ' ' + countsTxt;
+    const inQueue = S.queue.length, totalLeft = inTray + inQueue;
+    supplyTxt = 'Remaining supply: ' + totalLeft + (totalLeft === 1 ? ' piece' : ' pieces') + ' left (' +
+      inTray + ' in tray, ' + inQueue + ' up next' + (inQueue === 0 ? ' — last tray' : '') + ').';
+  } else {
+    if (S.mode === 'springs') {
+      const spOp = Math.min(47, S.springs || 0), spRem = Math.max(0, 47 - spOp), spAct = springsAct(spOp);
+      statusTxt = 'Springs, Act ' + ['', 'I', 'II', 'III'][spAct] + ': ' + spOp + ' of 47 vents opened, ' + spRem + ' remaining. Score ' + S.score.toLocaleString('en-US') + '. Heat ' + tempF(S.heat) + '°F. ' + countsTxt;
+    } else if (S.mode === 'daily') {
+      const tLeft = count(S.board, 7);
+      const tTxt = tLeft > 0 ? tLeft + (tLeft === 1 ? ' tufa stone left.' : ' tufa stones left.') : 'All 8 tufa stones cleared.';
+      const pTxt = dailyPureEligible() ? 'Pure Soak eligible (Hint or Undo forfeits it).' : 'Pure Soak forfeited.';
+      statusTxt = 'Daily Soak, ' + dayLabel(S.daily) + ': Score ' + S.score.toLocaleString('en-US') + '. ' + dailyParSentence(S.score) + ' ' + tTxt + ' ' + pTxt + ' Heat ' + tempF(S.heat) + '°F. ' + countsTxt;
+    } else {
+      statusTxt = 'Classic, ' + ERAS[S.era].name + ': Score ' + S.score.toLocaleString('en-US') + '. Heat ' + tempF(S.heat) + '°F. ' + countsTxt;
+    }
+    supplyTxt = 'Remaining in this tray: ' + inTray + ' of 3 pieces. Future trays are hidden until refill. Undo: ' + undoCount() + ' left this round.';
+  }
+  if (trayDoomed()) {
+    supplyTxt += undoAvail() ? ' Not all pieces in this tray will fit together — undo to rethink.' : ' Not all pieces in this tray will fit together.';
+  }
+  $('rd-status').textContent = statusTxt;
+  $('rd-supply').textContent = supplyTxt;
+  // Active target & projected clears
+  const selValid = UI.sel >= 0 && !!S.tray[UI.sel];
+  const gh = selValid && UI.ghost && UI.ghost.slot === UI.sel ? UI.ghost : null;
+  let targetTxt = '';
+  const aimedSet = new Set();
+  const clearSet = new Set();
+  let clearNames = '';
+  if (selValid) {
+    const pc = PIECES[S.tray[UI.sel].id];
+    if (gh) {
+      const cover = [];
+      for (const [dr, dc] of pc.cells) {
+        const cr = gh.r + dr, cc = gh.c + dc;
+        aimedSet.add(cr * 9 + cc);
+        cover.push('row ' + (cr + 1) + ' column ' + (cc + 1));
+      }
+      if (gh.valid) {
+        const info = ghostClearInfo(pc.id, gh.r, gh.c);
+        for (let i = 0; i < info.union.length; i++) clearSet.add(info.union[i]);
+        clearNames = joinReadable(info.groups.map(clearGroupLabel));
+      }
+      targetTxt = 'Selected slot ' + (UI.sel + 1) + ': ' + trailPieceDesc(pc.id) + '. Target: ' + ghostDesc(gh) + ' Footprint: ' + cover.join(', ') + '.';
+    } else {
+      targetTxt = 'Selected slot ' + (UI.sel + 1) + ': ' + trailPieceDesc(pc.id) + '. No target position yet — use Next valid spot (V) or choose a cell in the row below.';
+    }
+  } else {
+    targetTxt = 'No piece selected. Choose a tray slot (1 to 3) or Next valid spot (V).';
+  }
+  $('rd-target').textContent = targetTxt;
+  $('rd-next-valid').disabled = S.over || !inTray;
+  $('rd-confirm').disabled = S.over || !(gh && gh.valid);
+  $('rd-cancel').disabled = UI.sel < 0 && !UI.ghost;
+  const undoBtn = $('rd-undo');
+  undoBtn.disabled = !canUndo();
+  undoBtn.textContent = S.mode === 'trail' ? 'Undo (' + trailStars(S.undosUsed || 0) + '★)' : 'Undo (' + undoCount() + ')';
+  undoBtn.setAttribute('aria-label', $('b-undo').getAttribute('aria-label') || 'Undo');
+  // Tray slots (oriented silhouettes)
+  for (let k = 0; k < 3; k++) {
+    const btn = $('rd-slot-' + k);
+    if (!btn) continue;
+    const t = S.tray[k];
+    if (!t) {
+      btn.disabled = true;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.textContent = 'Slot ' + (k + 1) + ': empty';
+    } else {
+      const fits = fitsAnywhere(S.board, t.id);
+      const isSel = UI.sel === k;
+      btn.disabled = !!S.over;
+      btn.setAttribute('aria-pressed', String(isSel));
+      btn.textContent = 'Slot ' + (k + 1) + ': ' + trailPieceDesc(t.id) + (fits ? '' : ' (no room)') + (isSel ? ' · Selected' : '');
+    }
+  }
+  // Visible Up Next forecast (Spring Trail only; never leaks future hidden draws in other modes)
+  const fBox = $('rd-forecast');
+  fBox.innerHTML = '';
+  if (S.mode === 'trail') {
+    if (!S.queue.length) {
+      const p = document.createElement('p');
+      p.className = 'rd-note';
+      p.textContent = 'Last tray — no upcoming pieces.';
+      fBox.appendChild(p);
+    } else if (S.queue.length <= 3) {
+      const ol = document.createElement('ol');
+      ol.className = 'rd-next-list';
+      S.queue.forEach((id, idx) => {
+        const li = document.createElement('li');
+        li.textContent = 'Next ' + (idx + 1) + ': ' + trailPieceDesc(id);
+        ol.appendChild(li);
+      });
+      fBox.appendChild(ol);
+    } else {
+      for (let i = 0; i < S.queue.length; i += 3) {
+        const ti = Math.floor(i / 3) + 1;
+        const lbl = document.createElement('p');
+        lbl.className = 'rd-tray-lbl';
+        lbl.textContent = 'Tray ' + ti;
+        fBox.appendChild(lbl);
+        const ol = document.createElement('ol');
+        ol.className = 'rd-next-list';
+        S.queue.slice(i, i + 3).forEach((id, pi) => {
+          const li = document.createElement('li');
+          li.textContent = 'Next ' + (i + pi + 1) + ': ' + trailPieceDesc(id);
+          ol.appendChild(li);
+        });
+        fBox.appendChild(ol);
+      }
+    }
+  } else {
+    const p = document.createElement('p');
+    p.className = 'rd-note';
+    p.textContent = 'Future trays are hidden until refill. Only the current tray is shown.';
+    fBox.appendChild(p);
+  }
+  // Selected row detail (all 9 cells with exact coordinates, occupancy, aim & projected clear)
+  $('rd-row-ind').textContent = 'Row ' + (row + 1) + ' of 9';
+  $('rd-row-summary').textContent = boardRowDesc(row);
+  $('rd-cells').setAttribute('aria-label', 'Row ' + (row + 1) + ' cells');
+  for (let c = 0; c < 9; c++) {
+    const btn = $('rd-cell-' + c);
+    if (!btn) continue;
+    const idx = row * 9 + c, v = S.board[idx];
+    const isAim = aimedSet.has(idx), isClr = clearSet.has(idx);
+    btn.classList.toggle('occ', !!v);
+    btn.classList.toggle('aim', isAim);
+    btn.classList.toggle('clr', isClr);
+    const shortTag = cellShortLabel(v) + (isAim ? ' · Aim' : '') + (isClr ? ' · Clear' : '');
+    const bEl = document.createElement('b'); bEl.textContent = 'Col ' + (c + 1);
+    const smEl = document.createElement('small'); smEl.textContent = shortTag;
+    btn.replaceChildren(bEl, smEl);
+    btn.setAttribute('aria-label', 'Row ' + (row + 1) + ', column ' + (c + 1) + ': ' + cellKindLabel(v) +
+      (isAim ? ', aimed' : '') + (isClr ? ', clears in ' + clearNames : '') + '.');
+  }
+  // All 9 rows list (exact coordinates for all 81 cells)
+  for (let r = 0; r < 9; r++) {
+    const btn = $('rd-row-' + r);
+    if (!btn) continue;
+    btn.textContent = boardRowDesc(r);
+    btn.setAttribute('aria-pressed', String(r === row));
+  }
+  // If the currently focused control became disabled (e.g., Confirm after placement), move focus safely inside #sc-reader.
+  const ae = document.activeElement;
+  if (ae && $('sc-reader').contains(ae) && ae.disabled) {
+    const firstSlot = [0, 1, 2].map(k => $('rd-slot-' + k)).find(b => b && !b.disabled);
+    const fallback = firstSlot || (!$('rd-next-valid').disabled ? $('rd-next-valid') : $('reader-done'));
+    if (fallback) fallback.focus({ preventScroll: true });
+  }
+  const pb = $('reader-body');
+  if (pb) syncScrollCue(pb);
+}
+function openBoardReader(fromEl = null) {
+  if (S.scene !== 'game' || S.over || UI.drag || UI.boardPress || UI.confirm || UI.lightbox || UI.factView || PORTAL.open) return false;
+  if ($('clue-sheet').open) closeClue();
+  if (UI.tabAim) { Object.assign(UI, UI.tabAim); UI.tabAim = null; dirty = true; }
+  const opener = fromEl || (document.activeElement && document.activeElement !== document.body ? document.activeElement : cv);
+  const startRow = UI.ghost ? UI.ghost.r : (UI.cur ? UI.cur.r : 0);
+  UI.reader = { row: startRow, from: opener };
+  suspendNotices(true);
+  renderBoardReader();
+  const sc = $('sc-reader');
+  sc.classList.toggle('settled', reducedMotion());
+  sc.classList.add('on');
+  const pb = $('reader-body');
+  if (pb) { pb.scrollTop = 0; syncScrollCue(pb); requestAnimationFrame(() => syncScrollCue(pb)); }
+  syncInertness();
+  syncTickerTimer();
+  bumpUiSettle(200);
+  $('reader-close').focus({ preventScroll: true });
+  announce('Board reader opened. ' + $('rd-status').textContent + ' ' + $('rd-target').textContent, { replace: true });
+  return true;
+}
+function closeBoardReader(restore = true) {
+  const rd = UI.reader; if (!rd) return;
+  UI.reader = null; overlayClosedAt = performance.now();
+  $('sc-reader').classList.remove('on');
+  syncInertness();
+  syncTickerTimer();
+  if (S.scene === 'game') resumeNotices();
+  if (restore) {
+    if (S.scene === 'game') {
+      const target = (UI.sel < 0 && rd.from === $('b-reader') && isVisibleControl($('b-reader'))) ? $('b-reader') : cv;
+      target.focus({ preventScroll: true });
+    } else if (rd.from && rd.from.focus && document.contains(rd.from) && isVisibleControl(rd.from)) {
+      rd.from.focus({ preventScroll: true });
+    } else if (SCREENS[S.scene]) {
+      focusFirst(SCREENS[S.scene]);
+    }
+  }
+}
+
 // Same-origin HTTP(S) /play/block-puzzle/ hsg-scores-v1 hosted scores adapter (W1-S2-06).
 const SCORE_CHANNEL = 'hsg-scores-v1';
 const SCORE_GAME = 'block-puzzle';
@@ -10422,7 +10877,7 @@ function primaryControl(root) {
 }
 function syncInertness() {
   // Unconditional non-game #cv & #hud inertness + tabIndex containment across 'title' and all modal dialogs including Lightbox & hosted portal dialog (W6-P-N04 / W6-S5-04 / CD-WF6-04 / W1-S2-06).
-  const modalLayer = !!(UI.confirm || UI.lightbox || UI.factView || PORTAL.open);
+  const modalLayer = !!(UI.confirm || UI.lightbox || UI.factView || UI.reader || PORTAL.open);
   const inPlay = S.scene === 'game' && !modalLayer;
   const mainActive = (S.scene === 'game' || S.scene === 'title') && !modalLayer;
   const mainEl = $('main');
@@ -10443,6 +10898,13 @@ function syncInertness() {
     tipEl.inert = !tipActive;
     if (tipActive) tipEl.removeAttribute('aria-hidden'); else tipEl.setAttribute('aria-hidden', 'true');
   }
+  const brEl = $('b-reader');
+  if (brEl) {
+    const brActive = inPlay && !S.over;
+    brEl.hidden = !brActive;
+    brEl.inert = !brActive;
+    if (brActive) brEl.removeAttribute('aria-hidden'); else brEl.setAttribute('aria-hidden', 'true');
+  }
   for (const [k, id] of Object.entries(SCREENS)) {
     const el = $(id);
     const active = !modalLayer && k === S.scene;
@@ -10461,6 +10923,12 @@ function syncInertness() {
     fv.inert = !fvActive;
     if (fvActive) fv.removeAttribute('aria-hidden'); else fv.setAttribute('aria-hidden', 'true');
   }
+  const rd = $('sc-reader');
+  if (rd) {
+    const rdActive = !PORTAL.open && !!UI.reader && !UI.confirm && !UI.lightbox && !UI.factView;
+    rd.inert = !rdActive;
+    if (rdActive) rd.removeAttribute('aria-hidden'); else rd.setAttribute('aria-hidden', 'true');
+  }
   const cf = $('sc-confirm');
   if (cf) {
     const cfActive = !PORTAL.open && !!UI.confirm;
@@ -10475,6 +10943,7 @@ function showScene(name, restoreEl = null) {
   if (name === 'game' && !S.tray) name = 'title';
   if (UI.lightbox) closeLightbox(false);
   if (UI.factView) closeFactView(false);
+  if (UI.reader) closeBoardReader(false);
   if (name !== 'game' && UI.boardPress) cancelBoardPress();
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
@@ -10596,7 +11065,7 @@ function showScene(name, restoreEl = null) {
   syncAllScrollCues();
   requestAnimationFrame(syncAllScrollCues);
   const applyFocus = () => {
-    if (UI.confirm || UI.lightbox || UI.factView || S.scene !== name) return;
+    if (UI.confirm || UI.lightbox || UI.factView || UI.reader || S.scene !== name) return;
     if (name === 'game') {
       cv.focus({ preventScroll: true });
     } else if (SCREENS[name]) {
@@ -10615,7 +11084,7 @@ function showScene(name, restoreEl = null) {
   };
   applyFocus();
   setTimeout(() => {
-    if (UI.confirm || UI.lightbox || UI.factView || S.scene !== name) return;
+    if (UI.confirm || UI.lightbox || UI.factView || UI.reader || S.scene !== name) return;
     const targetRoot = name === 'game' ? cv : (SCREENS[name] ? $(SCREENS[name]) : null);
     const ae = document.activeElement;
     if (!ae || ae === document.body || (targetRoot && ae !== targetRoot && !targetRoot.contains(ae))) applyFocus();
@@ -10689,7 +11158,7 @@ function updateHud() {
   if (gl) { $('h-goal-lbl').textContent = gl[0]; $('h-goal-num').textContent = gl[2] || gl[1]; }
   $('b-clue').hidden = !trail;
   $('b-clue').disabled = !!S.over;
-  cv.setAttribute('aria-label', 'Thermal Blocks board. Keys: 1 2 3 pick a piece, arrows move, Enter places, R reads the board, U undoes, H ' +
+  cv.setAttribute('aria-label', 'Thermal Blocks board. Keys: 1 2 3 pick a piece, arrows move, Enter places, V next valid spot, R reads a brief summary, I opens the board reader, U undoes, H ' +
     (trail ? 'reads the written clue' : 'shows a hint') + ', P or Escape pauses, M mutes.');
   if (trail) cv.removeAttribute('aria-description');
   else cv.setAttribute('aria-description',S.mode==='springs' ? SPRINGS_ACTS[springsAct(S.springs||0)].name : ERAS[S.era].name);
@@ -10899,7 +11368,7 @@ function fillTitle() {
 let tickerSwapTimer = 0, tickerInterval = 0;
 function tickerShouldRun() {
   const el = $('ticker');
-  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !UI.factView && !PORTAL.open && !reducedMotion() && !!(el && el.getClientRects().length > 0);
+  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader && !PORTAL.open && !reducedMotion() && !!(el && el.getClientRects().length > 0);
 }
 function syncTickerTimer() {
   // Lifecycle-managed Title ticker (W6-S6-06): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered.
@@ -11741,7 +12210,7 @@ function wireDom() {
   document.querySelectorAll('[data-back],[data-close]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); back(); }));
   // Backdrop-scrim click dismissal on non-confirm overlays (wf-5 §1A / §1C.1)
   document.querySelectorAll('.screen.overlay').forEach(sc => {
-    if (sc.id === 'sc-confirm' || sc.id === 'sc-lightbox' || sc.id === 'sc-fact') return;
+    if (sc.id === 'sc-confirm' || sc.id === 'sc-lightbox' || sc.id === 'sc-fact' || sc.id === 'sc-reader') return;
     sc.addEventListener('click', e => {
       if (e.target !== sc) return;
       if (sc.id === 'sc-pause') { resumeGame(); return; }
@@ -11759,6 +12228,21 @@ function wireDom() {
   $('sc-fact').addEventListener('click', e => { if (e.target === $('sc-fact')) { audioInit(); sfx('click', { dir: -1 }); closeFactView(true); } });
   $('fact-close').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeFactView(true); });
   $('fact-back').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeFactView(true); });
+  $('b-reader').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openBoardReader($('b-reader')); });
+  $('b-pause-reader').addEventListener('click', () => {
+    audioInit(); sfx('click', { dir: 1 });
+    if (S.scene === 'pause') showScene('game');
+    openBoardReader(cv);
+  });
+  $('sc-reader').addEventListener('click', e => { if (e.target === $('sc-reader')) { audioInit(); sfx('click', { dir: -1 }); closeBoardReader(true); } });
+  $('reader-close').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeBoardReader(true); });
+  $('reader-done').addEventListener('click', () => { audioInit(); sfx('click', { dir: -1 }); closeBoardReader(true); });
+  $('rd-next-valid').addEventListener('click', () => { audioInit(); nextValidSpot(); renderBoardReader(); });
+  $('rd-confirm').addEventListener('click', () => { audioInit(); confirmPlace(); });
+  $('rd-cancel').addEventListener('click', () => { cancelCurrentAim({ animate: false, sound: true, announce: 'Selection cleared.' }); renderBoardReader(); });
+  $('rd-undo').addEventListener('click', () => { audioInit(); doUndo(); });
+  $('rd-row-prev').addEventListener('click', () => { audioInit(); stepReaderRow(-1); });
+  $('rd-row-next').addEventListener('click', () => { audioInit(); stepReaderRow(1); });
   $('ov-hero').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openLightbox(Number($('ov-hero').dataset.era) || 0, $('ov-hero')); });
   document.querySelectorAll('#cards-tabs [data-cat]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); setCardsFilter(b.dataset.cat); }));
   $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.continueMode, $('b-continue')); });
@@ -12251,6 +12735,7 @@ function cancelCurrentAim(opts = null) {
   if (opts?.sound) { audioInit(); sfx('click', { dir: -1, soft: 0.6 }); }
   if (opts?.announce) announce(opts.announce, { replace: true });
   dirty = true;
+  if (UI.reader) renderBoardReader();
   return true;
 }
 // Shared 0.6-cell overhang pull-in + 0.75-cell nearest-valid snap assist used across drag, mouse click-select, and touch Tap-to-Place (W6-S5-04 / CD-WF5-07).
@@ -12314,6 +12799,7 @@ function selectSlot(k, withCursor = true, inputKind = null) {
     const nextHint = fit ? '' : (isTouch ? ' Tap the board to preview, then tap again to place.' : ' Click the board to place it.');
     announce('Piece ' + (k + 1) + ' selected: ' + p.name + fit + '.' + nextHint);
     dirty = true;
+    if (UI.reader) renderBoardReader();
     return;
   }
   const cr = Math.floor((9 - p.h) / 2), cc = Math.floor((9 - p.wd) / 2);
@@ -12338,6 +12824,7 @@ function selectSlot(k, withCursor = true, inputKind = null) {
   checkClearLock(UI.ghost, (UI.cur.c + p.wd / 2 - 4.5) / 4.5 * 0.5);
   announce('Piece ' + (k + 1) + ' selected: ' + p.name + fit + '. ' + ghostDesc(UI.ghost));
   dirty = true;
+  if (UI.reader) { if (UI.ghost) UI.reader.row = UI.ghost.r; renderBoardReader(); }
 }
 for (const ev of ['pointerdown', 'pointermove', 'keydown']) window.addEventListener(ev, e => {
   UI.lastInput = performance.now();
@@ -12542,6 +13029,7 @@ function moveCursor(dr, dc) {
     announce('Edge. ' + ghostDesc(UI.ghost), { replace: true });
   }
   dirty = true;
+  if (UI.reader) { if (UI.ghost) UI.reader.row = UI.ghost.r; renderBoardReader(); }
 }
 function nextValidSpot() {
   if (UI.sel < 0 || !S.tray[UI.sel]) {
@@ -12574,6 +13062,7 @@ function nextValidSpot() {
   checkClearLock(UI.ghost, pan);
   announce(ghostDesc(UI.ghost) + ' Valid spot ' + (idx + 1) + ' of ' + spots.length + '.', { replace: true });
   dirty = true;
+  if (UI.reader) { UI.reader.row = pick.r; renderBoardReader(); }
   return true;
 }
 function confirmPlace() {
@@ -12641,7 +13130,7 @@ window.addEventListener('keydown', e => {
       if (k === 'Escape') { e.preventDefault(); return; }
       if ((k === 'm' || k === 'M') && !typesText) { e.preventDefault(); return; }
       if (!typing && (k === 'Enter' || (k === ' ' && !readRegion) || k === 'u' || k === 'U' || k === 'p' || k === 'P' || k === 'h' || k === 'H' ||
-          k === 'q' || k === 'Q' || k === 'e' || k === 'E' || k === 'v' || k === 'V' || k === 'r' || k === 'R' || (k >= '1' && k <= '3'))) {
+          k === 'i' || k === 'I' || k === 'q' || k === 'Q' || k === 'e' || k === 'E' || k === 'v' || k === 'V' || k === 'r' || k === 'R' || (k >= '1' && k <= '3'))) {
         e.preventDefault();
         return;
       }
@@ -12653,7 +13142,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     return;
   }
-  if (!['Tab','Shift','h','H'].includes(k) && !(tag === 'BUTTON' && ae === $('b-clue') && (k === 'Enter' || k === ' '))) UI.tabAim = null;
+  if (!['Tab','Shift','h','H','i','I'].includes(k) && !(tag === 'BUTTON' && (ae === $('b-clue') || ae === $('b-reader')) && (k === 'Enter' || k === ' '))) UI.tabAim = null;
   if (UI.confirm) {   // the yes/no alertdialog owns the keyboard: Escape says no, Tab stays inside its visible controls
     if (k === 'Escape' && !hasMod) { e.preventDefault(); closeConfirm(false); }
     else if (k === 'Tab' && !hasMod) {
@@ -12694,6 +13183,50 @@ window.addEventListener('keydown', e => {
         list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
       }
     } else if (!hasMod && !modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-fact'), k)) {
+      e.preventDefault();
+    }
+    return;
+  }
+  if (UI.reader) {
+    if (hasMod) {
+      if (isCtrlZ && !e.repeat && !typing) { audioInit(); doUndo(); e.preventDefault(); }
+      return;
+    }
+    if ((k === 'Escape' || k === 'i' || k === 'I') && !e.repeat) {
+      e.preventDefault(); audioInit(); sfx('click', { dir: -1 }); closeBoardReader(true); return;
+    }
+    if (k === 'Tab') {
+      const list = padControls();
+      if (list.length) {
+        const idx = list.indexOf(document.activeElement);
+        e.preventDefault();
+        list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (ae && ae.classList && ae.classList.contains('rd-row-btn')) {
+      const curRow = Number(ae.dataset.row);
+      if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End') {
+        e.preventDefault();
+        const nextRow = k === 'Home' ? 0 : k === 'End' ? 8 : Math.max(0, Math.min(8, curRow + (k === 'ArrowDown' ? 1 : -1)));
+        audioInit();
+        if (nextRow === curRow) announce('Already at row ' + (curRow + 1) + '. ' + boardRowDesc(curRow), { replace: true });
+        else { sfx('step', { soft: 0.5 }); selectReaderRow(nextRow, true); }
+        const btn = $('rd-row-' + nextRow);
+        if (btn) btn.focus({ preventScroll: true });
+        return;
+      }
+    }
+    if (!e.repeat && !typing) {
+      if (k >= '1' && k <= '3') { e.preventDefault(); audioInit(); selectSlot(+k - 1); renderBoardReader(); return; }
+      if (k === 'q' || k === 'Q') { e.preventDefault(); audioInit(); cycleSel(-1); renderBoardReader(); return; }
+      if (k === 'e' || k === 'E') { e.preventDefault(); audioInit(); cycleSel(1); renderBoardReader(); return; }
+      if (k === 'v' || k === 'V') { e.preventDefault(); audioInit(); nextValidSpot(); renderBoardReader(); return; }
+      if (k === 'u' || k === 'U') { e.preventDefault(); audioInit(); doUndo(); return; }
+      if (k === 'r' || k === 'R') { e.preventDefault(); audioInit(); announce(boardSummary(), { replace: true }); return; }
+      if ((k === 'h' || k === 'H') && S.mode === 'trail') { e.preventDefault(); closeBoardReader(false); readClue(); return; }
+    }
+    if (!modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-reader'), k)) {
       e.preventDefault();
     }
     return;
@@ -12778,7 +13311,7 @@ window.addEventListener('keydown', e => {
   // Active pointer drag or armed board press holds exclusive ownership over aim, confirm, and Hint (W4-P-N01 / W5-S5-02 / wf-4 §2F).
   if ((UI.drag || UI.boardPress) && ((k >= '1' && k <= '3') || k === 'q' || k === 'Q' || k === 'e' || k === 'E' ||
       k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight' ||
-      k === 'Enter' || k === ' ' || k === 'v' || k === 'V' || k === 'h' || k === 'H')) {
+      k === 'Enter' || k === ' ' || k === 'v' || k === 'V' || k === 'h' || k === 'H' || k === 'i' || k === 'I')) {
     e.preventDefault();
     return;
   }
@@ -12792,6 +13325,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'Enter' || k === ' ') { markKbd(); confirmPlace(); e.preventDefault(); }
   else if (k === 'v' || k === 'V') { markKbd(); nextValidSpot(); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
   else if (k === 'r' || k === 'R') { markKbd(); announce(boardSummary(), { replace: true }); e.preventDefault(); }
+  else if (k === 'i' || k === 'I') { markKbd(); if (!e.repeat) openBoardReader(cv); e.preventDefault(); }
   else if (k === 'h' || k === 'H') { markKbd(); if (!e.repeat) { if (S.mode === 'trail') readClue(); else useHint(); } e.preventDefault(); }
   else if (k === 'u' || k === 'U') { if (!e.repeat) { markKbd(); doUndo(); } e.preventDefault(); }
 });
@@ -12825,7 +13359,7 @@ window.addEventListener('gamepaddisconnected', () => { suspendPad(); checkPadCon
 const padKey = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 function padControls() {
   if (PORTAL.open) return [];
-  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : UI.factView ? $('sc-fact') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
+  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : UI.factView ? $('sc-fact') : UI.reader ? $('sc-reader') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
   return screenControls(root);
 }
 function padStep(dir) {
@@ -12837,7 +13371,7 @@ function padStep(dir) {
     el.value = String(Math.max(+el.min, Math.min(+el.max, +el.value + sign * (+el.step || 1)))); el.dispatchEvent(new Event('input', { bubbles: true })); return;
   }
   if (horizontal && el && el.tagName === 'SELECT') { padSelect(el, sign); return; }
-  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : UI.factView ? $('sc-fact') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
+  const root = UI.confirm ? $('sc-confirm') : UI.lightbox ? $('sc-lightbox') : UI.factView ? $('sc-fact') : UI.reader ? $('sc-reader') : SCREENS[S.scene] ? $(SCREENS[S.scene]) : null;
   const pb = root && root.querySelector('.panel-body');
   const list = padControls(); if (!list.length) return;
   const i = list.indexOf(el);
@@ -12859,7 +13393,7 @@ function padStep(dir) {
   }
   if (!nextEl) nextEl = list[i < 0 ? 0 : (i + sign + list.length) % list.length];
   // Scrollable modal bodies: scroll smoothly through long prose or stat lists before jumping across off-screen controls (wf-5 §5A.3 / W2-S5-07)
-  if (!horizontal && pb && pb.scrollHeight > pb.clientHeight + 4 && (UI.lightbox || UI.factView || ['over', 'win', 'help', 'cards', 'records', 'settings', 'trail'].includes(S.scene))) {
+  if (!horizontal && pb && pb.scrollHeight > pb.clientHeight + 4 && (UI.lightbox || UI.factView || UI.reader || ['over', 'win', 'help', 'cards', 'records', 'settings', 'trail'].includes(S.scene))) {
     const pbRect = pb.getBoundingClientRect();
     const nRect = nextEl.getBoundingClientRect();
     const stepPx = Math.max(36, Math.round(pb.clientHeight * 0.65));
@@ -12885,7 +13419,7 @@ function padSelect(el, sign) {
 function padDirection(dir) {
   if (!padOwnsInput()) return;
   UI.lastInput = performance.now();
-  if (S.scene === 'game' && !UI.confirm && !UI.lightbox && !UI.factView) { if (!S.over) padKey('Arrow' + dir); return; }
+  if (S.scene === 'game' && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader) { if (!S.over) padKey('Arrow' + dir); return; }
   padStep(dir);
 }
 function padButton(name) {
@@ -12893,11 +13427,12 @@ function padButton(name) {
   UI.lastInput = performance.now();
   document.documentElement.classList.add('pad-nav');
   if ($('clue-sheet').open) { if (['A','B','Y'].includes(name)) closeClue(); return; }
-  if (UI.confirm || UI.lightbox || UI.factView || S.scene !== 'game') {
+  if (UI.confirm || UI.lightbox || UI.factView || UI.reader || S.scene !== 'game') {
     if (name === 'A') { const el = document.activeElement; if (el && el.tagName === 'SELECT') padSelect(el, 1); else if (el && padControls().includes(el)) { if (!el.hasAttribute('data-read-region')) el.click(); } else if (padControls()[0]) padControls()[0].focus({ preventScroll: true }); }
-    else if (name === 'B') { if (UI.lightbox || UI.factView) padKey('Escape'); else if (S.scene === 'over' && !UI.confirm && canUndo()) doUndo(); else padKey('Escape'); }
+    else if (name === 'B') { if (UI.lightbox || UI.factView || UI.reader) padKey('Escape'); else if (S.scene === 'over' && !UI.confirm && canUndo()) doUndo(); else padKey('Escape'); }
     else if (UI.lightbox && (name === 'LB' || name === 'RB')) { audioInit(); stepLightbox(name === 'RB' ? 1 : -1); }
-    else if (name === 'START' && !UI.confirm && !UI.lightbox && !UI.factView) {
+    else if (UI.reader && (name === 'LB' || name === 'RB')) { audioInit(); stepReaderRow(name === 'RB' ? 1 : -1); }
+    else if (name === 'START' && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader) {
       if (S.scene === 'pause') padKey('p');
       else if (S.scene === 'over' || S.scene === 'win') { const pri = primaryControl($(SCREENS[S.scene])); if (pri) pri.click(); }
     }
@@ -12971,7 +13506,7 @@ window.addEventListener('blur', () => {
   if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
   if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; dirty = true; }
-  if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; dirty = true; }
+  if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; dirty = true; if (UI.reader) renderBoardReader(); }
 });
 window.addEventListener('focus', () => {
   if (PAD.connected) suspendPad();
@@ -13011,7 +13546,7 @@ document.addEventListener('visibilitychange', () => {
     if (UI.boardPress) cancelBoardPress();
     if (UI.drag) cancelDrag({ animate: false });
     if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; }
-    if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
+    if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; if (UI.reader) renderBoardReader(); }
     settleCountUp();
     if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
     cancelWarn();
@@ -13072,6 +13607,7 @@ window.addEventListener('popstate', () => {
   if (UI.confirm) { cancelCurrentAim({ animate: false }); closeConfirm(false); return; }
   if (UI.lightbox) { cancelCurrentAim({ animate: false }); closeLightbox(true); return; }
   if (UI.factView) { cancelCurrentAim({ animate: false }); closeFactView(true); return; }
+  if (UI.reader) { closeBoardReader(true); return; }
   if (S.scene === 'pause') { resumeGame(); return; }
   if (['help', 'settings', 'trail', 'cards', 'records'].includes(S.scene)) { back(); return; }
   if (S.scene === 'game' && cancelCurrentAim({ animate: true })) return;
@@ -13114,7 +13650,9 @@ window.__game = {
     if (!S.over) { checkEnd(S); if (S.over) endGame(); }
     if (s.scene) showScene(s.scene);
     syncPortalControls();
-    updateHud(); dirty = true; return true;
+    updateHud();
+    if (UI.reader) { if (S.scene === 'game' && !S.over) renderBoardReader(); else closeBoardReader(false); }
+    dirty = true; return true;
   },
   isIdle() { return UI.fxFrozen != null || (FX.length === 0 && !UI.drag && !UI.boardPress && !UI.overAt && !UI.scoreAnim && !UI.heatAnim && ART.loading === 0 && !(performance.now() < (UI.countUntil || 0)) && !(performance.now() < (UI.uiSettleUntil || 0))); },
   scene(name) { if (GAME_SCENES.has(name) && !S.tray.some(Boolean) && !S.over) newGame({ mode: 'classic' }); if (name === 'over') { S.over = true; } if (name === 'win' && S.mode === 'trail') { showWinTrail(); return true; } return showScene(name); },
