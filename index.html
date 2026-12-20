@@ -5300,21 +5300,54 @@ function drawTrailInfo(lv) {
 function syncGauges(snap = false, opts = null) {
   const red = reducedMotion(), trail = S.mode === 'trail';
   const now = performance.now();
+  const undo = !!(opts && opts.undo);
+  const scEl = $('h-score'), hbEl = $('h-best');
   if (snap || red || trail) {
     UI.dispHeat = S.heat; UI.heatAnim = null; UI.heatPulseAt = 0;
     UI.dispScore = S.score; UI.scoreAnim = null;
-    const scEl = $('h-score'); if (scEl) scEl.classList.remove('pop');
+    if (scEl) {
+      scEl.classList.remove('pop');
+      if (!trail) scEl.textContent = S.score.toLocaleString('en-US');
+    }
+    if (hbEl) hbEl.classList.remove('gleam');
+    if (undo) {
+      const prevBestVal = Number.isFinite(S.priorBest) ? S.priorBest : 0;
+      if (!(prevBestVal > 0 && S.score > prevBestVal)) UI.bestGleamed = false;
+    }
     return;
+  }
+  const heatDown = undo || S.heat < UI.dispHeat || (opts && typeof opts.prevHeat === 'number' && S.heat < opts.prevHeat);
+  const scoreDown = undo || S.score < UI.dispScore;
+  if (undo) {
+    UI.heatPulseAt = 0;
+    const prevBestVal = Number.isFinite(S.priorBest) ? S.priorBest : 0;
+    if (!(prevBestVal > 0 && S.score > prevBestVal)) UI.bestGleamed = false;
+  }
+  if (scoreDown) {
+    if (scEl) scEl.classList.remove('pop');
+    if (hbEl) hbEl.classList.remove('gleam');
   }
   if (S.heat !== UI.dispHeat) {
     UI.heatAnim = { from: UI.dispHeat, to: S.heat, t0: now, dur: 220 };
-    if (opts && typeof opts.prevHeat === 'number' && heatTier(S.heat) > heatTier(opts.prevHeat)) UI.heatPulseAt = now;
+    if (!undo && opts && typeof opts.prevHeat === 'number' && heatTier(S.heat) > heatTier(opts.prevHeat)) UI.heatPulseAt = now;
+    else if (heatDown) UI.heatPulseAt = 0;
+  } else {
+    if (UI.heatAnim || heatDown) UI.heatPulseAt = 0;
+    UI.dispHeat = S.heat;
+    UI.heatAnim = null;
   }
   if (S.score !== UI.dispScore) {
     UI.scoreAnim = { from: UI.dispScore, to: S.score, t0: now, dur: 220 };
-    if (opts && opts.G >= 2) {
-      const scEl = $('h-score');
-      if (scEl) { scEl.classList.remove('pop'); void scEl.offsetWidth; scEl.classList.add('pop'); }
+    if (!undo && opts && opts.G >= 2 && scEl) {
+      scEl.classList.remove('pop'); void scEl.offsetWidth; scEl.classList.add('pop');
+    }
+  } else {
+    if (UI.scoreAnim && hbEl) hbEl.classList.remove('gleam');
+    UI.dispScore = S.score;
+    UI.scoreAnim = null;
+    if (scEl) {
+      scEl.classList.remove('pop');
+      scEl.textContent = S.score.toLocaleString('en-US');
     }
   }
 }
@@ -5322,7 +5355,7 @@ function stepHudScore(now) {
   const a = UI.scoreAnim;
   if (!a || S.mode === 'trail') return;
   if (reducedMotion()) {
-    UI.dispScore = a.to; UI.scoreAnim = null;
+    UI.dispScore = S.score; UI.scoreAnim = null;
     $('h-score').textContent = S.score.toLocaleString('en-US');
     return;
   }
@@ -5330,7 +5363,7 @@ function stepHudScore(now) {
   UI.dispScore = a.from + (a.to - a.from) * easeOut(q);
   $('h-score').textContent = Math.round(UI.dispScore).toLocaleString('en-US');
   if (q >= 1 && UI.fxFrozen == null && UI.pausedAt == null) {
-    UI.dispScore = a.to; UI.scoreAnim = null;
+    UI.dispScore = S.score; UI.scoreAnim = null;
     $('h-score').textContent = S.score.toLocaleString('en-US');
   }
 }
@@ -5341,7 +5374,7 @@ function drawInfo(now) {
   if (UI.heatAnim && !red) {
     const hq = clamp01((tNow - UI.heatAnim.t0) / UI.heatAnim.dur);
     UI.dispHeat = UI.heatAnim.from + (UI.heatAnim.to - UI.heatAnim.from) * easeOut(hq);
-    if (hq >= 1 && UI.fxFrozen == null && UI.pausedAt == null) { UI.dispHeat = UI.heatAnim.to; UI.heatAnim = null; }
+    if (hq >= 1 && UI.fxFrozen == null && UI.pausedAt == null) { UI.dispHeat = S.heat; UI.heatAnim = null; }
   } else {
     UI.dispHeat = S.heat; UI.heatAnim = null;
   }
@@ -8864,6 +8897,8 @@ function doUndo() {
     rollbackBestInMemory(provBest);
     persist();
   }
+  UI.pausedAt = null;
+  syncGauges(false, { prevHeat, undo: true });
   if (wasOver) showScene('game');
   chan1ToastQueue.length = 0;
   hideToast();
@@ -8888,7 +8923,6 @@ function doUndo() {
     const spFloor = S.mode === 'springs' ? (springsAct(S.springs) === 3 ? 0.55 : springsAct(S.springs) === 2 ? 0.25 : 0) : 0;
     AU.kit.amb.set('heat', S.mode === 'trail' ? 0 : Math.max(spFloor, Math.min(1, S.heat / 12)));
   }
-  syncGauges(false, { prevHeat });
   const stNow = S.mode === 'trail' ? trailStars(S.undosUsed) : 0;
   announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + stNow + (stNow === 1 ? ' star now. ' : ' stars now. ') : 'Score ' + S.score + '. ') + (wasPure ? 'Pure Soak badge forfeited. ' : '') + trayDesc());
   saveResume(); updateHud(); dirty = true;
@@ -9246,6 +9280,7 @@ function winSteam() {
 }
 function showEnd() {
   if (!S.over || S.scene !== 'game') return;
+  syncGauges(true);
   flushTerminalSpeech();
   if (S.won && S.mode === 'trail') showWinTrail();
   else {
@@ -10189,6 +10224,7 @@ function showScene(name, restoreEl = null) {
       UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; PERF.n = 0; PERF.sum = 0;
     } else if (name === 'title' || name === 'over' || name === 'win') {
       UI.pausedAt = null;
+      syncGauges(true);
       if (name === 'title') { cancelTurnTimers(); AU.runToken++; }
     }
   }
