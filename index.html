@@ -12148,16 +12148,34 @@ window.addEventListener('keydown', e => {
     e.preventDefault();
     return;
   }
-  const k = e.key, tag = (document.activeElement && document.activeElement.tagName) || '';
+  const ae = document.activeElement;
+  const k = e.key, tag = (ae && ae.tagName) || '';
   const hasMod = e.ctrlKey || e.metaKey || e.altKey;
   const isCtrlZ = (k === 'z' || k === 'Z') && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+  const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || !!(ae && ae.isContentEditable);
+  const typesText = tag === 'TEXTAREA' || tag === 'SELECT' || !!(ae && ae.isContentEditable) || (tag === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(ae.type));   // a checkbox or the slider does not take letters, so M still mutes there
+  // One-shot discrete keyboard command guard (W4-S2-03 / W5-S5-05 / W5-S1-22):
+  // suppress repeated discrete commands and native button activations across scene changes,
+  // while preserving arrow/scroll/Tab navigation repeats, focused form fields, and browser modifier shortcuts.
+  if (e.repeat) {
+    if (isCtrlZ && !typing) { e.preventDefault(); return; }
+    if (!hasMod) {
+      if (k === 'Escape') { e.preventDefault(); return; }
+      if ((k === 'm' || k === 'M') && !typesText) { e.preventDefault(); return; }
+      if (!typing && (k === 'Enter' || k === ' ' || k === 'u' || k === 'U' || k === 'p' || k === 'P' || k === 'h' || k === 'H' ||
+          k === 'q' || k === 'Q' || k === 'e' || k === 'E' || k === 'v' || k === 'V' || k === 'r' || k === 'R' || (k >= '1' && k <= '3'))) {
+        e.preventDefault();
+        return;
+      }
+    }
+  }
   if ($('clue-sheet').open) {
     if (hasMod) return;
     if (!e.repeat && ['Escape', 'h', 'H', 'Enter', ' '].includes(k)) closeClue();
     e.preventDefault();
     return;
   }
-  if (!['Tab','Shift','h','H'].includes(k) && !(tag === 'BUTTON' && document.activeElement === $('b-clue') && (k === 'Enter' || k === ' '))) UI.tabAim = null;
+  if (!['Tab','Shift','h','H'].includes(k) && !(tag === 'BUTTON' && ae === $('b-clue') && (k === 'Enter' || k === ' '))) UI.tabAim = null;
   if (UI.confirm) {   // the yes/no alertdialog owns the keyboard: Escape says no, Tab stays inside its visible controls
     if (k === 'Escape' && !hasMod) { e.preventDefault(); closeConfirm(false); }
     else if (k === 'Tab' && !hasMod) {
@@ -12234,8 +12252,6 @@ window.addEventListener('keydown', e => {
     return;
   }
   // M mutes and unmutes on every screen (a click confirms the unmute). P pauses and resumes on the cards that show the game's header.
-  const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
-  const typesText = tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(document.activeElement.type));   // a checkbox or the slider does not take letters, so M still mutes there
   if ((k === 'm' || k === 'M') && !typesText && !hasMod) { audioInit(); setSetting('sound', !SAVE.settings.sound); sfx('click'); return; }
   if (GAME_SCENES.has(S.scene) && !typing && !hasMod) {
     if ((k === 'p' || k === 'P') && S.scene === 'pause') { resumeGame(); return; }
@@ -12247,11 +12263,12 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (S.scene === 'game' && S.over && UI.overAt) {   // the pause before the results card: U takes the last move back, Enter or Space moves on
+    if (typing) return;
     if (!e.repeat && (((k === 'u' || k === 'U') && !hasMod) || isCtrlZ)) { audioInit(); doUndo(); e.preventDefault(); }
     else if (!e.repeat && (k === 'Enter' || k === ' ') && !hasMod && tag !== 'BUTTON') { UI.skipEnd = true; e.preventDefault(); }
     return;
   }
-  if (S.scene !== 'game' || S.over) return;
+  if (S.scene !== 'game' || S.over || typing) return;
   // Modifier-key guard (CD-WF5-07 / CD-WF6-06): pass Ctrl/Meta/Alt shortcuts to browser while preserving (Ctrl|Cmd)+Z Undo.
   if (hasMod) {
     if (isCtrlZ && !e.repeat) { audioInit(); if (!UI.kbd) { UI.kbd = true; dirty = true; } doUndo(); e.preventDefault(); }
@@ -12279,15 +12296,16 @@ window.addEventListener('keydown', e => {
     return;
   }
   const markKbd = () => { audioInit(); if (!UI.kbd) { UI.kbd = true; dirty = true; } };
-  if (k >= '1' && k <= '3') { markKbd(); selectSlot(+k - 1); cv.focus({ preventScroll: true }); e.preventDefault(); }
-  else if (k === 'q' || k === 'Q') { markKbd(); cycleSel(-1); }
-  else if (k === 'e' || k === 'E') { markKbd(); cycleSel(1); }
-  else if (k === 'ArrowUp') { markKbd(); moveCursor(-1, 0); e.preventDefault(); }
-  else if (k === 'ArrowDown') { markKbd(); moveCursor(1, 0); e.preventDefault(); }
-  else if (k === 'ArrowLeft') { markKbd(); moveCursor(0, -1); e.preventDefault(); }
-  else if (k === 'ArrowRight') { markKbd(); moveCursor(0, 1); e.preventDefault(); }
+  const focusBoard = () => { if (document.activeElement !== cv) cv.focus({ preventScroll: true }); };
+  if (k >= '1' && k <= '3') { markKbd(); selectSlot(+k - 1); focusBoard(); e.preventDefault(); }
+  else if (k === 'q' || k === 'Q') { markKbd(); cycleSel(-1); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
+  else if (k === 'e' || k === 'E') { markKbd(); cycleSel(1); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
+  else if (k === 'ArrowUp') { markKbd(); moveCursor(-1, 0); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
+  else if (k === 'ArrowDown') { markKbd(); moveCursor(1, 0); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
+  else if (k === 'ArrowLeft') { markKbd(); moveCursor(0, -1); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
+  else if (k === 'ArrowRight') { markKbd(); moveCursor(0, 1); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
   else if (k === 'Enter' || k === ' ') { markKbd(); confirmPlace(); e.preventDefault(); }
-  else if (k === 'v' || k === 'V') { markKbd(); nextValidSpot(); e.preventDefault(); }
+  else if (k === 'v' || k === 'V') { markKbd(); nextValidSpot(); if (UI.sel >= 0) focusBoard(); e.preventDefault(); }
   else if (k === 'r' || k === 'R') { markKbd(); announce(boardSummary(), { replace: true }); e.preventDefault(); }
   else if (k === 'h' || k === 'H') { markKbd(); if (!e.repeat) { if (S.mode === 'trail') readClue(); else useHint(); } e.preventDefault(); }
   else if (k === 'u' || k === 'U') { if (!e.repeat) { markKbd(); doUndo(); } e.preventDefault(); }
