@@ -308,13 +308,13 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .links .lcnt{display:block;font-size:.78em;font-weight:700;color:var(--color-muted);font-variant-numeric:lining-nums tabular-nums;line-height:1.05}
 .links button.unread{border-color:var(--brass-ink)}
 .links button.unread::after{content:"New";position:absolute;top:-5px;right:4px;padding:1px 5px;border-radius:999px;font-family:var(--font-sans);font-size:10px;font-weight:800;line-height:1.1;letter-spacing:.02em;background:var(--brass-ink);color:var(--color-on-primary);box-shadow:0 0 0 2px var(--panel)}
-.ticker{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0;padding:6px 8px;border:1.5px solid var(--toggle-border);border-radius:var(--radius-md);background:var(--color-bg);text-align:left;font-size:.85em;font-weight:400;color:var(--color-muted);min-height:44px;line-height:1.35;transition:border-color 120ms ease-out}
+.ticker{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0;padding:6px 8px;border:1.5px solid var(--toggle-border);border-radius:var(--radius-md);background:var(--color-bg);text-align:left;font-size:.85em;font-weight:400;color:var(--color-muted);min-height:44px;line-height:1.35;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:border-color 120ms ease-out}
 .ticker:hover{border-color:var(--color-primary);background:var(--color-bg)}
 .ticker:active:not(:disabled){transform:none}
 .ticker-text{flex:1 1 auto;min-width:0;transition:opacity 110ms ease-out}
 .ticker-text.swap{opacity:0}
 .ticker-cue{flex:none;display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:999px;border:1.5px solid var(--toggle-border);background:var(--color-bg);color:var(--color-primary);font-size:.84em;font-weight:700;line-height:1.15;white-space:nowrap}
-.ticker:hover .ticker-cue{border-color:var(--color-primary)}
+.ticker:hover .ticker-cue,.ticker:focus-visible .ticker-cue,:root.pad-nav .ticker:focus .ticker-cue{border-color:var(--color-primary)}
 #sc-title .ticker-cue svg{width:13px;height:13px;stroke-width:2.4}
 :root:not(.lay-land) #sc-title .brand{align-self:center;margin-left:0;margin-top:2vh}
 :root:not(.lay-land) #sc-title .panel{align-self:stretch;width:100%;margin:auto 0 0}
@@ -337,15 +337,34 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   .screen{padding:max(10px,var(--ins-t,env(safe-area-inset-top))) max(10px,var(--ins-r,env(safe-area-inset-right))) max(10px,var(--ins-b,env(safe-area-inset-bottom))) max(10px,var(--ins-l,env(safe-area-inset-left)))}
   html.android .screen.overlay{padding-left:max(14px,var(--ins-l,env(safe-area-inset-left)));padding-right:max(14px,var(--ins-r,env(safe-area-inset-right)))}
   .panel{padding:16px}
+  :root:not(.lay-land) #sc-title{padding:max(10px,var(--ins-t,env(safe-area-inset-top))) max(14px,var(--ins-r,env(safe-area-inset-right))) max(10px,var(--ins-b,env(safe-area-inset-bottom))) max(14px,var(--ins-l,env(safe-area-inset-left)))}
+  html.android:not(.lay-land) #sc-title{padding-left:max(16px,var(--ins-l,env(safe-area-inset-left)));padding-right:max(16px,var(--ins-r,env(safe-area-inset-right)))}
+  :root:not(.lay-land) #sc-title .brand{margin-top:2px}
+  :root:not(.lay-land) .logo small{margin-top:.55em}
+  :root:not(.lay-land) #sc-title .panel{padding:12px 14px}
+  html.android:not(.lay-land) #sc-title .panel{padding-left:16px;padding-right:16px}
+  :root:not(.lay-land) #sc-title .panel>*+*{margin-top:7px}
+  :root:not(.lay-land) #sc-title .play{padding:9px 14px}
+  :root:not(.lay-land) #sc-title .modes button{padding:7px 5px}
+  :root:not(.lay-land) .ticker{flex-wrap:wrap;gap:4px 8px;padding:6px 8px;line-height:1.28}
+  :root:not(.lay-land) .ticker-text{flex:1 1 180px}
+  :root:not(.lay-land) .ticker-cue{margin-left:auto}
   .play-cont,.play-other{gap:7px;padding:8px 10px}
   .play-cont svg,.play-other svg{width:18px!important;height:18px!important}
   .play-cont b,.play-other b{font-size:.94em;line-height:1.15}
   table.keys td{overflow-wrap:anywhere}
   :root.big .logo{font-size:clamp(1.65em,10.5vw,2.6em)}
-  :root.big .logo small{letter-spacing:.18em;padding:.4em .85em}
-  :root.big .modes button{padding:8px 4px}
+  :root.big .logo small{letter-spacing:.18em;padding:.4em .85em;margin-top:.45em}
+  :root.big:not(.lay-land) #sc-title .panel{padding:10px 14px}
+  html.android.big:not(.lay-land) #sc-title .panel{padding-left:16px;padding-right:16px}
+  :root.big:not(.lay-land) #sc-title .panel>*+*{margin-top:5px}
+  :root.big:not(.lay-land) #sc-title .play{padding:7px 12px;gap:10px}
+  :root.big:not(.lay-land) #sc-title .play b{font-size:1.16em}
+  :root.big:not(.lay-land) #sc-title .play .t span{font-size:.74em}
+  :root.big .modes button{padding:6px 4px}
   :root.big .modes b{font-size:.76em}
   :root.big .modes .mtag{font-size:.62em}
+  :root.big:not(.lay-land) #sc-title .links button{padding:4px 4px;font-size:.76em}
   :root.big .panel h2{font-size:1.38em}
   :root.big table.keys,:root.big table.keys tbody,:root.big table.keys tr,:root.big table.keys td{display:block;width:100%}
   :root.big table.keys tr{padding:6px 0;border-bottom:1px solid var(--color-border)}
@@ -353,8 +372,8 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   :root.big table.keys td:first-child{font-weight:700;color:var(--color-primary)}
   :root.big .cal{gap:3px}
   :root.big .cal button{font-size:.62em;padding:4px 2px}
-  :root.big .ticker{flex-wrap:wrap;gap:6px}
-  :root.big .ticker-cue{margin-left:auto}
+  :root.big .ticker{flex-wrap:wrap;gap:3px 6px;padding:5px 8px;font-size:.76em;line-height:1.22}
+  :root.big .ticker-cue{margin-left:auto;padding:2px 7px}
 }
 @media (max-height:430px){
   :root.lay-land #sc-title{padding:max(10px,env(safe-area-inset-top)) max(clamp(16px,4vw,48px),env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(clamp(16px,4vw,48px),env(safe-area-inset-left))}
@@ -886,7 +905,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <button data-go="cards" id="b-cards">Fact cards<span class="lcnt" id="cards-cnt"></span></button><button data-go="records" id="b-records">Records<span class="lcnt" id="records-cnt"></span></button>
       <button data-go="help">How to play</button><button data-go="settings">Settings</button>
     </div>
-    <button type="button" class="ticker" id="ticker" title="Click or press Enter for another Hot Springs fact"><span class="ticker-text" id="ticker-text"></span><span class="ticker-cue"><span class="ticker-cue-lbl">Next fact</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span></button>
+    <button type="button" class="ticker" id="ticker" title="Click or press Enter for another Hot Springs fact"><span class="ticker-text" id="ticker-text"></span> <span class="ticker-cue"><span class="ticker-cue-lbl">Next fact</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg></span></button>
   </div>
 </section>
 </main>
@@ -11919,7 +11938,6 @@ function showScene(name, restoreEl = null) {
   if (name !== 'game' && UI.boardPress) cancelBoardPress();
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
-  if (name !== 'title' && tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
   const prev = S.scene;
   if (prev === 'cards' && name !== 'cards' && name !== 'over' && name !== 'win') {
     UI.freshCards.clear();
@@ -12268,7 +12286,7 @@ function commitTickerSwap() {
   if (!pending) return;
   tickerI = pending.nextIdx % TICKER.length;
   if (tx) tx.textContent = TICKER[tickerI];
-  if (pending.manual && S.scene === 'title') announce(TICKER[tickerI]);
+  if (pending.manual && S.scene === 'title') announce(TICKER[tickerI], { replace: true });
 }
 function advanceTicker(manual = false) {
   const el = $('ticker'), tx = $('ticker-text');
@@ -12288,7 +12306,7 @@ function advanceTicker(manual = false) {
     tickerI = nextIdx;
     tx.classList.remove('swap');
     tx.textContent = TICKER[tickerI];
-    if (manual) announce(TICKER[tickerI]);
+    if (manual) announce(TICKER[tickerI], { replace: true });
     return;
   }
   tickerPending = { nextIdx, manual };
@@ -12388,9 +12406,8 @@ function fillTitle() {
     if (recsUnread) bRecs.setAttribute('aria-label', 'Records, ' + goalsGot + ' of ' + GOALS.length + ', new goal earned');
     else bRecs.removeAttribute('aria-label');
   }
-  if (tickerPending && !tickerPending.manual) {
-    clearTimeout(tickerSwapTimer);
-    tickerSwapTimer = 0;
+  if (tickerPending && (!tickerPending.manual || !tickerSwapTimer)) {
+    if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
     tickerPending = null;
   }
   const tkTx = $('ticker-text');
@@ -12402,10 +12419,10 @@ function fillTitle() {
 let tickerSwapTimer = 0, tickerInterval = 0, tickerPending = null;
 function tickerShouldRun() {
   const el = $('ticker');
-  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader && !PORTAL.open && !reducedMotion() && !!(el && el.getClientRects().length > 0);
+  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && document.activeElement !== el && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader && !PORTAL.open && !reducedMotion() && !!(el && el.getClientRects().length > 0);
 }
 function syncTickerTimer() {
-  // Lifecycle-managed Title ticker (W6-S6-06, CD-WF5-14): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered; commit index+text+speech together and finish manual swaps once.
+  // Lifecycle-managed Title ticker (W6-S6-06, CD-WF5-14, W2-S5-04): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered; commit index+text+speech together and clean up interrupted swaps.
   const want = tickerShouldRun();
   if (want && !tickerInterval) {
     tickerInterval = setInterval(() => {
@@ -12416,11 +12433,10 @@ function syncTickerTimer() {
     clearInterval(tickerInterval);
     tickerInterval = 0;
   }
-  if (!want && tickerSwapTimer) {
+  if (!want && (tickerSwapTimer || tickerPending)) {
     if (tickerPending && tickerPending.manual) {
       if (S.scene !== 'title' || document.hidden || UI.confirm || UI.lightbox || UI.factView || UI.reader || PORTAL.open) {
-        clearTimeout(tickerSwapTimer);
-        tickerSwapTimer = 0;
+        if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
         tickerPending = null;
         const tx = $('ticker-text');
         if (tx) { tx.textContent = TICKER[tickerI % TICKER.length]; tx.classList.remove('swap'); }
@@ -12428,8 +12444,7 @@ function syncTickerTimer() {
         commitTickerSwap();
       }
     } else {
-      clearTimeout(tickerSwapTimer);
-      tickerSwapTimer = 0;
+      if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
       tickerPending = null;
       const tx = $('ticker-text');
       if (tx) { tx.textContent = TICKER[tickerI % TICKER.length]; tx.classList.remove('swap'); }
@@ -13312,7 +13327,13 @@ function wireDom() {
   initPortalBridge();
   let tickerHover = false, tickerFocus = false;
   const syncTickerPause = () => { UI.tickerPaused = tickerHover || tickerFocus; syncTickerTimer(); };
-  $('ticker').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1, soft: 0.5 }); advanceTicker(true); });
+  $('ticker').addEventListener('click', () => {
+    if (SAVE.settings.sound) {
+      audioInit();
+      if (SAVE.settings.sfx) sfx('click', { dir: 1, soft: 0.5 });
+    }
+    advanceTicker(true);
+  });
   $('ticker').addEventListener('mouseenter', () => { tickerHover = true; syncTickerPause(); });
   $('ticker').addEventListener('mouseleave', () => { tickerHover = false; syncTickerPause(); });
   $('ticker').addEventListener('focus', () => { tickerFocus = true; syncTickerPause(); });
@@ -13431,13 +13452,13 @@ function closeConfirm(yes) {
   const c = UI.confirm; if (!c) return;
   UI.confirm = null; $('sc-confirm').classList.remove('on'); overlayClosedAt = performance.now();
   syncInertness();
-  syncTickerTimer();
   if (yes) c.onYes();
   else {
     resumeNotices();
     if (c.from && c.from.focus && document.contains(c.from) && isVisibleControl(c.from)) c.from.focus({ preventScroll: true });
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
+  syncTickerTimer();
 }
 // A spent aid counts even if the player has returned to the opening tray.
 function savedRunWorth(mode) {
