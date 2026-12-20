@@ -8114,6 +8114,20 @@ function deliverSpeech(gen) {
     liveTimer = setTimeout(() => deliverSpeech(nextGen), 320);
   }
 }
+// When the end card opens (showEnd), deliver the final committed turn immediately rather than
+// leaving stale pre-terminal turns queued ahead of it after #sc-over/#sc-win appears (W4-P-N02 / W5-S5-13).
+function flushTerminalSpeech() {
+  if (!committedTurns.length) return;
+  const last = committedTurns[committedTurns.length - 1];
+  committedTurns.length = 0;
+  liveQueue = [];
+  clearTimeout(liveTimer); liveTimer = 0;
+  if (last && last.text) {
+    $('live').replaceChildren(document.createTextNode(last.text));
+    const nextGen = ++liveGen;
+    liveTimer = setTimeout(() => deliverSpeech(nextGen), 320);
+  }
+}
 function announce(msg, opts = null) {
   const el = $('live');
   if (!el || !msg) return;
@@ -8875,7 +8889,8 @@ function doUndo() {
     AU.kit.amb.set('heat', S.mode === 'trail' ? 0 : Math.max(spFloor, Math.min(1, S.heat / 12)));
   }
   syncGauges(false, { prevHeat });
-  announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + trailStars(S.undosUsed) + ' stars now. ' : 'Score ' + S.score + '. ') + (wasPure ? 'Pure Soak badge forfeited. ' : '') + trayDesc());
+  const stNow = S.mode === 'trail' ? trailStars(S.undosUsed) : 0;
+  announce('Undone. ' + (S.mode === 'trail' ? 'Worth ' + stNow + (stNow === 1 ? ' star now. ' : ' stars now. ') : 'Score ' + S.score + '. ') + (wasPure ? 'Pure Soak badge forfeited. ' : '') + trayDesc());
   saveResume(); updateHud(); dirty = true;
   return { ok: true };
 }
@@ -9231,6 +9246,7 @@ function winSteam() {
 }
 function showEnd() {
   if (!S.over || S.scene !== 'game') return;
+  flushTerminalSpeech();
   if (S.won && S.mode === 'trail') showWinTrail();
   else {
     showScene('over'); // single fillOver() invocation inside showScene('over') (W6-S5-01 / CD-WF5-06)
@@ -10106,7 +10122,7 @@ function syncInertness() {
 }
 function showScene(name, restoreEl = null) {
   closeClue();
-  if (name==='title') retireSpeech();
+  if (name === 'title' || name === 'trail' || name === 'pause') retireSpeech();
   UI.tabAim = null;
   if (name === 'game' && !S.tray) name = 'title';
   if (UI.lightbox) closeLightbox(false);
@@ -11873,7 +11889,7 @@ function dragHint(k) {
     toast('Drag to place', 'Hold a piece and slide it onto the board. Prefer taps? Turn on Tap to place in Settings.', 4200);
   }
 }
-function selectSlot(k, withCursor = true) {
+function selectSlot(k, withCursor = true, inputKind = null) {
   if (!S.tray[k]) { sfx('invalid', { src: 'kbd' }); return; }
   const prevGh = UI.ghost, prevGhostCleared = UI.ghostCleared;
   cancelDrag({ animate: false });
@@ -11882,7 +11898,14 @@ function selectSlot(k, withCursor = true) {
   UI.sel = k; sfx('pick', { k, pan: (k - 1) * 0.25 }); tipPicked();
   const p = PIECES[S.tray[k].id];
   const fit = fitsAnywhere(S.board, p.id) ? '' : ', no room on the board';
-  if (!withCursor) { UI.ghost = null; UI.ghostCleared = false; UI.cur = null; announce('Piece ' + (k + 1) + ' selected: ' + p.name + fit + '. Tap the board to place it.'); dirty = true; return; }
+  if (!withCursor) {
+    UI.ghost = null; UI.ghostCleared = false; UI.cur = null;
+    const isTouch = inputKind ? inputKind === 'touch' : UI.input === 'touch';
+    const nextHint = fit ? '' : (isTouch ? ' Tap the board to preview, then tap again to place.' : ' Click the board to place it.');
+    announce('Piece ' + (k + 1) + ' selected: ' + p.name + fit + '.' + nextHint);
+    dirty = true;
+    return;
+  }
   const cr = Math.floor((9 - p.h) / 2), cc = Math.floor((9 - p.wd) / 2);
   if (UI.cur) {
     UI.cur = { r: Math.min(UI.cur.r, 9 - p.h), c: Math.min(UI.cur.c, 9 - p.wd) };
@@ -11956,18 +11979,18 @@ cv.addEventListener('pointerdown', e => {
         sfx(pos.valid ? 'pick' : 'invalid', { src: 'drag', pan });
         if (!pos.valid) UI.ghostRecoilAt = performance.now();
         checkClearLock(UI.ghost, pan);
-        announce(ghostDesc(pos) + (pos.valid ? ' Tap again to place.' : ''), { replace: true });
+        announce(ghostDesc(pos) + (pos.valid ? ' Tap again to place.' : ' Tap another spot or outside to cancel.'), { replace: true });
         dirty = true;
         return;
       }
       const tgt = touch ? gh : pos;
       UI.cur = { r: tgt.r, c: tgt.c };
       if (tgt.valid) doPlace(UI.sel, tgt.r, tgt.c);
-      else { UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'drag' }); UI.ghost = tgt; announce(ghostDesc(tgt), { replace: true }); dirty = true; }
+      else { UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'drag' }); UI.ghost = tgt; announce(ghostDesc(tgt) + ' Choose another spot or click outside to cancel.', { replace: true }); dirty = true; }
       return;
     }
   }
-  if (!cell) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
+  if (!cell && (UI.sel >= 0 || UI.ghost)) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; announce('Selection cleared.', { replace: true }); dirty = true; }
 });
 cv.addEventListener('pointermove', e => {
   const p = pt(e), d = UI.drag;
@@ -12036,7 +12059,8 @@ function endDrag(e, cancel) {
   if (!d.moved) {
     if (cancel) { dirty = true; return; }
     if (d.touch && !SAVE.settings.tapPlace) dragHint(d.slot);
-    else if (UI.sel === d.slot) { UI.sel = -1; UI.ghost = null; } else selectSlot(d.slot, false);
+    else if (UI.sel === d.slot) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; announce('Selection cleared.', { replace: true }); }
+    else selectSlot(d.slot, false, d.touch ? 'touch' : 'mouse');
     dirty = true; return;
   }
   let dropPt = null;
