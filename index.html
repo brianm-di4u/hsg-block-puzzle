@@ -2552,7 +2552,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -2595,7 +2595,7 @@ function eraId() {
 const AU = {
   ctx: null, master: null, sum: null, smooth: null, duck: null, noise: null, kit: null, limiter: null,
   reverb: null, reverbSend: null, reverbHP: null,
-  endCues: [], turnCues: [], warnCues: [], uiCues: [], runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
+  endCues: [], turnCues: [], warnCues: [], eraCues: [], uiCues: [], runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
   lastClearLock: -Infinity, lastStep: -Infinity,
 };
 // The master gain is Volume x MASTER_SCALE (1.25: default master is 0.875, so cues peak 0.2 to 0.45 and music 0.06 to 0.16).
@@ -2757,18 +2757,25 @@ function applyVolume(immediate = false) {
 // on Over/Win (zero Midcentury HVAC, Boiling vent hiss, or crisis intensity per W6-P-N01 / CD-WF6-04), and each mode's
 // exclusive soundscape in active play (Trail landmark era locked at calm inten=0 per CD-WF4-03).
 const OUTDOOR_ERAS = new Set(['ancient', 'frontier']);
-function audioMood() {
+function audioMood(opts = {}) {
   const k = AU.kit;
   if (!k) return;
   const sc = S.scene, era = eraId();
-  const onTitle = !inGame() && sc !== 'over' && sc !== 'win';
-  const calmEnd = sc === 'over' || sc === 'win';
+  const isTerminalGame = sc === 'game' && !!S.over;
+  const calmEnd = sc === 'over' || sc === 'win' || isTerminalGame;
+  const onTitle = !inGame() && !calmEnd;
   const piece = calmEnd ? (S.won ? 'win' : 'over') : inGame() ? era : 'title';
   const ambId = (onTitle || calmEnd) ? 'bath-ancient' : 'bath-' + era;
-  const season = (onTitle || sc === 'over') ? 'winter' : 'default';
+  const season = (onTitle || (calmEnd && !S.won)) ? 'winter' : 'default';
   const curSc = k.music.score;
   const isEraSwitch = !onTitle && !calmEnd && curSc && curSc !== SCORES[piece] && curSc !== SCORES.title && curSc !== SCORES.over && curSc !== SCORES.win;
-  k.music.play(SCORES[piece], isEraSwitch ? { fade: 0.6, quantize: true } : { fade: calmEnd ? 1.5 : 2.5 });
+  const wantQuantize = opts.quantize !== undefined ? (!!opts.quantize && isEraSwitch) : isEraSwitch;
+  const playOpts = calmEnd
+    ? { fade: 0.6, retireFade: 0.22, immediate: true }
+    : wantQuantize
+      ? { fade: 0.6, quantize: true }
+      : { fade: 2.5 };
+  k.music.play(SCORES[piece], playOpts);
   k.amb.play(SCENES[ambId], { fade: 3, season });
   k.amb.set('season', season);
   if (AU.reverbSend && AU.ctx) {
@@ -2821,20 +2828,24 @@ function audioPressure() {
 // Live harmonic unity (W6-S1-03 / W6-S5-07 / wf-4:161): transposes live tonal SFX onto bright consonant major-pentatonic degrees
 // of the active score strictly when live music is audible (musicLevel() > 0 && AU.kit && !AU.kit.held).
 // Always falls back to concert A=440 / E=330 when offline (AU.kit === null) or music is muted (S5-04 / S5-14 parity).
-function activeHarmony(scoreOverride = null) {
+function activeHarmony(scoreOverride = null, atTime = null) {
   if (!AU.kit || AU.kit.held || musicLevel() <= 0) return null;
   const sc = scoreOverride || AU.kit.music.score;
   if (!sc || typeof sc.key !== 'number') return null;
+  const rawPc = ((sc.key % 12) + 12) % 12;
   const minor = Array.isArray(sc.scale) && sc.scale.includes(3) && !sc.scale.includes(4);
-  const pc = ((sc.key + (minor ? 3 : 0)) % 12 + 12) % 12;
-  const nearMidi = (targetMidi) => {
-    let d = (pc - (targetMidi % 12) + 12) % 12;
+  const pc = (rawPc + (minor ? 3 : 0)) % 12;
+  const nearMidiOf = (targetMidi, targetPc) => {
+    let d = (targetPc - (targetMidi % 12) + 12) % 12;
     if (d > 6) d -= 12;
     return targetMidi + d;
   };
   return {
     pc,
-    tonicNear: (targetMidi) => 440 * Math.pow(2, (nearMidi(targetMidi) - 69) / 12),
+    rawPc,
+    score: sc,
+    tonicNear: (targetMidi) => 440 * Math.pow(2, (nearMidiOf(targetMidi, pc) - 69) / 12),
+    minorTonicNear: (targetMidi) => 440 * Math.pow(2, (nearMidiOf(targetMidi, rawPc) - 69) / 12),
   };
 }
 
@@ -3040,9 +3051,16 @@ function playCue(name, o, t) {
       [...MOTIF, 16].forEach((st, k) => { tone(semi(base, st), t + k * 0.12, 1.0, 'sine', 0.2); tone(semi(base / 2, st), t + k * 0.12, 1.2, 'sine', 0.08); });
       break;   // the motif, then a third above it
     }
-    case 'over': {     // a falling four-note phrase over a low pad that swells under it and settles
-      [12, 7, 4, 0].forEach((st, k) => { tone(semi(330, st), t + k * 0.18, 0.6, 'triangle', 0.22); tone(semi(165, st), t + k * 0.18, 0.7, 'sine', 0.08); });
-      tone(82.4, t, 1.5, 'sine', 0.16, null, 0.45); tone(123.5, t, 1.5, 'sine', 0.07, null, 0.45); break;
+    case 'over': {     // a falling four-note A-minor phrase over a low minor pad (tonic, fifth, minor third; CD-WF4-06)
+      const hrm = activeHarmony(SCORES.over, t), base = hrm ? hrm.minorTonicNear(57) : 220;
+      [12, 7, 3, 0].forEach((st, k) => {
+        tone(semi(base, st), t + k * 0.18, 0.6, 'triangle', 0.215);
+        tone(semi(base / 2, st), t + k * 0.18, 0.7, 'sine', 0.075);
+      });
+      tone(base / 2, t, 1.5, 'sine', 0.15, null, 0.45);
+      tone(semi(base / 2, 7), t, 1.5, 'sine', 0.065, null, 0.45);
+      tone(semi(base / 2, 3), t, 1.5, 'sine', 0.055, null, 0.45);
+      break;
     }
     case 'win': {
       const hrm = activeHarmony(SCORES.win), root = hrm ? hrm.tonicNear(60) : 392, tailBase = hrm ? hrm.tonicNear(60) : MOTIF_BASE;
@@ -3167,6 +3185,7 @@ function cancelEndCues() {
   for (let i = 0; i < UI.endTimers.length; i++) clearTimeout(UI.endTimers[i]);
   UI.endTimers.length = 0;
   fadeGainNodes(AU.endCues);
+  fadeGainNodes(AU.eraCues);
   if (AU.ctx && AU.duck) {
     try {
       const t = AU.ctx.currentTime, g = AU.duck.gain;
@@ -3201,6 +3220,7 @@ function cancelTurnTimers() {
   for (let i = 0; i < UI.turnTimers.length; i++) clearTimeout(UI.turnTimers[i]);
   UI.turnTimers.length = 0;
   fadeGainNodes(AU.turnCues);
+  fadeGainNodes(AU.eraCues);
   if (AU.kit && AU.kit.music && typeof AU.kit.music.clearDuck === 'function') AU.kit.music.clearDuck(0.03);
 }
 const UI_CUES = new Set(['click', 'pause', 'resume', 'undo', 'motif']);
@@ -3246,7 +3266,7 @@ function sfx(name, o = {}) {
     const isEnd = name === 'over' || name === 'win' || name === 'trailStar' || name === 'best' || name === 'card' || (name === 'ach' && S.over);
     if ((name === 'over' || name === 'win') && delaySec > 0 && AU.duck) duckTails(baseStart, start);
     const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend, start);
-    const trackList = isEnd ? AU.endCues : name === 'warn' ? AU.warnCues : UI_CUES.has(name) ? AU.uiCues : AU.turnCues;
+    const trackList = isEnd ? AU.endCues : name === 'warn' ? AU.warnCues : name === 'era' ? AU.eraCues : UI_CUES.has(name) ? AU.uiCues : AU.turnCues;
     if (trackList) trackList.push(bus.inNode);
     const prevBus = CUE_BUS;
     CUE_BUS = bus.inNode;
@@ -3311,7 +3331,86 @@ function makeAudioKit(ctx, out, opt = {}) {
     if (tc <= 0) musicDuck.gain.setValueAtTime(1, t);
     else musicDuck.gain.setTargetAtTime(1, t, tc);
   }
-  const dead = [];   // { at, nodes }: sub-buses to disconnect once their fade-out has finished
+  const isOffline = typeof (window.OfflineAudioContext || window.webkitOfflineAudioContext) === 'function'
+    && ctx instanceof (window.OfflineAudioContext || window.webkitOfflineAudioContext);
+  const dead = [];   // { at, nodes }: ambience sub-buses to disconnect once their fade-out has finished
+  const retiring = [];   // music handles fading out until every node and scheduled voice disconnects
+  function trackSource(m, node, startAt, endAt) {
+    if (!m || !m.sources) return;
+    if (!isOffline && m.sources.length > 64) {
+      const cut = ctx.currentTime - 0.1;
+      m.sources = m.sources.filter(s => s.endAt >= cut);
+    }
+    m.sources.push({ node, startAt, endAt });
+  }
+  function disconnectHandle(m, stopAt) {
+    if (!m || m.disconnected) return;
+    m.disconnected = true;
+    const now = typeof stopAt === 'number' ? stopAt : ctx.currentTime;
+    if (m.sources) {
+      for (const s of m.sources) {
+        try { s.node.stop(Math.min(now, s.endAt)); } catch (e) { /* already stopped */ }
+      }
+      m.sources.length = 0;
+    }
+    for (const n of m.nodes) {
+      try { if (n.stop) n.stop(); } catch (e) { /* already stopped */ }
+      try { n.disconnect(); } catch (e) { /* already gone */ }
+    }
+  }
+  function cancelHandle(m, now) {
+    if (!m || m.disconnected) return;
+    cancelNow(m.bus.gain, now);
+    m.bus.gain.setValueAtTime(0.0001, now);
+    m.retireAt = now; m.retireEnd = now; m.deadAt = now;
+    disconnectHandle(m, now);
+  }
+  function scheduleDeadFlush(delaySec) {
+    if (isOffline) return;
+    setTimeout(() => { flushDead(ctx.currentTime); }, Math.max(15, Math.ceil(delaySec * 1000) + 25));
+  }
+  function retireHandle(m, at, fade, hardCap = false) {
+    if (!m || m.disconnected) return false;
+    const now = ctx.currentTime;
+    const startAt = Math.max(now, at);
+    const fadeDur = Math.max(fade, 0.02);
+    const endAt = startAt + fadeDur;
+    if (m.enterAt >= startAt || (hardCap && m.enterAt > now)) {
+      cancelHandle(m, now);
+      return false;
+    }
+    if (startAt <= now + 0.001) {
+      cancelNow(m.bus.gain, now);
+      m.bus.gain.linearRampToValueAtTime(0.0001, now + fadeDur);
+    } else {
+      m.bus.gain.cancelScheduledValues(startAt);
+      const frac = Math.max(0, Math.min(1, (startAt - m.enterAt) / Math.max(0.02, m.fadeEnd - m.enterAt)));
+      const valAt = startAt >= m.fadeEnd ? 1 : (0.0001 + (1 - 0.0001) * frac);
+      m.bus.gain.setValueAtTime(Math.max(0.0001, valAt), startAt);
+      m.bus.gain.linearRampToValueAtTime(0.0001, endAt);
+    }
+    if (m.sources) {
+      for (const s of m.sources) {
+        if (s.startAt >= endAt) {
+          try { s.node.stop(now); } catch (e) { /* already stopped */ }
+        } else if (hardCap) {
+          try { s.node.stop(Math.min(s.endAt, endAt + 0.01)); } catch (e) { /* already stopped */ }
+        }
+      }
+    }
+    m.retireAt = startAt;
+    m.retireEnd = endAt;
+    m.deadAt = endAt + (hardCap ? 0.035 : 0.12);
+    scheduleDeadFlush(m.deadAt - now);
+    return true;
+  }
+  function flushRetired(now) {
+    for (let i = retiring.length - 1; i >= 0; i--) {
+      const h = retiring[i];
+      if (h.disconnected) { retiring.splice(i, 1); continue; }
+      if (now >= h.deadAt) { disconnectHandle(h, now); retiring.splice(i, 1); }
+    }
+  }
   function flushDead(now) {
     for (let i = dead.length - 1; i >= 0; i--) {
       if (dead[i].at < now) {
@@ -3322,6 +3421,7 @@ function makeAudioKit(ctx, out, opt = {}) {
         dead.splice(i, 1);
       }
     }
+    flushRetired(now);
   }
   const retire = (bus, nodes, at, fade) => {
     const startAt = Math.max(ctx.currentTime, at);
@@ -3363,16 +3463,16 @@ function makeAudioKit(ctx, out, opt = {}) {
     env.connect(dst);
     ins.waves.forEach((w, i) => {
       const o = ctx.createOscillator(); o.type = w; o.frequency.value = f; if (ins.det) o.detune.value = (i % 2 ? -1 : 1) * ins.det;
-      if (ins.vib) { const l = ctx.createOscillator(), lg = gain(f * 0.004, o.frequency); l.frequency.value = ins.vib; l.connect(lg); l.start(t); l.stop(end + 0.05); }
-      o.connect(env); o.start(t); o.stop(end + 0.05);
+      if (ins.vib) { const l = ctx.createOscillator(), lg = gain(f * 0.004, o.frequency); l.frequency.value = ins.vib; l.connect(lg); l.start(t); l.stop(end + 0.05); trackSource(m, l, t, end + 0.05); }
+      o.connect(env); o.start(t); o.stop(end + 0.05); trackSource(m, o, t, end + 0.05);
     });
-    for (const [mult, pg] of ins.parts || []) { const o = ctx.createOscillator(); o.frequency.value = f * mult; o.connect(gain(pg, env)); o.start(t); o.stop(end + 0.05); }
+    for (const [mult, pg] of ins.parts || []) { const o = ctx.createOscillator(); o.frequency.value = f * mult; o.connect(gain(pg, env)); o.start(t); o.stop(end + 0.05); trackSource(m, o, t, end + 0.05); }
   }
   const DRUM = {
-    k: (m, t, v) => { const o = ctx.createOscillator(), e = gain(0.0001, m.lp); o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.11); e.gain.setValueAtTime(v, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(e); o.start(t); o.stop(t + 0.2); },
-    s: (m, t, v) => { const e = gain(0.0001, lowpass(1900, m.inp, 'bandpass', 0.8)); e.gain.setValueAtTime(v * 0.9, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.13); noise(t, 0.15).connect(e); },
-    h: (m, t, v) => { const e = gain(0.0001, lowpass(6500, m.lp, 'highpass')); e.gain.setValueAtTime(v * 0.35, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.04); noise(t, 0.06).connect(e); },
-    b: (m, t, v) => { const e = gain(0.0001, lowpass(3200, m.inp, 'bandpass', 0.5)); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v * 0.4, t + 0.03); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); noise(t, 0.22).connect(e); },   // brush
+    k: (m, t, v) => { const o = ctx.createOscillator(), e = gain(0.0001, m.lp); o.frequency.setValueAtTime(115, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.11); e.gain.setValueAtTime(v, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); o.connect(e); o.start(t); o.stop(t + 0.2); trackSource(m, o, t, t + 0.2); },
+    s: (m, t, v) => { const e = gain(0.0001, lowpass(1900, m.inp, 'bandpass', 0.8)); e.gain.setValueAtTime(v * 0.9, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.13); const s = noise(t, 0.15); s.connect(e); trackSource(m, s, t, t + 0.15); },
+    h: (m, t, v) => { const e = gain(0.0001, lowpass(6500, m.lp, 'highpass')); e.gain.setValueAtTime(v * 0.35, t); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.04); const s = noise(t, 0.06); s.connect(e); trackSource(m, s, t, t + 0.06); },
+    b: (m, t, v) => { const e = gain(0.0001, lowpass(3200, m.inp, 'bandpass', 0.5)); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(v * 0.4, t + 0.03); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); const s = noise(t, 0.22); s.connect(e); trackSource(m, s, t, t + 0.22); },   // brush
   };
 
   // ------------------------------------------------------------------------------------------------- music
@@ -3381,7 +3481,20 @@ function makeAudioKit(ctx, out, opt = {}) {
     6: [[0, 2, 4], [0, 3], [0, 4, 5], [2, 4], [0, 2, 3, 4]],
     12: [[0, 4, 8], [0, 6], [0, 3, 6, 8, 10], [4, 6, 8], [0, 4, 6, 10]],
   };
-  let cur = null;
+  let active = null, pending = null, handleSeq = 0;
+  function promotePending(now) {
+    if (pending && now >= pending.enterAt) {
+      if (active) {
+        if (active.retireEnd === Infinity) {
+          if (retireHandle(active, now, 0.05, true)) retiring.push(active);
+        } else if (!active.disconnected) {
+          retiring.push(active);
+        }
+      }
+      active = pending;
+      pending = null;
+    }
+  }
   function buildBars(score) {
     const bars = [];
     for (const label of score.form) {
@@ -3397,8 +3510,9 @@ function makeAudioKit(ctx, out, opt = {}) {
       const d = ctx.createDelay(1.5); d.delayTime.value = Math.min(1.4, (60 / score.bpm) * (score.delayBeats || 0.75));
       const fb = gain(0.3, d), wet = gain(score.delay ?? 0.18, lp); inp.connect(d); d.connect(fb); d.connect(wet); nodes.push(d, fb, wet);
     }
-    bus.gain.setValueAtTime(0.0001, at); bus.gain.linearRampToValueAtTime(1, at + Math.max(fade, 0.02));
-    return { score, bus, lp, inp, nodes, bars: buildBars(score), t: at, bar: 0, mem: {}, rh: {}, prev: 4, dir: 1, sigs: new Set(), pitches: new Set(), notes: 0 };
+    const fadeDur = Math.max(fade, 0.02);
+    bus.gain.setValueAtTime(0.0001, at); bus.gain.linearRampToValueAtTime(1, at + fadeDur);
+    return { id: ++handleSeq, score, bus, lp, inp, nodes, sources: [], enterAt: at, fadeEnd: at + fadeDur, retireAt: Infinity, retireEnd: Infinity, deadAt: Infinity, disconnected: false, bars: buildBars(score), t: at, bar: 0, mem: {}, rh: {}, prev: 4, dir: 1, sigs: new Set(), pitches: new Set(), notes: 0 };
   }
   function genMotif(m, B, spbar, spb) {
     const s = m.score, L = s.lead, classes = L.classes || [0, 1, 2, 4, 5], lo = L.lo ?? -2, hi = L.hi ?? 9;
@@ -3469,22 +3583,76 @@ function makeAudioKit(ctx, out, opt = {}) {
     m.lp.frequency.setTargetAtTime((s.lp || 4200) * (1 + 0.6 * inten), t0, 0.4);
     return barDur;
   }
+  function accelRetiring(now, retireFade) {
+    for (let i = retiring.length - 1; i >= 0; i--) {
+      const h = retiring[i];
+      if (h.disconnected) { retiring.splice(i, 1); continue; }
+      if (h.enterAt > now) { cancelHandle(h, now); retiring.splice(i, 1); }
+      else if (h.retireAt > now || h.retireEnd > now + retireFade + 0.005) {
+        if (!retireHandle(h, now, retireFade, true)) retiring.splice(i, 1);
+      }
+    }
+  }
+  const snapHandle = (h) => h ? {
+    id: h.id, score: h.score, enterAt: h.enterAt, fadeEnd: h.fadeEnd,
+    retireAt: h.retireAt, retireEnd: h.retireEnd, deadAt: h.deadAt,
+    disconnected: h.disconnected, gain: h.bus.gain.value,
+  } : null;
   const music = {
     play(score, o = {}) {
       const now = ctx.currentTime;
-      let at = o.at ?? now + 0.03;
+      promotePending(now);
+      flushRetired(now);
       const fade = o.fade ?? 1.2;
-      if (cur && cur.score === score) return;
-      if (o.quantize && cur && cur.score) {
-        const beat = 60 / (cur.score.bpm * (1 + 0.06 * inten));
-        const halfBar = beat * Math.max(1, (cur.score.beats || 4) / 2);
-        let qAt = cur.t;
+      const retireFade = o.retireFade ?? fade;
+      const immediate = !!o.immediate;
+      if (!score) {
+        if (pending) { cancelHandle(pending, now); pending = null; }
+        if (active) { if (retireHandle(active, now, retireFade, immediate)) retiring.push(active); active = null; }
+        if (immediate || o.retireFade != null) accelRetiring(now, retireFade);
+        return;
+      }
+      if (pending && pending.score === score && !immediate) return;
+      if (!pending && active && active.score === score) {
+        if (active.retireAt < Infinity) {
+          cancelNow(active.bus.gain, now);
+          active.bus.gain.linearRampToValueAtTime(1, now + 0.05);
+          active.retireAt = Infinity; active.retireEnd = Infinity; active.deadAt = Infinity;
+        }
+        if (immediate || o.retireFade != null) accelRetiring(now, retireFade);
+        return;
+      }
+      if (pending && active && active.score === score) {
+        cancelHandle(pending, now); pending = null;
+        cancelNow(active.bus.gain, now);
+        active.bus.gain.linearRampToValueAtTime(1, now + 0.05);
+        active.retireAt = Infinity; active.retireEnd = Infinity; active.deadAt = Infinity;
+        if (immediate || o.retireFade != null) accelRetiring(now, retireFade);
+        return;
+      }
+      if (o.quantize && active && active.score && !immediate) {
+        if (pending) { cancelHandle(pending, now); pending = null; }
+        const beat = 60 / (active.score.bpm * (1 + 0.06 * inten));
+        const halfBar = beat * Math.max(1, (active.score.beats || 4) / 2);
+        let qAt = active.t;
         while (qAt - halfBar > now + 0.08) qAt -= halfBar;
         if (qAt <= now + 0.03) qAt = now + Math.min(halfBar, 0.6);
-        at = Math.min(now + 1.2, Math.max(now + 0.03, qAt));
+        const at = Math.min(now + 1.2, Math.max(now + 0.03, qAt));
+        const retireStart = Math.max(now, at - 0.15);
+        if (active.retireAt < Infinity) {
+          cancelNow(active.bus.gain, now);
+          active.bus.gain.setValueAtTime(Math.max(0.0001, active.bus.gain.value), now);
+          if (retireStart > now + 0.02) active.bus.gain.linearRampToValueAtTime(1, Math.min(retireStart, now + 0.04));
+        }
+        retireHandle(active, retireStart, fade, false);
+        pending = mStart(score, at, fade);
+        return;
       }
-      if (cur) retire(cur.bus, cur.nodes, Math.max(now, at - (o.quantize ? 0.15 : 0)), fade);
-      cur = score ? mStart(score, at, fade) : null;
+      const at = o.at ?? now + 0.03;
+      if (pending) { cancelHandle(pending, now); pending = null; }
+      if (active) { if (retireHandle(active, now, retireFade, immediate)) retiring.push(active); active = null; }
+      if (immediate || o.retireFade != null) accelRetiring(now, retireFade);
+      active = mStart(score, at, fade);
     },
     stop(fade = 1) { music.play(null, { fade }); },
     level(v) {
@@ -3509,9 +3677,31 @@ function makeAudioKit(ctx, out, opt = {}) {
     clearDuck,
     intensity(x) { inten = Math.max(0, Math.min(1, x)); },
     get inten() { return inten; },
-    get score() { return cur && cur.score; },
+    get score() { promotePending(ctx.currentTime); return pending ? pending.score : active ? active.score : null; },
+    get soundingScore() { promotePending(ctx.currentTime); return active ? active.score : null; },
+    get pendingScore() { promotePending(ctx.currentTime); return pending ? pending.score : null; },
+    get pendingAt() { promotePending(ctx.currentTime); return pending ? pending.enterAt : null; },
+    get retiringCount() { flushRetired(ctx.currentTime); return retiring.length; },
+    scoreAt(t) {
+      const now = ctx.currentTime;
+      promotePending(now);
+      const when = (typeof t === 'number' && Number.isFinite(t)) ? t : now;
+      if (pending && when >= pending.enterAt) return pending.score;
+      if (active) return active.score;
+      return pending ? pending.score : null;
+    },
+    handles() {
+      const now = ctx.currentTime;
+      promotePending(now);
+      flushRetired(now);
+      return { active: snapHandle(active), pending: snapHandle(pending), retiring: retiring.map(snapHandle) };
+    },
     // For tests: how much the lead has really varied so far.
-    info() { return cur ? { bars: cur.bar, formBars: cur.bars.length, distinctBars: cur.sigs.size, notes: cur.notes, pitches: cur.pitches.size } : null; },
+    info() {
+      promotePending(ctx.currentTime);
+      const m = active || pending;
+      return m ? { bars: m.bar, formBars: m.bars.length, distinctBars: m.sigs.size, notes: m.notes, pitches: m.pitches.size } : null;
+    },
   };
 
   // ---------------------------------------------------------------------------------------------- ambience
@@ -3570,8 +3760,18 @@ function makeAudioKit(ctx, out, opt = {}) {
   // --------------------------------------------------------------------------------------------- scheduler
   function scheduleUntil(T) {
     const now = ctx.currentTime;
+    promotePending(now);
     if (!held) {
-      if (cur) { if (cur.t < now - 0.05) cur.t = now + 0.05; let guard = 0; while (cur.t < T && guard++ < 400) { cur.t += playBar(cur, cur.t); cur.bar++; } }
+      if (active) {
+        const capT = active.retireAt < Infinity ? Math.min(T, active.retireAt + 0.05) : T;
+        if (active.t < now - 0.05 && active.retireAt === Infinity) active.t = now + 0.05;
+        let guard = 0;
+        while (active.t < capT && guard++ < 400) { active.t += playBar(active, active.t); active.bar++; }
+      }
+      if (pending) {
+        let guard = 0;
+        while (pending.t < T && guard++ < 400) { pending.t += playBar(pending, pending.t); pending.bar++; }
+      }
       if (scene) for (const sp of scene.spots) {
         if (sp.next < now - 0.05) sp.next = now + rr(0.2, sp.d.every[1]);
         let guard = 0;
@@ -3596,6 +3796,7 @@ function makeAudioKit(ctx, out, opt = {}) {
       held = true;
       duckUntil = 0; duckDb = 0;
       const t = ctx.currentTime;
+      promotePending(t);
       cancelNow(musicDuck.gain, t);
       for (const b of [musicBus, ambBus]) {
         cancelNow(b.gain, t);
@@ -3608,6 +3809,8 @@ function makeAudioKit(ctx, out, opt = {}) {
       held = false;
       duckUntil = 0; duckDb = 0;
       const t = ctx.currentTime;
+      promotePending(t);
+      flushDead(t);
       cancelNow(musicDuck.gain, t);
       musicDuck.gain.setTargetAtTime(1, t, Math.min(tc, 0.05));
       cancelNow(musicBus.gain, t);
@@ -7955,7 +8158,7 @@ function failSafe() {
     if (UI.confirm) { UI.confirm = null; $('sc-confirm').classList.remove('on'); syncInertness(); }
     if (UI.tip) { clearTimeout(UI.tip.timer); UI.tip = null; tipRender(); }
     clearModePulse();
-    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; FX.length = 0;
+    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
     UI.doomed = trayFitState().doomed;
     audioPressure();
@@ -8508,7 +8711,7 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
   clearHintExpireTimer();
-  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -8727,7 +8930,8 @@ function doPlace(slot, r, c) {
         UI.freshCards.add('era:' + e.id);
       }
       toast(e.name + ' · ' + e.years, (hintOnce('era') ? 'Your score moved the town forward; higher scores also bring trickier pieces. ' : '') + (e.cue || e.cap) + (fresh ? ' Postcard added to Fact cards.' : ''), 5500);
-      sfx('era', { score: SCORES[e.id], at: 0.48 }); bgKey = ''; loadArt('era-' + e.id); audioMood();
+      bgKey = ''; loadArt('era-' + e.id);
+      if (!S.over) { sfx('era', { score: SCORES[e.id], at: 0.48 }); audioMood({ quantize: true }); }
     }
   } else if (S.mode === 'springs' && !S.won) {
     const actNow = springsAct(S.springs), actPrev = springsAct(snap.springs);
@@ -8916,7 +9120,7 @@ function doUndo() {
   cancelCountUp();
   UI.hint = null;
   clearHintExpireTimer();
-  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0;
   syncPortalControls();
   const prevHeat = S.heat;
   const snap = S.undoStack.pop();
@@ -8964,7 +9168,7 @@ function doUndo() {
   }
   bgKey = ''; boardKey = '';
   UI.doomed = trayFitState().doomed;
-  sfx('undo'); audioMood();
+  sfx('undo'); audioMood({ quantize: false });
   if (AU.kit) {
     const spFloor = S.mode === 'springs' ? (springsAct(S.springs) === 3 ? 0.55 : springsAct(S.springs) === 2 ? 0.25 : 0) : 0;
     AU.kit.amb.set('heat', S.mode === 'trail' ? 0 : Math.max(spFloor, Math.min(1, S.heat / 12)));
@@ -9239,7 +9443,8 @@ function endGame(res) {
   disarmBackGuard(); // a finished game has nothing left to lose, so Back leaves at once (an Undo from the results re-arms on the next press)
   clearHintExpireTimer();
   cancelWarn();
-  UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0;
+  fadeGainNodes(AU.eraCues);
+  UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = performance.now();
   SAVE_STORE.refreshAwards();
   const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
@@ -9302,13 +9507,9 @@ function endGame(res) {
   const red = reducedMotion();
   const waitMs = S.won && S.mode === 'springs' ? (red ? 900 : 2400) : red ? 350 : (res && !res.G && !S.won ? 450 : 1050);
   UI.overAt = performance.now() + waitMs;   // calibrated wait durations (never stalling on trailing steam FX, W6-S5-01)
+  audioMood({ quantize: false });
   sfx(S.won ? 'win' : 'over', { at: 0.3 });
   if (S.won && S.mode === 'springs') winSteam();
-  const endTok = AU.runToken;
-  const wantBest = !!UI.newBest;
-  const wantCard = !!((UI.trailWin && UI.trailWin.first && CARDS[S.level]) || UI.newCards.length);
-  if (wantBest) UI.endTimers.push(setTimeout(() => { if (S.over && AU.runToken === endTok) sfx('best'); }, 1300));
-  if (wantCard) UI.endTimers.push(setTimeout(() => { if (S.over && AU.runToken === endTok) sfx('card'); }, wantBest ? 2300 : 1400));
 }
 // The Springs win (S4-04): steam rises across the whole floor for about three seconds and "Valley of Vapors" (the valley's old
 // nickname, from the first era's caption) hangs over the board before the card. Reduced motion gets the banner only, and shorter.
@@ -9456,6 +9657,16 @@ function fillOver(silent = false) {
     ovNew.style.animationDelay = '';
     if (UI.newBest && countDur > 0 && !redOver) ovNew.style.setProperty('--shine-delay', Math.round(countDur) + 'ms');
     else ovNew.style.removeProperty('--shine-delay');
+    if (!silent && S.over && UI.resultId && UI.overRewardsPlayedId !== UI.resultId) {
+      UI.overRewardsPlayedId = UI.resultId;
+      const rid = UI.resultId, endTok = AU.runToken;
+      const wantBest = !!UI.newBest;
+      const wantCard = !!(UI.newCards && UI.newCards.length);
+      const afterTagMs = Math.max(0, ((UI.endStartedAt || 0) + 650) - performance.now());
+      const bestDelay = Math.max(countDur > 0 ? Math.round(countDur) : 120, Math.round(afterTagMs));
+      if (wantBest) UI.endTimers.push(setTimeout(() => { if (S.over && S.scene === 'over' && UI.resultId === rid && AU.runToken === endTok) sfx('best'); }, bestDelay));
+      if (wantCard) UI.endTimers.push(setTimeout(() => { if (S.over && S.scene === 'over' && UI.resultId === rid && AU.runToken === endTok) sfx('card'); }, wantBest ? bestDelay + 650 : Math.max(240, Math.round(afterTagMs + 50))));
+    }
   }
   let rows;
   if (trail) {
@@ -9721,6 +9932,12 @@ function showWinTrail() {
       if (playStars) sfx('trailStar', { star: k, at: 0.16 + k * 0.12, baseAt: starBase });
     }
     stEl.appendChild(sp);
+  }
+  if (playStars && w.first && CARDS[S.level]) {
+    const rid = UI.resultId, endTok = AU.runToken;
+    const afterTagMs = Math.max(0, ((UI.endStartedAt || 0) + 650) - performance.now());
+    const cardDelay = Math.max(w.stars > 0 ? 160 + w.stars * 120 + 180 : 240, Math.round(afterTagMs));
+    UI.endTimers.push(setTimeout(() => { if (S.over && S.scene === 'win' && UI.resultId === rid && AU.runToken === endTok) sfx('card'); }, cardDelay));
   }
   sb.appendChild(stEl);
   const how = w.undos === 0 ? 'No undos used.' : w.undos + (w.undos === 1 ? ' undo' : ' undos') + ' used.';
@@ -10212,7 +10429,7 @@ function showScene(name, restoreEl = null) {
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
   if (name !== 'title' && tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
   const prev = S.scene;
-  if ((prev === 'over' || prev === 'win') && name !== prev) {
+  if (((prev === 'over' || prev === 'win') && name !== prev) || (prev === 'game' && S.over && name !== 'over' && name !== 'win' && name !== 'game')) {
     cancelEndCues();
     if (prev === 'over' && name === 'cards') {
       settleCountUp();
@@ -10352,7 +10569,7 @@ function showScene(name, restoreEl = null) {
     const ae = document.activeElement;
     if (!ae || ae === document.body || (targetRoot && ae !== targetRoot && !targetRoot.contains(ae))) applyFocus();
   }, 0);
-  audioMood();
+  audioMood({ quantize: false });
   dirty = true;
   return true;
 }
@@ -11372,6 +11589,7 @@ function applySettings(changedKey = null) {
       fadeGainNodes(AU.endCues);
       fadeGainNodes(AU.turnCues);
       fadeGainNodes(AU.warnCues);
+      fadeGainNodes(AU.eraCues);
       fadeGainNodes(AU.uiCues);
       if (AU.ctx && AU.duck) {
         try {
@@ -11847,7 +12065,7 @@ function resumeSaved(preferredMode = null) {
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
-  UI.resultId = 0; UI.shareSnapshot = null; UI.dealCache = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.dealCache = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0;
   UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
   syncGauges(true);
   FX.length = 0; WATER.clear(); bgKey = '';
@@ -12734,7 +12952,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     UI.doomed = trayFitState().doomed;
     audioPressure();
     syncGauges(true);
@@ -12803,7 +13021,8 @@ window.__game = {
       case 'clearCues': CUE_LOG.length = 0; HEARD_LOG.length = 0; return true;
       case 'audioState': {
         const k = AU.kit; if (!k) return { kit: false };
-        return { kit: true, lead: AU.lead || 0, state: AU.ctx.state, held: k.held, timerOn: !!k.running, reverb: !!(AU.reverb && AU.reverb.context === AU.ctx), smooth: AU.smooth ? AU.smooth.gain.value : 1, music: Object.keys(SCORES).find(n => SCORES[n] === k.music.score) || null, amb: Object.keys(SCENES).find(n => SCENES[n] === k.amb.scene) || null, season: k.amb.param ? (k.amb.param('season') || 'default') : 'default', heat: k.amb.param ? (k.amb.param('heat') ?? 0) : 0, inten: k.music.inten ?? 0, musicGain: k.buses.music.gain.value * (k.buses.duck ? k.buses.duck.gain.value : 1), musicPrefGain: k.buses.music.gain.value, musicDuckGain: k.buses.duck ? k.buses.duck.gain.value : 1, ambGain: k.buses.amb.gain.value, musicLevel: musicLevel(), ambLevel: ambienceLevel(), master: AU.master.gain.value, bars: k.music.info() ? k.music.info().bars : -1 };
+        const scoreName = (sc) => Object.keys(SCORES).find(n => SCORES[n] === sc) || null;
+        return { kit: true, lead: AU.lead || 0, state: AU.ctx.state, held: k.held, timerOn: !!k.running, reverb: !!(AU.reverb && AU.reverb.context === AU.ctx), smooth: AU.smooth ? AU.smooth.gain.value : 1, music: scoreName(k.music.score), soundingMusic: scoreName(k.music.soundingScore), pendingMusic: scoreName(k.music.pendingScore), pendingAt: k.music.pendingAt, retiringCount: k.music.retiringCount, amb: Object.keys(SCENES).find(n => SCENES[n] === k.amb.scene) || null, season: k.amb.param ? (k.amb.param('season') || 'default') : 'default', heat: k.amb.param ? (k.amb.param('heat') ?? 0) : 0, inten: k.music.inten ?? 0, musicGain: k.buses.music.gain.value * (k.buses.duck ? k.buses.duck.gain.value : 1), musicPrefGain: k.buses.music.gain.value, musicDuckGain: k.buses.duck ? k.buses.duck.gain.value : 1, ambGain: k.buses.amb.gain.value, musicLevel: musicLevel(), ambLevel: ambienceLevel(), master: AU.master.gain.value, bars: k.music.info() ? k.music.info().bars : -1 };
       }
     }
     throw new Error('unknown act ' + name);
