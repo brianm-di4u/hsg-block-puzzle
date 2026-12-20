@@ -11811,6 +11811,22 @@ function cancelDrag(opts = null) {
     dirty = true;
   }
 }
+// Shared cancel-current-aim operation for Escape, Android Back, and board Gamepad B (W4-S2-04 / CD-WF4-09):
+// releases capture, clears drag/ghost/selection, and transfers the live visual pose into a return flight.
+function cancelCurrentAim(opts = null) {
+  const hadDrag = !!UI.drag;
+  const hadSel = UI.sel >= 0 || !!UI.ghost;
+  if (!hadDrag && !hadSel) return false;
+  if (hadDrag) cancelDrag({ animate: opts?.animate !== false });
+  UI.sel = -1;
+  UI.ghost = null;
+  UI.ghostCleared = false;
+  UI.tabAim = null;
+  if (opts?.sound) { audioInit(); sfx('click', { dir: -1, soft: 0.6 }); }
+  if (opts?.announce) announce(opts.announce, { replace: true });
+  dirty = true;
+  return true;
+}
 // Shared 0.6-cell overhang pull-in + 0.75-cell nearest-valid snap assist used across drag, mouse click-select, and touch Tap-to-Place (W6-S5-04 / CD-WF5-07).
 function resolveSnapTarget(slot, fr, fc) {
   const t = S.tray[slot];
@@ -12247,7 +12263,7 @@ window.addEventListener('keydown', e => {
   }
   if (k === 'Escape' && !hasMod) {
     e.preventDefault();
-    if (S.scene === 'game') { if (UI.drag) { cancelDrag({ animate: true }); UI.sel = -1; } else if (UI.sel >= 0) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; } else if (!S.over) pauseGame(); }
+    if (S.scene === 'game') { if (!cancelCurrentAim({ animate: true }) && !S.over) pauseGame(); }
     else if (S.scene === 'pause') resumeGame();
     else if (['help', 'settings', 'trail', 'cards', 'records'].includes(S.scene)) back();
     else if (S.scene === 'over') { audioInit(); sfx('click', { dir: -1 }); showScene('title'); }
@@ -12411,10 +12427,8 @@ function padButton(name) {
   if (S.over) { if (name === 'B') padKey('u'); else if (name === 'A' && UI.overAt) padKey('Enter'); return; }
   if (name === 'A') { if (UI.drag) return; cv.focus({ preventScroll: true }); padKey('Enter'); }
   else if (name === 'B') {
-    // Board B cancels an active drag or aimed piece first, triggering Undo only when no piece is active (W4-S2-01 / CD-WF4-09 / W6-S5-08)
-    if (UI.drag) { cancelDrag({ animate: true }); UI.sel = -1; sfx('click', { dir: -1, soft: 0.6 }); announce('Selection cleared.', { replace: true }); }
-    else if (UI.sel >= 0) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; sfx('click', { dir: -1, soft: 0.6 }); announce('Selection cleared.', { replace: true }); dirty = true; }
-    else padKey('u');
+    // Board B shares cancelCurrentAim() with Escape and Android Back, triggering Undo only when no piece is active (W4-S2-04 / CD-WF4-09).
+    if (!cancelCurrentAim({ animate: true, sound: true, announce: 'Selection cleared.' })) padKey('u');
   }
   else if (name === 'Y') padKey('h');
   else if (name === 'LB') padKey('q');
@@ -12563,14 +12577,13 @@ window.addEventListener('popstate', () => {
   if (!was || BG.armed) return;
   BG.caught++;
   if ($('clue-sheet').open) { closeClue(); return; }
-  if (UI.drag) cancelDrag({ animate: false });
-  if (S.scene === 'game' && UI.sel >= 0) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
   // Back closes what is open first, as Escape does.
-  if (UI.confirm) { closeConfirm(false); return; }
-  if (UI.lightbox) { closeLightbox(true); return; }
-  if (UI.factView) { closeFactView(true); return; }
+  if (UI.confirm) { cancelCurrentAim({ animate: false }); closeConfirm(false); return; }
+  if (UI.lightbox) { cancelCurrentAim({ animate: false }); closeLightbox(true); return; }
+  if (UI.factView) { cancelCurrentAim({ animate: false }); closeFactView(true); return; }
   if (S.scene === 'pause') { resumeGame(); return; }
   if (['help', 'settings', 'trail', 'cards', 'records'].includes(S.scene)) { back(); return; }
+  if (S.scene === 'game' && cancelCurrentAim({ animate: true })) return;
   if (performance.now() - overlayClosedAt < 700) return; // Android hands the swipe's first touch to the page before taking it as Back, and on a backdrop that touch already closed the card
   if (!backGuardLive()) return;
   saveResume();
