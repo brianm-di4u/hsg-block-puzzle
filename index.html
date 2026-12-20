@@ -3232,6 +3232,42 @@ function hiss(t, dur, vol, f1, f2, q = 1.2, type = 'bandpass', att = null) {
 }
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const CUES = ['motif', 'click', 'pick', 'place', 'invalid', 'deal', 'undo', 'clear', 'vent', 'era', 'over', 'win', 'bonus', 'ach', 'heat', 'warn', 'best', 'card', 'pause', 'resume'];
+// Exhaustive inventory of all 28 active playCue() dispatch branches with level classes & variants (W4-S5-09 / CD-WF4-05).
+// Legacy CUES (20 entries) remains unchanged for S5-03 / S5-05 / full-volume.mjs foreground assertions.
+const CUE_INVENTORY = [
+  { name: 'motif', levelClass: 'foreground', legacy: true },
+  { name: 'click', levelClass: 'quiet', legacy: true, defaultMax: 0.16 },
+  { name: 'pick', levelClass: 'foreground', legacy: true },
+  { name: 'place', levelClass: 'foreground', legacy: true },
+  { name: 'invalid', levelClass: 'foreground', legacy: true },
+  { name: 'deal', levelClass: 'foreground', legacy: true },
+  { name: 'undo', levelClass: 'foreground', legacy: true },
+  { name: 'clear', levelClass: 'foreground', legacy: true },
+  { name: 'vent', levelClass: 'foreground', legacy: true },
+  { name: 'tufa', levelClass: 'quiet', legacy: false, defaultMax: 0.30 },
+  { name: 'ventSpawn', levelClass: 'quiet', legacy: false, defaultMax: 0.22 },
+  { name: 'cool', levelClass: 'quiet', legacy: false, defaultMax: 0.20 },
+  { name: 'boil', levelClass: 'foreground', legacy: false },
+  { name: 'hint', levelClass: 'foreground', legacy: false },
+  { name: 'step', levelClass: 'whisper', legacy: false, defaultMax: 0.06 },
+  { name: 'clearLock', levelClass: 'whisper', legacy: false, defaultMax: 0.04 },
+  { name: 'trailStar', levelClass: 'foreground', legacy: false, variants: [
+    { id: 'trailStar:0', cue: { star: 0 } },
+    { id: 'trailStar:1', cue: { star: 1 } },
+    { id: 'trailStar:2', cue: { star: 2 } },
+  ] },
+  { name: 'era', levelClass: 'foreground', legacy: true },
+  { name: 'over', levelClass: 'foreground', legacy: true },
+  { name: 'win', levelClass: 'foreground', legacy: true },
+  { name: 'ach', levelClass: 'foreground', legacy: true },
+  { name: 'heat', levelClass: 'foreground', legacy: true },
+  { name: 'warn', levelClass: 'foreground', legacy: true },
+  { name: 'best', levelClass: 'foreground', legacy: true },
+  { name: 'card', levelClass: 'foreground', legacy: true },
+  { name: 'pause', levelClass: 'foreground', legacy: true },
+  { name: 'resume', levelClass: 'foreground', legacy: true },
+  { name: 'bonus', levelClass: 'foreground', legacy: true },
+];
 const semi = (f, st) => f * Math.pow(2, st / 12);
 // o.n: tiles in the piece (place), o.k: tray slot (pick), o.G / o.heat / o.run: groups, water temperature and clearing
 // placements in a row (clear).
@@ -4361,7 +4397,22 @@ function formSeconds(sc) {   // seconds before the piece repeats: bars in the fo
 }
 function audioList() {
   const seconds = {}; for (const [k, v] of Object.entries(SCORES)) seconds[k] = formSeconds(v);
-  return { music: Object.keys(SCORES), ambience: Object.keys(SCENES), cues: CUES.slice(), mix: ERAS.map(e => e.id), formSeconds: seconds };
+  const cueInventory = CUE_INVENTORY.map(e => ({
+    name: e.name,
+    levelClass: e.levelClass,
+    legacy: !!e.legacy,
+    ...(e.defaultMax != null ? { defaultMax: e.defaultMax } : {}),
+    ...(e.variants ? { variants: e.variants.map(v => ({ id: v.id, cue: { ...v.cue } })) } : {}),
+  }));
+  return {
+    music: Object.keys(SCORES),
+    ambience: Object.keys(SCENES),
+    cues: CUES.slice(),
+    allCues: CUE_INVENTORY.map(e => e.name),
+    cueInventory,
+    mix: ERAS.map(e => e.id),
+    formSeconds: seconds,
+  };
 }
 function cueAt(name, o, t, jit) {   // schedules one cue on whatever AU holds right now (<=1 panner + optional bathhouse reverb)
   JIT = jit || jitter(o.pan || 0);

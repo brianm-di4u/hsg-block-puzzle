@@ -1,4 +1,9 @@
 // Council wave 4, batch B: controls, rules and play; difficulty, progression and records; feedback, teaching and help.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const W4B_HTML_PATH = fileURLToPath(new URL('../index.html', import.meta.url));
 const EMPTY = () => new Array(81).fill(0);
 const checker = () => { const b = EMPTY(); for (let i = 0; i < 81; i++) if ((Math.floor(i / 9) + i % 9) % 2 === 0) b[i] = 1 + (i % 6); return b; };
 const BOTH = ['desktop', 'mobile'];
@@ -679,6 +684,175 @@ tests.push(
         await t.page.setViewportSize({ width: 390, height: 844 });
       }
       await t.game('act', 'setting', 'difficulty', 'standard');
+    },
+  },
+  {
+    name: 'W4-S5-09 (thermal_audio_cue_coverage): exhaustive 28-branch audioList inventory + 3 star degrees, default & maximum bounds, quiet/whisper profiles, dispatch parity, phone HPF & 7 era mixes',
+    viewports: ['desktop'],
+    async run(t) {
+      const htmlPath = (t?.gameDir && fs.existsSync(path.join(t.gameDir, 'index.html')))
+        ? path.join(t.gameDir, 'index.html')
+        : W4B_HTML_PATH;
+      const src = fs.readFileSync(htmlPath, 'utf8');
+      const playCueMatch = src.match(/function playCue\(name, o, t\)\s*\{([\s\S]*?)\n\}/);
+      t.expect(!!playCueMatch, 'located playCue(name, o, t) in index.html');
+      const dispatchCases = [...playCueMatch[1].matchAll(/case '([^']+)':/g)].map(m => m[1]);
+      const dispatchSet = new Set(dispatchCases);
+      t.equal(dispatchCases.length, 28, 'playCue dispatches 28 distinct active branches');
+      t.equal(dispatchSet.size, 28, 'all 28 playCue branch names are unique');
+
+      const list = await t.game('audioList');
+      t.equal(list.cues.length, 20, 'legacy audioList().cues keeps exact 20 entries unchanged');
+      t.expect(Array.isArray(list.allCues) && list.allCues.length === 28,
+        'audioList().allCues exposes all 28 active dispatch branches (got ' + (list.allCues ? list.allCues.length : 'missing') + ')');
+      t.expect(Array.isArray(list.cueInventory) && list.cueInventory.length === 28,
+        'audioList().cueInventory exposes structured metadata for all 28 branches');
+      t.equal([...(list.allCues || [])].sort(), [...dispatchSet].sort(), 'audioList().allCues matches playCue() dispatch set 1:1');
+      t.equal((list.cueInventory || []).map(e => e.name).sort(), [...dispatchSet].sort(), 'cueInventory covers every playCue() branch 1:1');
+
+      const legacySet = new Set(list.cues);
+      const validClasses = new Set(['foreground', 'quiet', 'whisper']);
+      for (const entry of (list.cueInventory || [])) {
+        t.expect(validClasses.has(entry.levelClass), entry.name + ' has valid levelClass (' + entry.levelClass + ')');
+        t.equal(entry.legacy, legacySet.has(entry.name), entry.name + ' legacy flag matches CUES membership');
+      }
+      const invByName = Object.fromEntries((list.cueInventory || []).map(e => [e.name, e]));
+      t.equal(invByName.step?.levelClass, 'whisper', 'step classified as whisper (no foreground floor)');
+      t.equal(invByName.clearLock?.levelClass, 'whisper', 'clearLock classified as whisper (no foreground floor)');
+      t.equal(invByName.tufa?.levelClass, 'quiet', 'tufa classified as quiet (no foreground floor)');
+      t.equal(invByName.cool?.levelClass, 'quiet', 'cool classified as quiet (no foreground floor)');
+      t.equal(invByName.ventSpawn?.levelClass, 'quiet', 'ventSpawn classified as quiet (no foreground floor)');
+      t.equal((invByName.trailStar?.variants || []).map(v => v.cue?.star), [0, 1, 2],
+        'trailStar exposes all three earned star degrees [0, 1, 2]');
+
+      // Verify trailStar 0/1/2 produce distinct ascending pitches [0, 4, 7] semitones.
+      const starFreqs = await t.page.evaluate(() => {
+        const out = [];
+        for (const star of [0, 1, 2]) {
+          const fs0 = [];
+          const keep = { ...AU }, keepJ = JIT;
+          const oc = new OfflineAudioContext(2, 4410, 22050);
+          const orig = oc.createOscillator.bind(oc);
+          oc.createOscillator = () => {
+            const o = orig(), set = o.frequency.setValueAtTime.bind(o.frequency);
+            o.frequency.setValueAtTime = (v, tt) => { fs0.push(v); return set(v, tt); };
+            return o;
+          };
+          Object.assign(AU, { ctx: oc, master: oc.createGain(), sum: oc.createGain(), noise: makeNoiseBuffer(oc), kit: null });
+          try { JIT = { f: 1, g: 1, o: 0, pan: 0 }; playCue('trailStar', { star }, 0.01); }
+          finally { Object.assign(AU, keep); JIT = keepJ; }
+          out.push(+(fs0[0] || 0).toFixed(2));
+        }
+        return out;
+      });
+      t.expect(starFreqs[0] > 0 && starFreqs[0] < starFreqs[1] && starFreqs[1] < starFreqs[2],
+        'trailStar degrees 0/1/2 ascend cleanly in pitch: ' + JSON.stringify(starFreqs));
+
+      // Render every active branch + all 3 trailStar variants independently at default and full-max (100% all sliders).
+      const median = xs => { const s = xs.slice().sort((a, b) => a - b); return s[(s.length - 1) >> 1]; };
+      const render = (n, sec, opt) => t.page.evaluate(([nm, sc, op]) => window.__game.audioRender(nm, sc, false, op), [n, sec, opt || {}]);
+      const FULL = { volume: 1, musicVol: 1, ambVol: 1 };
+      const measurements = {};
+      for (const entry of (list.cueInventory || [])) {
+        const targets = entry.variants?.length
+          ? entry.variants.map(v => ({ id: v.id, name: entry.name, cueOpt: v.cue }))
+          : [{ id: entry.name, name: entry.name, cueOpt: {} }];
+        for (const tgt of targets) {
+          const defPeaks = [], defRms = [], maxPeaks = [], maxRms = [];
+          for (let i = 0; i < 7; i++) {
+            const r = await render('cue:' + tgt.name, 2, { cue: tgt.cueOpt });
+            defPeaks.push(r.peak); defRms.push(r.rms);
+          }
+          for (let i = 0; i < 5; i++) {
+            const r = await render('cue:' + tgt.name, 2, { ...FULL, cue: tgt.cueOpt });
+            maxPeaks.push(r.peak); maxRms.push(r.rms);
+          }
+          const rec = {
+            name: tgt.name,
+            levelClass: entry.levelClass,
+            legacy: entry.legacy,
+            defMin: Math.min(...defPeaks),
+            defMed: median(defPeaks),
+            defMax: Math.max(...defPeaks),
+            defRmsMed: median(defRms),
+            fullMin: Math.min(...maxPeaks),
+            fullMed: median(maxPeaks),
+            fullMax: Math.max(...maxPeaks),
+            fullRmsMed: median(maxRms),
+          };
+          measurements[tgt.id] = rec;
+          t.expect(rec.defMin > 0 && rec.defMax < 0.89,
+            `${tgt.id} default peak bounded nonzero [${rec.defMin}, ${rec.defMax}] < 0.89`);
+          t.expect(rec.fullMin > 0 && rec.fullMax < 0.89,
+            `${tgt.id} full-volume peak bounded nonzero [${rec.fullMin}, ${rec.fullMax}] < 0.89`);
+        }
+      }
+
+      // Preserve whisper ceilings and distinct quiet profiles (strictly above whisper, below foreground, no 0.20 floor).
+      t.expect(measurements.step.defMed > 0 && measurements.step.defMed <= 0.06,
+        `step default median <= 0.06 (${measurements.step.defMed})`);
+      t.expect(measurements.clearLock.defMed > 0 && measurements.clearLock.defMed <= 0.04,
+        `clearLock default median <= 0.04 (${measurements.clearLock.defMed})`);
+      t.expect(measurements.cool.defMed > measurements.step.defMax && measurements.cool.defMed < 0.20,
+        `cool preserves quiet profile in (${measurements.step.defMax}, 0.20) (${measurements.cool.defMed})`);
+      t.expect(measurements.ventSpawn.defMed > measurements.step.defMax && measurements.ventSpawn.defMed < 0.20,
+        `ventSpawn preserves quiet profile in (${measurements.step.defMax}, 0.20) (${measurements.ventSpawn.defMed})`);
+      t.expect(measurements.tufa.defMed > measurements.step.defMax && measurements.tufa.defMed < 0.25,
+        `tufa preserves quiet crumble profile in (${measurements.step.defMax}, 0.25) (${measurements.tufa.defMed})`);
+
+      // Foreground ladder + 61-repeat place vs invalid headroom audit (STANDARDS.md ruling 8).
+      const sampleMed = async (cue, opt, reps) => {
+        const ps = [];
+        for (let i = 0; i < reps; i++) ps.push((await render('cue:' + cue, 2, opt)).peak);
+        return { med: median(ps), lo: Math.min(...ps), hi: Math.max(...ps) };
+      };
+      const ladder = {
+        click: await sampleMed('click', {}, 21),
+        pick: await sampleMed('pick', {}, 21),
+        place: await sampleMed('place', {}, 61),
+        invalid: await sampleMed('invalid', {}, 61),
+        clearG1: await sampleMed('clear', { cue: { G: 1 } }, 21),
+        win: await sampleMed('win', {}, 21),
+      };
+      const placeInvMargin = +(ladder.place.med - ladder.invalid.med).toFixed(4);
+      t.log(`W4-S5-09 foreground ladder: click=${ladder.click.med} < pick=${ladder.pick.med} < place=${ladder.place.med} (vs invalid=${ladder.invalid.med}, margin=+${placeInvMargin}) < clearG1=${ladder.clearG1.med} < win=${ladder.win.med}`);
+      t.expect(
+        ladder.click.med < ladder.pick.med &&
+        ladder.pick.med < ladder.place.med &&
+        ladder.place.med < ladder.clearG1.med &&
+        ladder.clearG1.med < ladder.win.med,
+        'foreground ladder click < pick < place < clear(G=1) < win preserved'
+      );
+      t.expect(ladder.place.med > ladder.invalid.med, `61-repeat place (${ladder.place.med}) > invalid (${ladder.invalid.med})`);
+
+      // Retain 250 Hz small-speaker HPF floors and all 7 staggered era mixes at maximum volume.
+      const phone = {};
+      for (const cue of ['place', 'invalid', 'warn']) {
+        const raw = [], hp = [];
+        for (let i = 0; i < 7; i++) {
+          raw.push(await render('cue:' + cue, 2, {}));
+          hp.push(await render('cue:' + cue, 2, { highpass: 250 }));
+        }
+        const hpPeakMed = median(hp.map(x => x.peak));
+        const rmsRatio = +(median(hp.map(x => x.rms)) / Math.max(1e-9, median(raw.map(x => x.rms)))).toFixed(3);
+        phone[cue] = { hpPeakMed, rmsRatio };
+        t.expect(hpPeakMed >= 0.20, `${cue} 250 Hz HPF median peak >= 0.20 (${hpPeakMed})`);
+        if (cue !== 'warn') t.expect(rmsRatio >= 0.80, `${cue} 250 Hz RMS ratio >= 0.80 (${rmsRatio})`);
+      }
+      const mixes = {};
+      for (const id of list.mix) {
+        const r = await render('mix:' + id, 12, FULL);
+        mixes[id] = { peak: r.peak, rmsDb: r.rmsDb };
+        t.expect(r.peak > 0 && r.peak < 0.89, `mix:${id} full-volume peak ${r.peak} < 0.89`);
+      }
+
+      if (process.env.W4_B07_AUDIO_OUT) {
+        fs.mkdirSync(path.dirname(process.env.W4_B07_AUDIO_OUT), { recursive: true });
+        fs.writeFileSync(process.env.W4_B07_AUDIO_OUT, JSON.stringify({
+          dispatchCases, legacyCues: list.cues, allCues: list.allCues, cueInventory: list.cueInventory,
+          starFreqs, measurements, ladder, placeInvMargin, phone, mixes,
+        }, null, 2));
+      }
     },
   },
 );
