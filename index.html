@@ -2416,43 +2416,66 @@ function meaningfulRun(st) { return !!(st.placed || st.hintsUsed || st.undosUsed
 const TURN_COUNTS = ['score','placed','round','groups','heat','bestHeat','bestG','rng','era','springs',
   'dry','cooled','clearRun','boilHold','ptsPlace','ptsClear','ptsBonus'];
 function scoredPosition(st) {
-  const turn = { board:st.board.join(''), tray:st.tray.map(t => t?.id ?? null), tufaSwept:st.tufaSwept };
+  const turn = { board:st.board.join(''), tray:st.tray.map(t => t?.id ?? null), tufaSwept:!!st.tufaSwept };
   for (const k of TURN_COUNTS) turn[k] = st[k] ?? 0;
   return turn;
 }
-function scoredHistory(stack) {
+function scoredHistory(stack, run = null) {
+  const runMode = run?.mode || null;
+  const runDiff = run ? diffOf(run) : 'standard';
+  const runDaily = runMode === 'daily' ? (run.daily || null) : null;
+  const runId = run?.ledger?.id || null;
   return stack.slice(-3).map(st => {
-    const m = st._move;
-    return m ? { ...scoredPosition(st), move:[m.slot,m.r,m.c] } : null;
+    const m = st?._move;
+    if (!m) return null;
+    const mode = st.mode || runMode;
+    return {
+      ...scoredPosition(st),
+      mode,
+      diff: st.mode ? diffOf(st) : runDiff,
+      daily: mode === 'daily' ? (st.daily ?? runDaily) : null,
+      runId: st.ledger?.id || runId,
+      move: [m.slot, m.r, m.c],
+    };
   });
 }
 function restoreScoredHistory(base, stack) {
   if (!Array.isArray(stack)) return [];
   const { scene, undoStack, provBest, updatedAt, ...run } = base;
+  const runDiff = diffOf(run);
+  const runDaily = run.mode === 'daily' ? run.daily : null;
+  const runId = run.ledger?.id || null;
+  const maxUndo = run.mode === 'daily' ? 1 : 3;
   const out = [];
   let expected = scoredPosition(base);
-  // Only a consecutive suffix is usable. Replay the actual placement including
-  // deal and vent RNG so even a well-shaped but unrelated position cannot slip in.
+  // Only a consecutive suffix is usable. Validate mode, date, difficulty, private run
+  // identity, budget and shape, then replay the actual placement including deal and vent
+  // RNG so no foreign, recursive, tampered or unrelated position can slip in.
   for (const turn of stack.slice(-3).reverse()) {
-    if (!turn || Object.hasOwn(turn,'undoStack') || typeof turn.board !== 'string' || !/^[0-8]{81}$/.test(turn.board) ||
+    if (!turn || typeof turn !== 'object' || Array.isArray(turn) || Object.hasOwn(turn, 'undoStack') ||
+        turn.mode !== run.mode || turn.diff !== runDiff || turn.daily !== runDaily ||
+        typeof turn.runId !== 'string' || !turn.runId || turn.runId !== runId ||
+        (Object.hasOwn(turn, 'ledger') && (!turn.ledger || typeof turn.ledger !== 'object' || Array.isArray(turn.ledger) || turn.ledger.id !== runId)) ||
+        (Object.hasOwn(turn, 'undoLeft') && (!Number.isInteger(turn.undoLeft) || turn.undoLeft < 0 || turn.undoLeft > maxUndo)) ||
+        typeof turn.board !== 'string' || !/^[0-8]{81}$/.test(turn.board) ||
         !Array.isArray(turn.tray) || turn.tray.length !== 3 ||
-        !turn.tray.every(id => id === null || (typeof id === 'string' && Object.hasOwn(PIECES,id))) ||
+        !turn.tray.every(id => id === null || (typeof id === 'string' && Object.hasOwn(PIECES, id))) ||
         !Array.isArray(turn.move) || turn.move.length !== 3 ||
-        !turn.move.every((v,i) => Number.isInteger(v) && v >= 0 && v < (i ? 9 : 3)) ||
+        !turn.move.every((v, i) => Number.isInteger(v) && v >= 0 && v < (i ? 9 : 3)) ||
         !TURN_COUNTS.every(k => Number.isSafeInteger(turn[k]) && turn[k] >= 0) ||
-        turn.rng > 0xffffffff || turn.heat > 12 || turn.bestHeat > 12 || turn.era >= ERAS.length ||
+        turn.round < 1 || turn.rng > 0xffffffff || turn.heat > 12 || turn.bestHeat > 12 || turn.era >= ERAS.length ||
         typeof turn.tufaSwept !== 'boolean') break;
-    const [slot,r,c] = turn.move, id = turn.tray[slot];
+    const [slot, r, c] = turn.move, id = turn.tray[slot];
     if (!id) break;
-    const snap = { ...run, board:Array.from(turn.board,Number), tray:turn.tray.map(id => id && {id}),
-      tufaSwept:turn.tufaSwept, _move:{slot,id,r,c} };
+    const snap = { ...run, board: Array.from(turn.board, Number), tray: turn.tray.map(id => id && { id }),
+      tufaSwept: turn.tufaSwept, _move: { slot, id, r, c } };
     for (const k of TURN_COUNTS) snap[k] = turn[k];
     if (!validModeBoard(run.mode, snap.board) || (run.mode === 'springs' && snap.springs >= 47)) break;
-    const next = { ...snap, board:snap.board.slice(), tray:snap.tray.slice() };
-    const result = applyMove(next,slot,r,c);
+    const next = { ...snap, board: snap.board.slice(), tray: snap.tray.slice() };
+    const result = applyMove(next, slot, r, c);
     if (!result.ok || next.over) break;
-    next.bestG = Math.max(next.bestG,result.G);
-    if (next.mode === 'classic') next.era = Math.max(next.era,eraFor(next.score));
+    next.bestG = Math.max(next.bestG, result.G);
+    if (next.mode === 'classic') next.era = Math.max(next.era, eraFor(next.score));
     if (JSON.stringify(scoredPosition(next)) !== JSON.stringify(expected)) break;
     out.unshift(snap);
     expected = scoredPosition(snap);
@@ -2562,8 +2585,9 @@ function saveRun(replace = null) {
       changedRun(mode);
       return 'conflict';
     }
+    if (!S.ledger || !S.ledger.id) S.ledger = normalizeLedger(S.ledger);
     const state = snapshot();
-    state.undoStack = mode === 'trail' ? S.undoStack.slice(-60).map(compactTrailSnap) : scoredHistory(S.undoStack);
+    state.undoStack = mode === 'trail' ? S.undoStack.slice(-60).map(compactTrailSnap) : scoredHistory(S.undoStack, S);
     const rev = nextRevision();
     store[mode] = { key: runKey(mode, S.level, S.daily), rev, updatedAt: Date.now(), state };
     localStorage.setItem(RUN_KEY, JSON.stringify(store));
@@ -8914,7 +8938,10 @@ function newGame(opts = {}) {
     if (!Number.isInteger(g.clearRun) || g.clearRun < 0) g.clearRun = 0;
     if (!Number.isInteger(g.boilHold) || g.boilHold < 0) g.boilHold = 0;
     g.tufaSwept = !!g.tufaSwept;
-    if (mode === 'daily') g.undoLeft = Math.min(1, g.undoLeft);
+    if (mode !== 'trail') {
+      const maxUndo = mode === 'daily' ? 1 : 3;
+      g.undoLeft = Number.isInteger(g.undoLeft) && g.undoLeft >= 0 ? Math.min(maxUndo, g.undoLeft) : 0;
+    }
     if (!Number.isInteger(g.hintRound) || g.hintRound < -1) g.hintRound = -1;
     if (!Number.isInteger(g.refilledRound) || g.refilledRound < 1) g.refilledRound = Math.max(1, g.round || 1);
     if (!hasPriorBest) g.priorBest = bestForState(g);
@@ -9128,6 +9155,7 @@ function doPlace(slot, r, c) {
   if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
   UI.lastInput = performance.now();
+  if (!S.ledger || !S.ledger.id) S.ledger = normalizeLedger(S.ledger);
   const snap = snapshot();
   const wasDoomedBefore = trayFitState().doomed;
   const prevEra = S.era;
@@ -9294,8 +9322,9 @@ function saveResume() {
   if (S.over) return 'unchanged';
   if (S.mode === 'classic') {
     if (savesLocked()) return 'memory-only';
+    if (!S.ledger || !S.ledger.id) S.ledger = normalizeLedger(S.ledger);
     SAVE.resume = snapshot();
-    SAVE.resume.undoStack = scoredHistory(S.undoStack);
+    SAVE.resume.undoStack = scoredHistory(S.undoStack, S);
     SAVE.resume.updatedAt = Date.now();
     return persist('update');
   } else if (RUN_MODES.includes(S.mode)) {
@@ -9412,7 +9441,13 @@ function undoCount() {
 function doUndo() {
   if (!canUndo()) {
     sfx('invalid', { src: 'undo' });
-    if (S.scene === 'game' && S.mode === 'daily') announce('Nothing to undo.' + (dailyPureEligible() ? ' Pure Soak still eligible.' : ''));
+    if (S.scene === 'game') {
+      if (S.mode !== 'trail' && S.placed && !S.undoStack.length && S.undoLeft) {
+        announce('Undo unavailable. No saved move history. Place a piece to start new history.' + (S.mode === 'daily' && dailyPureEligible() ? ' Pure Soak still eligible.' : ''));
+      } else if (S.mode === 'daily') {
+        announce('Nothing to undo.' + (dailyPureEligible() ? ' Pure Soak still eligible.' : ''));
+      }
+    }
     return { ok: false };
   }
   const undoneTurnId = S.undoStack[S.undoStack.length - 1]?._turnId ?? null;
@@ -10627,7 +10662,9 @@ function renderBoardReader() {
     } else {
       statusTxt = 'Classic, ' + ERAS[S.era].name + ': Score ' + S.score.toLocaleString('en-US') + '. Heat ' + tempF(S.heat) + '°F. ' + countsTxt;
     }
-    supplyTxt = 'Remaining in this tray: ' + inTray + ' of 3 pieces. Future trays are hidden until refill. Undo: ' + undoCount() + ' left this round.';
+    const noHistory = S.placed && !S.undoStack.length && S.undoLeft;
+    supplyTxt = 'Remaining in this tray: ' + inTray + ' of 3 pieces. Future trays are hidden until refill. ' +
+      (noHistory ? 'Undo unavailable: no saved move history (place a piece to start new history).' : 'Undo: ' + undoCount() + ' left this round.');
   }
   if (trayDoomed()) {
     supplyTxt += undoAvail() ? ' Not all pieces in this tray will fit together — undo to rethink.' : ' Not all pieces in this tray will fit together.';
@@ -12853,20 +12890,22 @@ function resumeSaved(preferredMode = null) {
   if (!Number.isInteger(S.clearRun) || S.clearRun < 0) S.clearRun = 0;
   if (!Number.isInteger(S.boilHold) || S.boilHold < 0) S.boilHold = 0;
   S.tufaSwept = !!S.tufaSwept;
+  S.undoLeft = Number.isInteger(S.undoLeft) && S.undoLeft >= 0 ? Math.min(3, S.undoLeft) : 0;
   if (!Number.isInteger(S.hintRound) || S.hintRound < -1) S.hintRound = -1;
   if (!Number.isInteger(S.refilledRound) || S.refilledRound < 1) S.refilledRound = Math.max(1, S.round || 1);
-  if (!hasPriorBest) S.priorBest = bestFor(S.mode);
+  if (!hasPriorBest) S.priorBest = bestForState(S);
   S.bestCommitted = false;
   S.provBest = null;
   S.ledger = normalizeLedger(r.ledger);
   S.undoStack = restoreScoredHistory(S, r.undoStack);
   delete S.updatedAt;
+  retireSpeech();
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
   UI.resultId = 0; UI.shareSnapshot = null; UI.dealCache = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0;
-  UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
+  UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
   syncGauges(true);
-  FX.length = 0; WATER.clear(); bgKey = '';
+  FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
   showScene('game');
   announce('Game resumed. ' + (S.mode === 'trail' ? goalText() + '. Worth ' + trailStars(S.undosUsed) + ' stars. ' : 'Score ' + S.score + '. ') + trayDesc());
 }
