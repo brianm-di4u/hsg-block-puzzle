@@ -551,7 +551,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .set-head{margin:16px 0 4px}
 .set-head:first-child{margin-top:2px}
 .set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--color-border);min-height:52px}
+.set>span{min-width:0}
 .set-note{display:block;font-size:.78em;font-weight:600;color:var(--color-primary);margin-top:2px}
+.set-note.set-why{color:var(--color-muted)}
 .set-note[hidden]{display:none}
 /* Settings controls in the bathhouse's own materials (S4-10): selects are enamel pills with a brass rim, checkboxes are brass toggles. */
 .set select{-webkit-appearance:none;appearance:none;min-height:45px;border-radius:999px;border:2px solid var(--brass-ink);padding:4px 36px 4px 16px;cursor:pointer;
@@ -1018,12 +1020,12 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <label class="set" id="row-haptics"><span>Vibration (touch)</span><input type="checkbox" role="switch" id="s-haptics"></label>
       <h3 class="set-head">Audio</h3>
       <label class="set"><span>Sound</span><input type="checkbox" role="switch" id="s-sound"></label>
-      <label class="set"><span>Volume</span><span class="range-wrap"><input type="range" id="s-volume" min="0" max="100" step="5"><output class="range-val" id="s-volume-val" for="s-volume">70%</output></span></label>
-      <label class="set"><span>Sound effects</span><input type="checkbox" role="switch" id="s-sfx"></label>
-      <label class="set"><span>Music</span><input type="checkbox" role="switch" id="s-music"></label>
-      <label class="set"><span>Music volume</span><span class="range-wrap"><input type="range" id="s-musicvol" min="0" max="100" step="5" aria-label="Music volume"><output class="range-val" id="s-musicvol-val" for="s-musicvol">50%</output></span></label>
-      <label class="set"><span>Ambience (water and steam)</span><input type="checkbox" role="switch" id="s-ambience"></label>
-      <label class="set"><span>Ambience volume</span><span class="range-wrap"><input type="range" id="s-ambvol" min="0" max="100" step="5" aria-label="Ambience volume"><output class="range-val" id="s-ambvol-val" for="s-ambvol">50%</output></span></label>
+      <label class="set"><span><span id="s-volume-lbl">Volume</span><small class="set-note set-why" id="s-volume-note" hidden></small></span><span class="range-wrap"><input type="range" id="s-volume" min="0" max="100" step="5" aria-labelledby="s-volume-lbl"><output class="range-val" id="s-volume-val" for="s-volume">70%</output></span></label>
+      <label class="set"><span><span id="s-sfx-lbl">Sound effects</span><small class="set-note set-why" id="s-sfx-note" hidden></small></span><input type="checkbox" role="switch" id="s-sfx" aria-labelledby="s-sfx-lbl"></label>
+      <label class="set"><span><span id="s-music-lbl">Music</span><small class="set-note set-why" id="s-music-note" hidden></small></span><input type="checkbox" role="switch" id="s-music" aria-labelledby="s-music-lbl"></label>
+      <label class="set"><span><span id="s-musicvol-lbl">Music volume</span><small class="set-note set-why" id="s-musicvol-note" hidden></small></span><span class="range-wrap"><input type="range" id="s-musicvol" min="0" max="100" step="5" aria-labelledby="s-musicvol-lbl"><output class="range-val" id="s-musicvol-val" for="s-musicvol">50%</output></span></label>
+      <label class="set"><span><span id="s-ambience-lbl">Ambience (water and steam)</span><small class="set-note set-why" id="s-ambience-note" hidden></small></span><input type="checkbox" role="switch" id="s-ambience" aria-labelledby="s-ambience-lbl"></label>
+      <label class="set"><span><span id="s-ambvol-lbl">Ambience volume</span><small class="set-note set-why" id="s-ambvol-note" hidden></small></span><span class="range-wrap"><input type="range" id="s-ambvol" min="0" max="100" step="5" aria-labelledby="s-ambvol-lbl"><output class="range-val" id="s-ambvol-val" for="s-ambvol">50%</output></span></label>
       <h3 class="set-head">Display</h3>
       <label class="set"><span>Menu theme</span><select id="s-theme"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <label class="set"><span>Effects</span><select id="s-effects"><option value="full">Full (live water)</option><option value="lite">Lite (faster)</option></select></label>
@@ -11423,30 +11425,42 @@ function fillGoals() {
   $('rec-goals-h').textContent = 'Goals · ' + got + ' of ' + GOALS.length;
 }
 function syncAudioControlDim() {
+  // Keep muted audio controls enabled and readable with visible + programmatic Off reasons tied to Sound, Music, or Ambience (W5-S5-07 / W5-S2-16 / CD-WF5-06).
   const s = SAVE.settings;
   const dimSound = !s.sound, dimMusic = !s.sound || !s.music, dimAmb = !s.sound || !s.ambience;
-  const soundWhy = 'Muted while Sound is off';
-  const musicWhy = !s.sound ? soundWhy : 'Muted while Music is off';
-  const ambWhy = !s.sound ? soundWhy : 'Muted while Ambience is off';
+  const soundWhy = 'Saved · muted while Sound is off';
+  const musicWhy = !s.sound && !s.music ? 'Saved · muted while Sound is off and Music is off'
+    : !s.sound ? soundWhy : 'Saved · muted while Music is off';
+  const ambWhy = !s.sound && !s.ambience ? 'Saved · muted while Sound is off and Ambience is off'
+    : !s.sound ? soundWhy : 'Saved · muted while Ambience is off';
   const pairs = [
-    ['s-volume', dimSound, Math.round(s.volume * 100), 's-volume-val', soundWhy],
-    ['s-sfx', dimSound, undefined, null, soundWhy],
-    ['s-music', dimSound, undefined, null, soundWhy],
-    ['s-musicvol', dimMusic, Math.round(s.musicVol * 100), 's-musicvol-val', musicWhy],
-    ['s-ambience', dimSound, undefined, null, soundWhy],
-    ['s-ambvol', dimAmb, Math.round(s.ambVol * 100), 's-ambvol-val', ambWhy],
+    ['s-volume', dimSound, Math.round(s.volume * 100), 's-volume-val', 's-volume-note', soundWhy],
+    ['s-sfx', dimSound, undefined, null, 's-sfx-note', soundWhy],
+    ['s-music', dimSound, undefined, null, 's-music-note', soundWhy],
+    ['s-musicvol', dimMusic, Math.round(s.musicVol * 100), 's-musicvol-val', 's-musicvol-note', musicWhy],
+    ['s-ambience', dimSound, undefined, null, 's-ambience-note', soundWhy],
+    ['s-ambvol', dimAmb, Math.round(s.ambVol * 100), 's-ambvol-val', 's-ambvol-note', ambWhy],
   ];
-  for (const [id, dim, pct, valId, why] of pairs) {
+  for (const [id, dim, pct, valId, noteId, why] of pairs) {
     const el = $(id);
     if (!el) continue;
     el.classList.toggle('dim', dim);
     el.removeAttribute('aria-disabled');
     const row = el.closest('.set');
     if (row) row.classList.toggle('dim', dim);
-    if (dim) { el.setAttribute('aria-description', why); el.title = why; }
-    else { el.removeAttribute('aria-description'); el.removeAttribute('title'); }
+    const note = noteId ? $(noteId) : null;
+    if (note) { note.hidden = !dim; note.textContent = dim ? why : ''; }
+    if (dim) {
+      el.setAttribute('aria-description', why);
+      if (note) el.setAttribute('aria-describedby', noteId);
+      el.title = why;
+    } else {
+      el.removeAttribute('aria-description');
+      el.removeAttribute('aria-describedby');
+      el.removeAttribute('title');
+    }
     if (valId && pct !== undefined) {
-      el.setAttribute('aria-valuetext', dim ? pct + '%, ' + why.toLowerCase() : pct + '%');
+      el.setAttribute('aria-valuetext', dim ? pct + '%, ' + why.replace(/^Saved · /, 'saved, ') : pct + '%');
       const out = $(valId);
       if (out) out.textContent = dim ? pct + '% (Off)' : pct + '%';
     }
@@ -11795,18 +11809,19 @@ function wireDom() {
   let previewAt = 0;   // dragging the Volume slider ticks a click every 120 ms, so the level can be judged as it moves
   $('s-volume').addEventListener('input', e => {
     setSetting('volume', +e.target.value / 100);
+    if (!SAVE.settings.sound) return;
     const now = performance.now();
     if (now - previewAt >= 120) { previewAt = now; audioInit(); sfx('click'); }
   });
-  $('s-volume').addEventListener('change', () => { audioInit(); sfx('click'); });
+  $('s-volume').addEventListener('change', () => { if (SAVE.settings.sound) { audioInit(); sfx('click'); } });
   $('s-sfx').addEventListener('change', e => { audioInit(); setSetting('sfx', e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
   const auditionPauseAudio = (canHear = true) => { if (canHear && SAVE.settings.sound && S.scene === 'settings' && UI.returnTo === 'pause' && !UI.auditionAudio) { UI.auditionAudio = true; audioMood(); } };
   $('s-music').addEventListener('change', e => { audioInit(); setSetting('music', e.target.checked); auditionPauseAudio(e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
-  $('s-musicvol').addEventListener('input', e => { audioInit(); setSetting('musicVol', e.target.value / 100); auditionPauseAudio(SAVE.settings.music); });
-  $('s-musicvol').addEventListener('change', () => { audioInit(); sfx('click'); });
+  $('s-musicvol').addEventListener('input', e => { setSetting('musicVol', e.target.value / 100); if (SAVE.settings.sound && SAVE.settings.music) { audioInit(); auditionPauseAudio(true); } });
+  $('s-musicvol').addEventListener('change', () => { if (SAVE.settings.sound && SAVE.settings.music) { audioInit(); sfx('click'); } });
   $('s-ambience').addEventListener('change', e => { audioInit(); setSetting('ambience', e.target.checked); auditionPauseAudio(e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
-  $('s-ambvol').addEventListener('input', e => { audioInit(); setSetting('ambVol', e.target.value / 100); auditionPauseAudio(SAVE.settings.ambience); if (AU.kit && !AU.kit.held && SAVE.settings.sound && SAVE.settings.ambience && SAVE.settings.music && musicLevel() > 0) AU.kit.music.duck(6, 600); });
-  $('s-ambvol').addEventListener('change', () => { audioInit(); sfx('click'); });
+  $('s-ambvol').addEventListener('input', e => { setSetting('ambVol', e.target.value / 100); if (SAVE.settings.sound && SAVE.settings.ambience) { audioInit(); auditionPauseAudio(true); if (AU.kit && !AU.kit.held && SAVE.settings.music && musicLevel() > 0) AU.kit.music.duck(6, 600); } });
+  $('s-ambvol').addEventListener('change', () => { if (SAVE.settings.sound && SAVE.settings.ambience) { audioInit(); sfx('click'); } });
   $('s-motion').addEventListener('change', e => { audioInit(); setSetting('motion', e.target.value); sfx('click', { dir: 1 }); });
   $('s-patterns').addEventListener('change', e => { audioInit(); setSetting('patterns', e.target.value); sfx('click', { dir: e.target.value === 'off' ? -1 : 1 }); });
   $('s-undo').addEventListener('change', e => { audioInit(); setSetting('undo', +e.target.value); sfx('click', { dir: 1 }); });
