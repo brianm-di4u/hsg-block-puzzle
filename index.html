@@ -2554,7 +2554,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, cardsCat: 'all', freshCards: new Set(), seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -4382,6 +4382,7 @@ function resize(force = false) {
   if (!force && laySig === lastLaySig && LAY) return;
   lastLaySig = laySig;
   if (LAY && (LAY.board.size !== nextLay.board.size || LAY.board.x !== nextLay.board.x || LAY.board.y !== nextLay.board.y || LAY.board.gx !== nextLay.board.gx || LAY.board.gy !== nextLay.board.gy || LAY.land !== nextLay.land)) {
+    if (UI.boardPress) cancelBoardPress();
     if (UI.drag || (UI.sel >= 0 && !UI.kbd)) {
       cancelDrag({ animate:false });
       UI.sel = -1; UI.cur = null; UI.tabAim = null;
@@ -8855,6 +8856,7 @@ function snapshot() {
 const CLEAR_RUN = new WeakMap();   // clearing placements in a row in this game (an undo or a new game starts a new count)
 function doPlace(slot, r, c) {
   if (S.over || S.scene !== 'game') return { ok: false };
+  if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
   UI.lastInput = performance.now();
   const snap = snapshot();
@@ -9091,7 +9093,7 @@ function scheduleHintConnectorExpire(now = performance.now()) {
 function currentHintRound() { return Number.isInteger(S.hintRound) ? S.hintRound : -1; }
 function hintAvail() { return S.scene === 'game' && !S.over && S.mode !== 'trail' && currentHintRound() < S.round && S.tray.some(t => t && fitsAnywhere(S.board, t.id)); }
 function useHint() {
-  if (S.mode === 'trail' || S.scene !== 'game' || S.over || UI.drag) return { ok: false };
+  if (S.mode === 'trail' || S.scene !== 'game' || S.over || UI.drag || UI.boardPress) return { ok: false };
   if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce((currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.') + (dailyPureEligible() ? ' Pure Soak still eligible.' : '')); return { ok: false }; }
   const h = findHint(S);
   const fit = trayFitState();
@@ -9345,7 +9347,7 @@ function tipText(k) {
   return 'Pieces never turn. The game ends when none fit.';
 }
 function teachingBusy() {
-  return S.scene === 'game' && !S.over && (UI.drag || UI.sel >= 0 || UI.ghost ||
+  return S.scene === 'game' && !S.over && (UI.drag || UI.boardPress || UI.sel >= 0 || UI.ghost ||
     FX.some(f => ['land','return','undo-lift','flash'].includes(f.type)));
 }
 function tipRender() {
@@ -10283,6 +10285,8 @@ function beginPortalDialog(triggerEl, payload) {
   if (!PORTAL.active || !PORTAL.ready || PORTAL.open) return false;
   PORTAL.open = true;
   if (PAD.connected) suspendPad();
+  if (UI.boardPress) cancelBoardPress();
+  if (UI.drag) cancelDrag({ animate: false });
   PORTAL.from = triggerEl || document.activeElement;
   PORTAL.scrollEl = PORTAL.from && PORTAL.from.closest ? PORTAL.from.closest('.panel-body') : null;
   PORTAL.scrollTop = PORTAL.scrollEl ? PORTAL.scrollEl.scrollTop : 0;
@@ -10451,6 +10455,7 @@ function showScene(name, restoreEl = null) {
   if (name === 'game' && !S.tray) name = 'title';
   if (UI.lightbox) closeLightbox(false);
   if (UI.factView) closeFactView(false);
+  if (name !== 'game' && UI.boardPress) cancelBoardPress();
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
   if (name !== 'title' && tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
@@ -12158,7 +12163,38 @@ function centeredAt(slot, cell) {
   const p = PIECES[S.tray[slot].id];
   return { r: Math.max(0, Math.min(9 - p.h, cell.r - Math.floor((p.h - 1) / 2))), c: Math.max(0, Math.min(9 - p.wd, cell.c - Math.floor((p.wd - 1) / 2))) };
 }
+function cancelBoardPress(opts = null) {
+  const bp = UI.boardPress;
+  if (!bp) return false;
+  UI.boardPress = null;
+  const release = !(opts && opts.release === false);
+  if (release && bp.id != null) { try { cv.releasePointerCapture(bp.id); } catch (_) {} }
+  dirty = true;
+  return true;
+}
+function boardPressMatches(bp, p) {
+  if (!bp || S.scene !== 'game' || S.over || UI.sel !== bp.slot || !S.tray[bp.slot]) return false;
+  if (bp.touch && !SAVE.settings.tapPlace) return false;
+  const pos = pointerTarget(bp.slot, p);
+  if (!pos) return false;
+  const pc = PIECES[S.tray[bp.slot].id];
+  const cell = cellAt(p);
+  const onTarget = !!(cell && pc.cells.some(([dr, dc]) => bp.r + dr === cell.r && bp.c + dc === cell.c));
+  return ((pos.r === bp.r && pos.c === bp.c) || (bp.touch && onTarget)) && canPlace(S.board, S.tray[bp.slot].id, bp.r, bp.c);
+}
+function endBoardPress(e, cancel) {
+  const bp = UI.boardPress;
+  if (!bp || (e && e.pointerId !== bp.id)) return false;
+  UI.boardPress = null;
+  if (bp.id != null) { try { cv.releasePointerCapture(bp.id); } catch (_) {} }
+  if (cancel || !e || e.button !== 0) { dirty = true; return true; }
+  const p = pt(e);
+  if (!boardPressMatches(bp, p)) { dirty = true; return true; }
+  doPlace(bp.slot, bp.r, bp.c);
+  return true;
+}
 function cancelDrag(opts = null) {
+  cancelBoardPress({ release: !(opts && opts.release === false) });
   const d = UI.drag;
   const animate = !!(opts && opts.animate);
   const release = !(opts && opts.release === false);
@@ -12181,9 +12217,11 @@ function cancelDrag(opts = null) {
 // Shared cancel-current-aim operation for Escape, Android Back, and board Gamepad B (W4-S2-04 / CD-WF4-09):
 // releases capture, clears drag/ghost/selection, and transfers the live visual pose into a return flight.
 function cancelCurrentAim(opts = null) {
+  const hadPress = !!UI.boardPress;
   const hadDrag = !!UI.drag;
   const hadSel = UI.sel >= 0 || !!UI.ghost;
-  if (!hadDrag && !hadSel) return false;
+  if (!hadPress && !hadDrag && !hadSel) return false;
+  if (hadPress) cancelBoardPress();
   if (hadDrag) cancelDrag({ animate: opts?.animate !== false });
   UI.sel = -1;
   UI.ghost = null;
@@ -12289,18 +12327,21 @@ for (const ev of ['pointerdown', 'pointermove', 'keydown']) window.addEventListe
 // which otherwise suppresses the next native compatibility click on #b-ovundo, #b-again, #b-pause,
 // #b-ov-share, and toasts while keeping two-finger zoom outside active drags untouched (W1-S2-05).
 cv.addEventListener('touchmove', e => {
-  if (S.scene === 'game' && (UI.drag || e.touches.length === 1) && e.cancelable) e.preventDefault();
+  if (S.scene === 'game' && (UI.drag || UI.boardPress || e.touches.length === 1) && e.cancelable) e.preventDefault();
 }, { passive: false });
 cv.addEventListener('pointerdown', e => {
   UI.tabAim = null;
+  if (e.button !== 0) return;   // reject middle/right/aux mouse buttons on tray & board (W5-S5-02)
+  if (e.isTrusted && !e.isPrimary) { if (UI.boardPress) cancelBoardPress(); return; }
   if (S.scene === 'game' && S.over && UI.overAt) { UI.skipEnd = true; return; }   // a tap skips the wait for the results card (S1-02)
   if (S.scene !== 'game' || S.over) return;
+  if (UI.drag && e.pointerId !== UI.drag.id) return;   // a second finger does not disturb the drag in hand (S6-14)
+  if (UI.boardPress && e.pointerId !== UI.boardPress.id) { cancelBoardPress(); return; }   // an overlapping second pointer aborts a pending board press cleanly (W5-S5-02)
   audioInit();
   if (UI.kbd) { UI.kbd = false; dirty = true; }
-  if (UI.drag && e.pointerId !== UI.drag.id) return;   // a second finger does not disturb the drag in hand (S6-14)
   const p = pt(e), k = slotAt(p);
-  if (e.button === 2) return;
   if (k >= 0 && S.tray[k]) {
+    if (UI.boardPress) cancelBoardPress();
     UI.inviteSlot = -1;
     UI.hoverSlot = -1;
     clearSlotFx(k); // Frame-1 pickup interrupts any active deal/return/nudge on this slot (CD-WF4-01 / W6-S5-01)
@@ -12336,15 +12377,34 @@ cv.addEventListener('pointerdown', e => {
       }
       const tgt = touch ? gh : pos;
       UI.cur = { r: tgt.r, c: tgt.c };
-      if (tgt.valid) doPlace(UI.sel, tgt.r, tgt.c);
-      else { UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'drag' }); UI.ghost = tgt; announce(ghostDesc(tgt) + ' Choose another spot or click outside to cancel.', { replace: true }); dirty = true; }
+      if (tgt.valid) {
+        // Stage selected-board confirmation until matching owner pointerup (W5-S5-02 / CD-WF5-07).
+        UI.ghost = tgt;
+        UI.boardPress = { id: e.pointerId, slot: UI.sel, r: tgt.r, c: tgt.c, touch, x: p.x, y: p.y };
+        try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+        dirty = true;
+        e.preventDefault();
+      } else {
+        UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'drag' }); UI.ghost = tgt; announce(ghostDesc(tgt) + ' Choose another spot or click outside to cancel.', { replace: true }); dirty = true;
+      }
       return;
     }
   }
   if (!cell && (UI.sel >= 0 || UI.ghost)) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; announce('Selection cleared.', { replace: true }); dirty = true; }
 });
 cv.addEventListener('pointermove', e => {
-  const p = pt(e), d = UI.drag;
+  const p = pt(e), bp = UI.boardPress;
+  if (bp) {
+    if (e.pointerId === bp.id) {
+      if ((e.pointerType === 'mouse' && (e.buttons & ~1)) || !boardPressMatches(bp, p)) {
+        cancelBoardPress();
+      } else {
+        bp.x = p.x; bp.y = p.y;
+      }
+    }
+    return;
+  }
+  const d = UI.drag;
   if (d && e.pointerId === d.id) {
     if (!S.tray[d.slot]) { cancelDrag({ animate: false }); return; }
     d.x = p.x; d.y = p.y;
@@ -12391,7 +12451,7 @@ cv.addEventListener('pointermove', e => {
   }
 });
 cv.addEventListener('pointerleave', e => {
-  if (e.pointerType !== 'mouse' || UI.drag) return;
+  if (e.pointerType !== 'mouse' || UI.drag || UI.boardPress) return;
   let changed = false;
   if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; changed = true; }
   if (UI.ghost && !UI.kbd) { UI.ghost = null; UI.ghostCleared = false; changed = true; }
@@ -12437,10 +12497,10 @@ function endDrag(e, cancel) {
     dirty = true;
   }
 }
-cv.addEventListener('pointerup', e => endDrag(e, false));
-cv.addEventListener('pointercancel', e => endDrag(e, true));
-cv.addEventListener('lostpointercapture', e => endDrag(e, true));
-cv.addEventListener('contextmenu', e => { e.preventDefault(); if (UI.drag) cancelDrag({ animate: true }); });
+cv.addEventListener('pointerup', e => { if (!endBoardPress(e, false)) endDrag(e, false); });
+cv.addEventListener('pointercancel', e => { if (!endBoardPress(e, true)) endDrag(e, true); });
+cv.addEventListener('lostpointercapture', e => { if (!endBoardPress(e, true)) endDrag(e, true); });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (UI.boardPress) cancelBoardPress(); if (UI.drag) cancelDrag({ animate: true }); });
 
 function moveCursor(dr, dc) {
   if (UI.sel < 0 || !S.tray[UI.sel]) { const k = S.tray.findIndex(Boolean); if (k < 0) return; selectSlot(k); return; }
@@ -12495,7 +12555,7 @@ function nextValidSpot() {
   return true;
 }
 function confirmPlace() {
-  if (UI.drag) return { ok: false };
+  if (UI.drag || UI.boardPress) return { ok: false };
   if (UI.sel < 0 || !S.tray[UI.sel]) { const k = S.tray.findIndex(Boolean); if (k >= 0) selectSlot(k); return { ok: false }; }
   if (!UI.ghost || UI.ghost.slot !== UI.sel) { selectSlot(UI.sel); return { ok: false }; }
   if (!UI.ghost.valid) { UI.ghostRecoilAt = performance.now(); sfx('invalid', { src: 'kbd', pan: (UI.ghost.c - 4) / 4.5 * 0.5 }); announce('Blocked. ' + ghostDesc(UI.ghost) + ' Move the piece.', { replace: true }); dirty = true; return { ok: false }; }
@@ -12691,8 +12751,8 @@ window.addEventListener('keydown', e => {
   }
   const markKbd = () => { audioInit(); if (!UI.kbd) { UI.kbd = true; dirty = true; } };
   const focusBoard = () => { if (document.activeElement !== cv) cv.focus({ preventScroll: true }); };
-  // Active pointer drag holds exclusive carry ownership over aim, confirm, and Hint (W4-P-N01 / wf-4 §2F).
-  if (UI.drag && ((k >= '1' && k <= '3') || k === 'q' || k === 'Q' || k === 'e' || k === 'E' ||
+  // Active pointer drag or armed board press holds exclusive ownership over aim, confirm, and Hint (W4-P-N01 / W5-S5-02 / wf-4 §2F).
+  if ((UI.drag || UI.boardPress) && ((k >= '1' && k <= '3') || k === 'q' || k === 'Q' || k === 'e' || k === 'E' ||
       k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight' ||
       k === 'Enter' || k === ' ' || k === 'v' || k === 'V' || k === 'h' || k === 'H')) {
     e.preventDefault();
@@ -12817,7 +12877,7 @@ function padButton(name) {
     return;
   }
   if (S.over) { if (name === 'B') padKey('u'); else if (name === 'A' && UI.overAt) padKey('Enter'); return; }
-  if (name === 'A') { if (UI.drag) return; cv.focus({ preventScroll: true }); padKey('Enter'); }
+  if (name === 'A') { if (UI.drag || UI.boardPress) return; cv.focus({ preventScroll: true }); padKey('Enter'); }
   else if (name === 'B') {
     // Board B shares cancelCurrentAim() with Escape and Android Back, triggering Undo only when no piece is active (W4-S2-04 / CD-WF4-09).
     if (!cancelCurrentAim({ animate: true, sound: true, announce: 'Selection cleared.' })) padKey('u');
@@ -12881,6 +12941,7 @@ function pollPad(now) {
 window.addEventListener('resize', () => { resize(); });
 window.addEventListener('blur', () => {
   if (PAD.connected) suspendPad();
+  if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
   if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; dirty = true; }
   if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; dirty = true; }
@@ -12920,6 +12981,7 @@ document.addEventListener('visibilitychange', () => {
   syncTickerTimer();
   if (document.hidden) {
     if (PAD.connected) suspendPad();
+    if (UI.boardPress) cancelBoardPress();
     if (UI.drag) cancelDrag({ animate: false });
     if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; }
     if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
@@ -12938,6 +13000,8 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => {
   if (PAD.connected) suspendPad();
+  if (UI.boardPress) cancelBoardPress();
+  if (UI.drag) cancelDrag({ animate: false });
   clearTimeout(dayTimer);
   if (tickerInterval) { clearInterval(tickerInterval); tickerInterval = 0; }
   if (S.scene === 'game') saveResume();
@@ -13025,7 +13089,7 @@ window.__game = {
     syncPortalControls();
     updateHud(); dirty = true; return true;
   },
-  isIdle() { return UI.fxFrozen != null || (FX.length === 0 && !UI.drag && !UI.overAt && !UI.scoreAnim && !UI.heatAnim && ART.loading === 0 && !(performance.now() < (UI.countUntil || 0)) && !(performance.now() < (UI.uiSettleUntil || 0))); },
+  isIdle() { return UI.fxFrozen != null || (FX.length === 0 && !UI.drag && !UI.boardPress && !UI.overAt && !UI.scoreAnim && !UI.heatAnim && ART.loading === 0 && !(performance.now() < (UI.countUntil || 0)) && !(performance.now() < (UI.uiSettleUntil || 0))); },
   scene(name) { if (GAME_SCENES.has(name) && !S.tray.some(Boolean) && !S.over) newGame({ mode: 'classic' }); if (name === 'over') { S.over = true; } if (name === 'win' && S.mode === 'trail') { showWinTrail(); return true; } return showScene(name); },
   newGame(opts) { newGame(opts || {}); return this.getState(); },
   act(name, ...a) {
