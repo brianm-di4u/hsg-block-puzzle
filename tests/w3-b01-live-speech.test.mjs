@@ -521,24 +521,73 @@ export const tests = [
       t.expect(!/Undo last move/i.test(noUndoSnap.sub) && !/Undo last move/i.test(noUndoSnap.live.join(' ')),
         'zero-stack Trail loss makes no impossible Undo promise');
 
-      // Rapid 3-move Trail exhaustion under reduced motion: terminal committed turn must already be spoken
-      // when #sc-over opens (never stranded behind stale intermediate turns), followed by end-card summary.
+      // Rapid 3-move Trail exhaustion under reduced motion: when #sc-over opens immediately (skipping wait
+      // while turns 2 and 3 are still queued in committedTurns), flushTerminalSpeech() must deliver the
+      // terminal "0 pieces ... Out of pieces" turn synchronously, discard superseded intermediate turns
+      // ("1 piece"), leave committedTurns empty at open, and follow directly with the end-card summary.
       await t.game('newGame', { mode: 'trail', level: 'display-spring' });
-      await p.evaluate(() => {
+      const rapidSetup = await p.evaluate(isMobile => {
+        retireSpeech();
         window.__finLog = [];
+        window.__rapidAtOpen = null;
+        window.__rapidOverObs?.disconnect();
+        window.__rapidOverObs = new MutationObserver(() => {
+          if (!window.__rapidAtOpen && $('sc-over').classList.contains('on')) {
+            window.__rapidAtOpen = {
+              log: window.__finLog.slice(),
+              liveText: ($('live').textContent || '').trim(),
+              queuedLeft: committedTurns.length,
+            };
+          }
+        });
+        window.__rapidOverObs.observe($('sc-over'), { attributes: true, attributeFilter: ['class'] });
         doPlace(0, 0, 0);
         doPlace(1, 0, 4);
         doPlace(2, 0, 8);
-      });
+        const queuedBeforeSkip = committedTurns.length;
+        const overPending = UI.overAt > 0;
+        if (isMobile) {
+          $('cv').dispatchEvent(new PointerEvent('pointerdown', {
+            pointerId: 1, button: 0, isPrimary: true, pointerType: 'touch',
+            clientX: 10, clientY: 10, bubbles: true, cancelable: true,
+          }));
+        } else {
+          $('cv').focus({ preventScroll: true });
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        }
+        return { queuedBeforeSkip, overPending, skipArmed: !!UI.skipEnd };
+      }, mobile);
+      t.equal(rapidSetup, { queuedBeforeSkip: 3, overPending: true, skipArmed: true },
+        'rapid 3-move Trail finish queues all 3 committed turns and arms immediate end-wait skip');
       await p.waitForSelector('#sc-over.on', { timeout: 6000 });
-      const rapidAtOpen = await p.evaluate(() => window.__finLog.slice());
-      t.expect(rapidAtOpen.some(m => /^Placed\./.test(m) && /0 pieces/i.test(m) && /Out of pieces/i.test(m)),
-        `rapid 3-move Trail finish delivers terminal committed turn before #sc-over opens: ${JSON.stringify(rapidAtOpen)}`);
+      await p.waitForFunction(() => !!window.__rapidAtOpen, null, { timeout: 3000 });
+      const rapidOpenSnap = await p.evaluate(() => {
+        window.__rapidOverObs?.disconnect();
+        return window.__rapidAtOpen;
+      });
+      const rapidAtOpen = rapidOpenSnap.log;
+      const lastAtOpen = rapidAtOpen[rapidAtOpen.length - 1] || '';
+      t.equal(rapidOpenSnap.queuedLeft, 0,
+        `rapid 3-move Trail finish flushes committedTurns to 0 when #sc-over opens (got ${rapidOpenSnap.queuedLeft})`);
+      t.expect(/^Placed\./.test(lastAtOpen) && /0 pieces/i.test(lastAtOpen) && /Out of pieces/i.test(lastAtOpen),
+        `rapid 3-move Trail finish ends with terminal committed turn at #sc-over open: ${JSON.stringify(rapidAtOpen)}`);
+      t.expect(/^Placed\./.test(rapidOpenSnap.liveText) && /0 pieces/i.test(rapidOpenSnap.liveText) && /Out of pieces/i.test(rapidOpenSnap.liveText),
+        `rapid 3-move Trail finish sets #live directly to terminal turn at #sc-over open: "${rapidOpenSnap.liveText}"`);
+      t.equal(rapidAtOpen.some(m => /\b1 piece\b/i.test(m)), false,
+        `rapid 3-move Trail finish discards superseded intermediate "1 piece" turn before #sc-over open: ${JSON.stringify(rapidAtOpen)}`);
       await p.waitForFunction(() => window.__finLog.some(m => /^Out of pieces\./.test(m)), null, { timeout: 3000 });
-      const rapidSettled = await p.evaluate(() => window.__finLog.slice());
-      trace.cases.push({ kind: 'rapid-3-move-finish', rapidAtOpen, rapidSettled });
-      t.expect(rapidSettled.some(m => /^Out of pieces\./.test(m) && /1 vent left/i.test(m)),
-        `rapid 3-move Trail finish follows terminal turn with end-card summary: ${JSON.stringify(rapidSettled)}`);
+      const rapidSettled = await p.evaluate(() => ({
+        log: window.__finLog.slice(),
+        queuedAfter: committedTurns.length,
+      }));
+      trace.cases.push({ kind: 'rapid-3-move-finish', rapidSetup, rapidOpenSnap, rapidAtOpen, rapidSettled: rapidSettled.log });
+      const termIdx = rapidSettled.log.findIndex(m => /^Placed\./.test(m) && /0 pieces/i.test(m) && /Out of pieces/i.test(m));
+      const endIdx = rapidSettled.log.findIndex(m => /^Out of pieces\./.test(m) && /1 vent left/i.test(m));
+      t.equal(rapidSettled.log.some(m => /\b1 piece\b/i.test(m)), false,
+        `rapid 3-move Trail finish never strands superseded "1 piece" turn after #sc-over opens: ${JSON.stringify(rapidSettled.log)}`);
+      t.equal(rapidSettled.queuedAfter, 0, 'no stranded committed turns remain after end-card summary');
+      t.expect(termIdx >= 0 && endIdx === termIdx + 1,
+        `rapid 3-move Trail finish follows flushed terminal turn directly with end-card summary: ${JSON.stringify(rapidSettled.log)}`);
 
       if (mobile) await t.game('act', 'setting', 'tapPlace', false);
       await saveTrace(`w4-p-n02-spoken-finish-${t.viewport}.json`, trace);
