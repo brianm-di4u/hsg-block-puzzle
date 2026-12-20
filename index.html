@@ -7973,49 +7973,114 @@ function easeOut(q) { return 1 - Math.pow(1 - q, 3); }
 function easeInOut(q) { return q < 0.5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2; }
 function easeBack(q) { const c = 1.9; return 1 + (c + 1) * Math.pow(q - 1, 3) + c * Math.pow(q - 1, 2); }
 const SLOT_FX = new Set(['deal', 'return', 'nudge', 'undo-lift']);
+const FX_STATS = { seq: 0, emitted: 0, admitted: 0, expired: 0, coalesced: 0, evicted: 0, rejected: 0, peak: 0 };
+function fxCellsAllRetired(f) {
+  if (!f || !f.retired || !f.retired.size || !f.cells || !f.cells.length) return false;
+  for (let i = 0; i < f.cells.length; i++) {
+    const idx = typeof f.cells[i] === 'number' ? f.cells[i] : f.cells[i].i;
+    if (!f.retired.has(idx)) return false;
+  }
+  return true;
+}
+function fxIsPlainTert(x) { return TERTIARY_FX.has(x.type) && !x.keep && !x.vent && x.code !== 7; }
+function fxIsMatTert(x) { return TERTIARY_FX.has(x.type) && !x.keep && (!!x.vent || x.code === 7); }
+function fxIsOlder(x, turn) { return turn != null && (x.turn == null || x.turn < turn); }
+function findFxVictim(f) {
+  const turn = f.turn;
+  if (TERTIARY_FX.has(f.type) && !f.keep) {
+    if (turn != null) {
+      for (let i = 0; i < FX.length; i++) if (fxIsPlainTert(FX[i]) && fxIsOlder(FX[i], turn)) return i;
+      for (let i = 0; i < FX.length; i++) if (fxIsMatTert(FX[i]) && fxIsOlder(FX[i], turn)) return i;
+      for (let i = 0; i < FX.length; i++) {
+        const x = FX[i];
+        if (!x.keep && !x.gain && x.type !== 'banner' && fxIsOlder(x, turn)) return i;
+      }
+    }
+    for (let i = 0; i < FX.length; i++) if (fxIsPlainTert(FX[i])) return i;
+    if (f.vent || f.code === 7) {
+      for (let i = 0; i < FX.length; i++) if (TERTIARY_FX.has(FX[i].type) && !FX[i].keep) return i;
+    }
+    return -1;
+  }
+  for (let i = 0; i < FX.length; i++) if (fxIsPlainTert(FX[i])) return i;
+  for (let i = 0; i < FX.length; i++) if (fxIsMatTert(FX[i])) return i;
+  for (let i = 0; i < FX.length; i++) {
+    const x = FX[i];
+    if (!x.keep && !x.gain && x.type !== 'banner' && (turn == null || x.turn == null || x.turn < turn)) return i;
+  }
+  for (let i = 0; i < FX.length; i++) {
+    const x = FX[i];
+    if (!x.keep && !x.gain && x.type !== 'banner') return i;
+  }
+  for (let i = 0; i < FX.length; i++) if (!FX[i].keep) return i;
+  return FX.length ? 0 : -1;
+}
 function clearSlotFx(slot) {
   for (let i = FX.length - 1; i >= 0; i--) {
-    if (FX[i].slot === slot && SLOT_FX.has(FX[i].type)) FX.splice(i, 1);
+    if (FX[i].slot === slot && SLOT_FX.has(FX[i].type)) { FX.splice(i, 1); FX_STATS.coalesced++; }
   }
 }
 function addFx(f) {
   const now = fxClockNow();
   f.t0 = now + (f.delay || 0);
-  // Supersede conflicting per-slot FX, prior combo banners, and weaker/older shakes (W6-S5-01 / W6-S5-03)
+  if (f.fxId == null) f.fxId = ++FX_STATS.seq;
+  FX_STATS.emitted++;
+  // 1. Prune expired and fully-retired obsolete effects before admission (W3-S5-10 / W4-S1-10 / W6-S6-18).
+  const pruneExpired = UI.fxFrozen == null && UI.pausedAt == null;
+  if (pruneExpired) {
+    for (let i = FX.length - 1; i >= 0; i--) {
+      const old = FX[i];
+      if (old.dur > 0 && now >= old.t0 + old.dur) {
+        FX.splice(i, 1);
+        FX_STATS.expired++;
+      } else if (old.retiredCell || fxCellsAllRetired(old)) {
+        FX.splice(i, 1);
+        FX_STATS.coalesced++;
+      }
+    }
+  }
+  // 2. Coalesce superseded per-slot, banner, shake, vent-pop, and primary popup effects before capacity checks.
   if (f.slot !== undefined && SLOT_FX.has(f.type)) clearSlotFx(f.slot);
   else if (f.type === 'banner') {
-    for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner') FX.splice(i, 1);
+    for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner') { FX.splice(i, 1); FX_STATS.coalesced++; }
   } else if (f.type === 'shake') {
     for (let i = FX.length - 1; i >= 0; i--) {
       if (FX[i].type !== 'shake') continue;
       const old = FX[i], qOld = clamp01((now - old.t0) / old.dur);
       const remAmp = old.amp * (1 - qOld) * (1 - qOld);
-      if (qOld >= 1 || f.amp >= remAmp) FX.splice(i, 1);
-      else { dirty = true; return old; }
+      if (qOld >= 1 || f.amp >= remAmp) { FX.splice(i, 1); FX_STATS.coalesced++; }
+      else { FX_STATS.rejected++; dirty = true; return old; }
     }
-  }
-  if (FX.length >= MAX_FX) {
-    // Tertiary-particle-only eviction preserving primary feedback and >=36 winSteam() puffs (CD-WF4-05 / CD-WF6-05)
-    let victim = -1;
-    for (let i = 0; i < FX.length; i++) {
-      if (TERTIARY_FX.has(FX[i].type) && !FX[i].keep) { victim = i; break; }
-    }
-    if (victim >= 0) FX.splice(victim, 1);
-    else if (TERTIARY_FX.has(f.type) && !f.keep) { dirty = true; return f; }
-    else {
-      for (let i = 0; i < FX.length; i++) {
-        if (TERTIARY_FX.has(FX[i].type)) { victim = i; break; }
-      }
-      if (victim < 0) {
-        for (let i = 0; i < FX.length; i++) {
-          if (!FX[i].keep) { victim = i; break; }
+  } else if (f.type === 'vent-pop' && f.i != null) {
+    for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'vent-pop' && FX[i].i === f.i) { FX.splice(i, 1); FX_STATS.coalesced++; }
+  } else if (f.type === 'popup') {
+    if (f.gain) {
+      for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'popup' && (FX[i].gain || FX[i].gainCaption)) { FX.splice(i, 1); FX_STATS.coalesced++; }
+    } else if (f.gainCaption) {
+      for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'popup' && FX[i].gainCaption) { FX.splice(i, 1); FX_STATS.coalesced++; }
+    } else if (f.material) {
+      for (let i = FX.length - 1; i >= 0; i--) {
+        const old = FX[i];
+        if (old.type === 'popup' && old.material && (old.text === f.text || (f.turn != null && old.turn != null && old.turn !== f.turn))) {
+          FX.splice(i, 1); FX_STATS.coalesced++;
         }
       }
-      if (victim < 0) victim = 0;
-      FX.splice(victim, 1);
+    } else if (f.key != null) {
+      for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'popup' && FX[i].key === f.key) { FX.splice(i, 1); FX_STATS.coalesced++; }
+    } else if (f.keep && f.text) {
+      for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'popup' && FX[i].keep && FX[i].text === f.text) { FX.splice(i, 1); FX_STATS.coalesced++; }
     }
   }
+  // 3. Enforce strict MAX_FX=180 ceiling (even under protected-only floods) while keeping newest primary feedback & >=36 winSteam() puffs.
+  while (FX.length >= MAX_FX) {
+    const victim = findFxVictim(f);
+    if (victim < 0) { FX_STATS.rejected++; dirty = true; return f; }
+    FX.splice(victim, 1);
+    FX_STATS.evicted++;
+  }
   FX.push(f);
+  FX_STATS.admitted++;
+  if (FX.length > FX_STATS.peak) FX_STATS.peak = FX.length;
   dirty = true;
   return f;
 }
@@ -8362,7 +8427,7 @@ function clearFeedback(res, cx, cy, prevHeat, turnId = UI.turnSeq) {
   const b = LAY.board, cell = b.cell;
   const vAc = (cx - b.gx) / Math.max(1, cell), vAr = (cy - b.gy) / Math.max(1, cell) - 1.1;
   if (S.mode === 'trail') {
-    for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner' || FX[i].material) FX.splice(i, 1);
+    for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner' || FX[i].material) { FX.splice(i, 1); FX_STATS.coalesced++; }
     const head = COMBO_WORDS[Math.min(5, res.G)];
     if (head) addFx({ type: 'banner', turn: turnId, text: head, sub: res.G + ' groups', level: Math.min(5, res.G), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1200 });
     if (res.vents) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { turn: turnId, ac: vAc, ar: vAr, sizeSpec: { mul: 0.32, min: 12 }, material: true, rise: false });
@@ -8376,7 +8441,7 @@ function clearFeedback(res, cx, cy, prevHeat, turnId = UI.turnSeq) {
   let ac = 0, ar = 0; for (const { i } of res.cleared) { ac += i % 9 + 0.5; ar += Math.floor(i / 9) + 0.5; }
   ac /= res.cleared.length; ar /= res.cleared.length;
   const px = b.gx + ac * cell, py = b.gy + ar * cell;
-  for (let i = FX.length - 1; i >= 0; i--) if (FX[i].gain || FX[i].gainCaption || FX[i].type === 'banner' || FX[i].material) FX.splice(i, 1);
+  for (let i = FX.length - 1; i >= 0; i--) if (FX[i].gain || FX[i].gainCaption || FX[i].type === 'banner' || FX[i].material) { FX.splice(i, 1); FX_STATS.coalesced++; }
   const gain = pointParts(res);
   const label = popup(pts, px, py, '#FFFFFF', psize, {
     turn: turnId,
@@ -8539,7 +8604,7 @@ function drawFx(now) {
   // Oldest-to-newest traversal so newer placements, vents, and overlapping clears always paint on top (W2-P-N03)
   for (let k = 0; k < FX.length; ) {
     const f = FX[k], q = (t - f.t0) / f.dur;
-    if (q >= 1 && UI.fxFrozen == null) { FX.splice(k, 1); continue; }
+    if (q >= 1 && UI.fxFrozen == null) { FX.splice(k, 1); FX_STATS.expired++; continue; }
     k++;
     if (q < 0 || f.type === 'banner') continue;
     const Q = clamp01(q);
@@ -11305,7 +11370,7 @@ function endGame(res) {
 // nickname, from the first era's caption) hangs over the board before the card. Reduced motion gets the banner only, and shorter.
 function winSteam() {
   const b = LAY.board, cell = b.cell, red = reducedMotion();
-  for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner') FX.splice(i, 1);
+  for (let i = FX.length - 1; i >= 0; i--) if (FX[i].type === 'banner') { FX.splice(i, 1); FX_STATS.coalesced++; }
   if (!red) {
     const R = seeded(47), n = liteFx() ? 36 : 72;
     for (let k = 0; k < n; k++) {
@@ -11313,7 +11378,7 @@ function winSteam() {
       addFx({ type: 'steam', keep: true, x: b.gx + (c + 0.2 + R() * 0.6) * cell, y: b.gy + (r + 0.2 + R() * 0.6) * cell, dur: 1100 + R() * 600, h: cell * (2 + R() * 2), ph: R() * 6, w: cell * (0.5 + R() * 0.3), delay: 250 + (k / n) * 1700 });
     }
   }
-  popup('Valley of Vapors', b.x + b.size / 2, b.y + b.size * 0.44, '#F7CF62', Math.max(18, Math.round(cell * 0.78)), { ac: 4.5, ar: 4.0, sizeSpec: { mul: 0.78, min: 18 }, dur: red ? 900 : 2500, delay: red ? 0 : 200, rise: false });
+  popup('Valley of Vapors', b.x + b.size / 2, b.y + b.size * 0.44, '#F7CF62', Math.max(18, Math.round(cell * 0.78)), { ac: 4.5, ar: 4.0, sizeSpec: { mul: 0.78, min: 18 }, dur: red ? 900 : 2500, delay: red ? 0 : 200, rise: false, keep: true });
 }
 function showEnd() {
   if (!S.over || S.scene !== 'game') return;
@@ -15745,6 +15810,7 @@ window.__game = {
           waterSize: WATER.size || 0,
           canvasReallocs: PERF.canvasReallocs,
           surface2d: { boundCount: SURFACE_2D.size, ...SURFACE_STATS, webglListening: !!WATER.listening },
+          fxStats: { ...FX_STATS, active: FX.length },
         };
       }
       case 'canvasHash': { if (dirty) { draw(performance.now()); dirty = false; } const d = cv.toDataURL(); let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d.charCodeAt(i)) >>> 0; return h; }

@@ -1198,4 +1198,163 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-S5-10 vfx-capacity-and-pace: paired verified clears, rapid overlapping bursts, all-protected >180 flood + normal Springs win (>=36 puffs), 0 warm allocs & 4x-CPU <10 ms',
+    async run(t) {
+      const outDir = process.env.W4_B06_OUT_DIR || '';
+      await t.seed(77);
+      await t.game('act', 'setting', 'tipsSeen', true);
+      await t.game('act', 'setting', 'sound', false);
+      await t.game('act', 'setting', 'effects', 'full');
+      await t.game('act', 'setting', 'motion', 'full');
+      await t.game('newGame', { mode: 'springs' });
+      await t.game('act', 'hideToast');
+      await t.page.evaluate(() => { warmSprites(); draw(performance.now()); });
+      await t.waitForStable();
+      await t.waitFrames(2);
+
+      // 1. All-protected flood beyond 180 + rapid overlapping burst before expiry + normal Springs win >=36 puffs
+      const capCheck = await t.page.evaluate(([bCross, b4v, bMix]) => {
+        const sp0 = PERF.spriteAllocs;
+        const st0 = window.__game.act('perf').fxStats ? { ...window.__game.act('perf').fxStats } : null;
+        let peakFx = 0;
+        FX.length = 0;
+        for (let k = 0; k < 185; k++) {
+          addFx({ type: 'popup', text: 'prot-' + k, x: 100, y: 100, col: '#FFFFFF', size: 15, dur: 4000 });
+          if (FX.length > peakFx) peakFx = FX.length;
+        }
+        // Burst 17-cell crossing, 4-vent 33-cell, and mixed 33-cell back-to-back BEFORE previous effects expire
+        newGame({ mode: 'classic' });
+        S.board = bCross.slice(); S.tray = [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }];
+        S.score = 480; S.heat = 3; S.bestHeat = 3; S.groups = 12; S.placed = 40; S.era = 2; S.undoLeft = 1;
+        // Re-apply 181-popup flood directly before the overlapping burst (newGame resets FX)
+        for (let k = 0; k < 181; k++) {
+          addFx({ type: 'popup', text: 'burst-' + k, x: 100, y: 100, col: '#FFFFFF', size: 15, dur: 4000 });
+          if (FX.length > peakFx) peakFx = FX.length;
+        }
+        const rCross = doPlace(0, 0, 0);
+        if (FX.length > peakFx) peakFx = FX.length;
+        S.mode = 'springs'; S.board = b4v.slice(); S.tray = [{ id: 'i5v' }, { id: 'o1' }, { id: 'o9' }];
+        S.heat = 12; S.score = 0; S.springs = 0; S.groups = 0; S.placed = 0; S.clearRun = 0; S.over = false; S.won = false;
+        const r4v = doPlace(0, 0, 8);
+        if (FX.length > peakFx) peakFx = FX.length;
+        S.board = bMix.slice(); S.tray = [{ id: 'i5v' }, { id: 'o1' }, { id: 'o9' }];
+        S.heat = 12; S.score = 0; S.springs = 0; S.groups = 0; S.placed = 0; S.clearRun = 0; S.over = false; S.won = false;
+        const rMix = doPlace(0, 0, 8);
+        if (FX.length > peakFx) peakFx = FX.length;
+        const gainPopups = FX.filter(f => f.type === 'popup' && f.gain);
+        UI.kbd = true; UI.cur = { r: 1, c: 1 }; selectSlot(2, true);
+        const aimOk = UI.sel === 2 && !!(UI.ghost && UI.ghost.valid);
+        draw(performance.now());
+        // Normal Full Springs win ceremony directly on top of the saturated burst pool
+        winSteam();
+        if (FX.length > peakFx) peakFx = FX.length;
+        const winPuffs = FX.filter(f => f.type === 'steam' && f.keep).length;
+        const valley = FX.filter(f => f.type === 'popup' && f.text === 'Valley of Vapors').length;
+        const st1 = window.__game.act('perf').fxStats ? { ...window.__game.act('perf').fxStats } : null;
+        return {
+          hasFxStats: !!st0,
+          peakFx,
+          activeAfterWin: FX.length,
+          rCrossPts: rCross.points,
+          r4vPts: r4v.points,
+          rMixPts: rMix.points,
+          gainCount: gainPopups.length,
+          gainText: gainPopups[0]?.text || '',
+          aimOk,
+          winPuffs,
+          valley,
+          spriteDelta: PERF.spriteAllocs - sp0,
+          spriteCount: spriteCache.size,
+          fxDelta: st0 && st1 ? {
+            emitted: st1.emitted - st0.emitted,
+            admitted: st1.admitted - st0.admitted,
+            expired: st1.expired - st0.expired,
+            coalesced: st1.coalesced - st0.coalesced,
+            evicted: st1.evicted - st0.evicted,
+            rejected: st1.rejected - st0.rejected,
+          } : null,
+        };
+      }, [buildCrossingBoard(), parseRows(FOUR_VENT_ROWS), parseRows(MIXED_SYNTHETIC_ROWS)]);
+
+      t.equal(capCheck.hasFxStats, true, 'fxStats telemetry exposed for capacity & reuse audit');
+      t.expect(capCheck.peakFx <= 180 && capCheck.activeAfterWin <= 180, `all-protected burst + win stays <=180 (peak=${capCheck.peakFx}, active=${capCheck.activeAfterWin})`);
+      t.equal([capCheck.rCrossPts, capCheck.r4vPts, capCheck.rMixPts, capCheck.gainCount, capCheck.gainText, capCheck.aimOk],
+        [838, 2997, 2837, 1, '+2837', true], 'overlapping verified clears retain latest single gain & immediate o9 target');
+      t.expect(capCheck.winPuffs >= 36 && capCheck.valley === 1, `full win retains >=36 puffs (${capCheck.winPuffs}) & Valley of Vapors (${capCheck.valley}) even over saturated burst`);
+      t.equal(capCheck.spriteDelta, 0, '0 warm sprite allocations across saturated burst & win');
+      t.expect(capCheck.spriteCount <= 22, `spriteCache <= 22 (${capCheck.spriteCount})`);
+
+      // 2. Paired ordinary timings across control, crossing, 4-vent, mixed, and normal Springs 47th win
+      const normalLoads = {};
+      for (const key of ['control', 'crossing', 'fourVents', 'mixedSynthetic']) {
+        const w = WORKLOADS[key];
+        const { actual, beforePerf } = await runBrowserWorkload(t, w);
+        const s = await samplePacingAndCost(t, 750);
+        const allocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+        const heapMB = await t.memoryMB();
+        normalLoads[key] = {
+          id: w.id,
+          G: actual.G,
+          cleared: actual.cleared,
+          points: actual.points,
+          fxAfter: actual.fxCount,
+          pacing: s.pacing,
+          taskMs: s.cost.taskMs,
+          longFramesOver20ms: s.pacing.over20ms,
+          spriteAllocs: allocs,
+          spriteCount: s.spriteCount,
+          heapMB,
+        };
+        t.log(`W3-S5-10 normal ${w.id}: fps=${s.pacing.fps} p50=${s.pacing.p50} p95=${s.pacing.p95} p99=${s.pacing.p99} >20ms=${s.pacing.over20ms} taskMs=${s.cost.taskMs} allocs=+${allocs} fx=${actual.fxCount} heap=${heapMB}MB`);
+        t.expect(s.pacing.fps >= 55, `normal ${w.id}: fps >= 55 (got ${s.pacing.fps})`);
+        t.expect(s.cost.taskMs < 16.67, `normal ${w.id}: taskMs < 16.67 ms (got ${s.cost.taskMs} ms)`);
+        t.equal(allocs, 0, `normal ${w.id}: 0 warm sprite allocations`);
+        t.expect(s.spriteCount <= 22 && actual.fxCount <= 180, `normal ${w.id}: bounded sprites=${s.spriteCount}, fx=${actual.fxCount}`);
+      }
+
+      // 3. 4x CPU throttled clear + o9 drag budgets (<10 ms each) on both 33-cell workloads
+      const cpu4x = {};
+      try {
+        await t.cpuThrottle(4);
+        for (const key of ['fourVents', 'mixedSynthetic']) {
+          const w = WORKLOADS[key];
+          const { actual, beforePerf } = await runBrowserWorkload(t, w);
+          const s = await samplePacingAndCost(t, 700);
+          const clearAllocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+          const drag = await sweepO9Drag(t, 600);
+          const heapMB = await t.memoryMB();
+          cpu4x[key] = {
+            id: w.id,
+            fxAfter: actual.fxCount,
+            clearTaskMs: s.cost.taskMs,
+            clearPacing: s.pacing,
+            clearAllocs,
+            dragTaskMs: drag.cost.taskMs,
+            dragPacing: drag.pacing,
+            dragAllocs: drag.spriteAllocsDelta,
+            spriteCount: drag.spriteCount,
+            heapMB,
+          };
+          t.log(`W3-S5-10 4x-CPU ${w.id}: clearTaskMs=${s.cost.taskMs} dragTaskMs=${drag.cost.taskMs} allocs=+${clearAllocs}/+${drag.spriteAllocsDelta} fx=${actual.fxCount} heap=${heapMB}MB`);
+          t.expect(s.cost.taskMs < 10, `4x-CPU ${w.id}: clear taskMs < 10 ms (got ${s.cost.taskMs} ms)`);
+          t.expect(drag.cost.taskMs < 10, `4x-CPU ${w.id}: o9 drag taskMs < 10 ms (got ${drag.cost.taskMs} ms)`);
+          t.equal([clearAllocs, drag.spriteAllocsDelta], [0, 0], `4x-CPU ${w.id}: 0 warm sprite allocs`);
+          t.expect(drag.spriteCount <= 22 && actual.fxCount <= 180, `4x-CPU ${w.id}: bounded sprites & FX`);
+        }
+      } finally {
+        await t.cpuThrottle(1);
+      }
+
+      const traceDir = outDir ? path.join(outDir, 'traces') : t.shotDir;
+      fs.mkdirSync(traceDir, { recursive: true });
+      fs.writeFileSync(path.join(traceDir, `w4-b06-capacity-pace-${t.viewport}.json`), JSON.stringify({
+        viewport: t.viewport,
+        crossingReference: { fps: 59.6, p95Ms: 16.8 },
+        capCheck,
+        normalLoads,
+        cpu4x,
+      }, null, 2));
+    },
+  },
 ];
