@@ -7,6 +7,20 @@
 // open-water L <= 0.11, Lite/GL-off/procedural parity, and performance/residency budgets.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DEFAULT_HTML_PATH = fileURLToPath(new URL('../index.html', import.meta.url));
+function resolveHtmlPath(t) {
+  if (t?.gameDir) {
+    const p = path.join(t.gameDir, 'index.html');
+    if (fs.existsSync(p)) return p;
+  }
+  if (t?.shotDir) {
+    const p = path.resolve(t.shotDir, '..', '..', '..', 'index.html');
+    if (fs.existsSync(p)) return p;
+  }
+  return DEFAULT_HTML_PATH;
+}
 
 const EMPTY = () => new Array(81).fill(0);
 const SHOTS_DIR = process.env.W3_B11_SHOTS_DIR || '';
@@ -828,10 +842,12 @@ export const tests = [
           setSetting('effects', 'full');
         });
 
-        // 1. HTML size <= 2 MiB
-        const htmlBytes = fs.statSync(path.join(process.cwd(), 'index.html')).size;
+        // 1. HTML size <= 2 MiB (resolve from tested gameDir or import.meta.url, never process.cwd())
+        const htmlPath = resolveHtmlPath(t);
+        const htmlBytes = fs.statSync(htmlPath).size;
+        trace.htmlPath = htmlPath;
         trace.htmlBytes = htmlBytes;
-        t.expect(htmlBytes <= 2 * 1024 * 1024, `index.html (${htmlBytes} B) stays within 2 MiB budget`);
+        t.expect(htmlBytes > 0 && htmlBytes <= 2 * 1024 * 1024, `index.html (${htmlBytes} B at ${htmlPath}) stays within 2 MiB budget`);
 
         // 2. Workloads residency + drop/FX caps + 0 warm sprite allocs + Springs >=36 win puffs + reduced win still
         const budgets = await p.evaluate(({ c9, cross, v4, m33 }) => {
