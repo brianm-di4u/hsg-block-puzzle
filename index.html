@@ -2094,33 +2094,63 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (scored && (!number(record.floor) || (slot[key] || 0) > (record.peak || 0))) {
       record.floor = Math.max(number(record.floor) ? record.floor : 0, slot[key] || 0);
     }
+    const finishes = object(prior?.finishes) ? copy(prior.finishes) : {};
+    if (!Object.keys(finishes).length && prior && typeof prior.finish === 'string' && number(prior.score)) {
+      put(finishes, prior.finish, prior.score);
+    }
+    const bestFinish = map => {
+      let top = null, topId = null;
+      for (const [fid, fsc] of Object.entries(map)) {
+        if (number(fsc) && (top === null || fsc >= top)) { top = fsc; topId = fid; }
+      }
+      return { top, topId };
+    };
     if (op.withdraw) {
-      if (!prior || prior.finish !== op.finish) return;
-      delete prior.score;
-      delete prior.finish;
+      if (!prior || !Object.hasOwn(finishes, op.finish)) return;
+      delete finishes[op.finish];
+      const { top, topId } = bestFinish(finishes);
+      prior.finishes = finishes;
+      if (top !== null) {
+        if (scored) {
+          const list = (otherDiff ? save.stats.recentDiff[diff] : save.stats.recent)[mode];
+          const owners = object(save.recentOwners) ? save.recentOwners[history] : null;
+          const index = Array.isArray(owners) && owners.length === list.length ? owners.indexOf(id) : -1;
+          if (index >= 0 && list[index] === prior.row) list[index] = top;
+          prior.row = top;
+        }
+        prior.score = top;
+        prior.finish = topId;
+      } else {
+        delete prior.score;
+        delete prior.finish;
+      }
     } else {
       const old = prior || op.ledger;
-      if (!prior && !old.games) save.stats.games++;
+      const isNew = !prior && !old.games;
+      if (isNew) save.stats.games++;
       const lines = Math.max(old.lines || 0, op.lines);
       const springs = Math.max(old.springs || 0, op.springs);
       save.stats.lines += lines - (old.lines || 0);
       save.stats.springs += springs - (old.springs || 0);
-      const boiled = old.boiled || op.boiled;
+      const boiled = (old.boiled || op.boiled) ? 1 : 0;
       if (boiled && !old.boiled) save.goals.boiled++;
       const next = { lines, springs, boiled };
       put(runs, id, next);
       if (!scored) return;
+      if (typeof op.finish === 'string' && number(score)) put(finishes, op.finish, score);
+      const { top, topId } = bestFinish(finishes);
+      const chosen = top !== null ? top : score;
       const list = (otherDiff ? save.stats.recentDiff[diff] : save.stats.recent)[mode];
       if (!object(save.recentOwners)) save.recentOwners = {};
       let owners = save.recentOwners[history];
       if (!Array.isArray(owners) || owners.length !== list.length) owners = list.map(() => null);
       const index = owners.indexOf(id);
-      if (!prior && !old.games) {
-        list.push(score); owners.push(id);
+      if (isNew) {
+        list.push(chosen); owners.push(id);
         if (list.length > 10) { list.shift(); owners.shift(); }
-      } else if (index >= 0 && list[index] === prior?.row) list[index] = score;
+      } else if (index >= 0 && list[index] === prior?.row) list[index] = chosen;
       save.recentOwners[history] = owners;
-      next.row = score; next.score = score; next.finish = op.finish;
+      next.row = chosen; next.score = chosen; next.finish = topId || op.finish; next.finishes = finishes;
     }
     if (!scored) return;
     let peak = record.floor;
@@ -2185,6 +2215,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
       acknowledged = copy(slot(latest)); pending.admitted = true; warned = false;
     }
     const merged = copy(latest), def = defaults(), prevBest = copy(latest.best);
+    const beforeLines = latest.stats?.lines || 0, beforeBoiled = latest.goals?.boiled || 0;
     for (const key of Object.keys(def.settings)) {
       if (!equal(value.settings[key], base.settings[key])) put(merged.settings, key, copy(value.settings[key]));
     }
@@ -2241,12 +2272,16 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
         conflict = !warned; warned = true; pending = null;
       }
     }
+    const delta = {
+      before: { lines: beforeLines, boiled: beforeBoiled },
+      after: { lines: merged.stats?.lines || 0, boiled: merged.goals?.boiled || 0 },
+    };
     try { storage.setItem(JSON.stringify(merged)); }
     catch { dirty = true; return { ok: false, conflict }; }
     pendingResults.length = 0;
     value = normalize(merged); base = copy(value); dirty = false;
     if (wroteResume) { acknowledged = copy(slot(value)); pending = null; warned = false; }
-    return { ok: true, conflict, wroteResume, prevBest };
+    return { ok: true, conflict, wroteResume, prevBest, delta };
   }
   function syncExternalSettings() {
     if (newer) return [];
@@ -2368,12 +2403,27 @@ function validResume(r, modes = ['classic', 'springs']) {
   }
   return true;
 }
-function normalizeLedger(raw) {
+function legacyRunId(r) {
+  if (!r || typeof r !== 'object') return null;
+  const sig = JSON.stringify([r.mode || '', r.diff || 'standard', r.daily || '', r.level || '',
+    r.rng | 0, r.round | 0, r.placed | 0, r.score | 0, r.groups | 0, r.springs | 0,
+    Array.isArray(r.board) ? r.board.join('') : '',
+    Array.isArray(r.tray) ? r.tray.map(t => (t ? t.id : '')) : []]);
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < sig.length; i++) {
+    const ch = sig.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0;
+  }
+  return 'legacy-' + h1.toString(16).padStart(8, '0') + '-' + h2.toString(16).padStart(8, '0');
+}
+function normalizeLedger(raw, fallbackId = null) {
   const d = freshLedger();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...d, id:nextRevision() };
+  const fb = typeof fallbackId === 'string' && /^[a-z0-9-]{8,100}$/i.test(fallbackId) ? fallbackId : null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...d, id: fb || nextRevision() };
   const int0 = v => (Number.isInteger(v) && v >= 0 ? v : 0);
   return {
-    id: typeof raw.id === 'string' && /^[a-z0-9-]{8,100}$/i.test(raw.id) ? raw.id : nextRevision(),
+    id: typeof raw.id === 'string' && /^[a-z0-9-]{8,100}$/i.test(raw.id) ? raw.id : (fb || nextRevision()),
     games: int0(raw.games) ? 1 : 0,
     lines: int0(raw.lines),
     springs: int0(raw.springs),
@@ -2718,8 +2768,8 @@ function badResumeToast(classic = true, modes = []) {
   toast('Saved game discarded', body, 6000, { above: true });
   announce('Saved game discarded. ' + body);
 }
-function persist(intent = 'none', opts = null) {
-  if (savesLocked()) return intent === 'update' ? 'memory-only' : false;
+function persistDetail(intent = 'none', opts = null) {
+  if (savesLocked()) return { ok: false, conflict: false, locked: true };
   const before = JSON.parse(JSON.stringify(SAVE.settings)), result = SAVE_STORE.persist(intent, opts);
   SAVE = SAVE_STORE.value;
   const changedKeys = Object.keys(SAVE.settings).filter(k => JSON.stringify(before[k]) !== JSON.stringify(SAVE.settings[k]));
@@ -2728,6 +2778,11 @@ function persist(intent = 'none', opts = null) {
   if (result.newer) saveNotice('newer');
   else if (!result.ok) saveNotice('blocked');
   if (result.conflict) toast('Saved game changed in another tab', 'This game is still playable here. Continue from the title to use the saved game, or start a new game.', 6000, { above: true });
+  return result;
+}
+function persist(intent = 'none', opts = null) {
+  const result = persistDetail(intent, opts);
+  if (result.locked) return intent === 'update' ? 'memory-only' : false;
   // The notice is once per conflict. A subsequent rejected write is still a
   // conflict even though it should not raise another toast.
   if (intent === 'update') return !result.ok ? 'memory-only' : result.wroteResume ? 'saved' : 'conflict';
@@ -9490,7 +9545,7 @@ function newGame(opts = {}) {
       const L = LEVELS.find(l => l.id === g.level);
       if (L) g.goal = L.goal;
     }
-    g.ledger = normalizeLedger(kept.ledger);
+    g.ledger = normalizeLedger(kept.ledger, legacyRunId(kept));
     g.undoStack = mode === 'trail' ? expandTrailStack(g, rawStack) : restoreScoredHistory(g, rawStack);
     RUN_ACK[mode] = runToken(keptEntry);
     RUN_WARNED[mode] = false;
@@ -10387,13 +10442,25 @@ function endGame(res) {
     UI.trailWin.newlyOpen = LEVELS.map((l, i) => (!wasOpen[i] && unlocked(i) && !SAVE.trail.done.includes(l.id)) ? i : -1).filter(i => i >= 0);
   }
   goalsOnEnd(boiledNow);
+  const pRes = persistDetail(S.mode === 'classic' || hadLegacySpringsSave ? 'clear' : 'none');
+  const effLinesBefore = pRes && pRes.ok && pRes.delta ? pRes.delta.before.lines : linesBefore;
+  const effLinesAfter = pRes && pRes.ok && pRes.delta ? pRes.delta.after.lines : SAVE.stats.lines;
+  const effectivePrior = pRes && pRes.ok && pRes.prevBest ? Math.max(prior, readBestFromObj(pRes.prevBest, S.mode, op.diff, S.daily)) : prior;
+  UI.newBest = scored && S.score > effectivePrior;
+  UI.prevBest = scored ? effectivePrior : 0;
+  S.bestCommitted = scored && S.score > effectivePrior;
   const streakNow = dailyLongest();
-  const newlyEarnedWater = S.mode === 'trail' ? [] : WATER_CARDS.filter(c => !waterCardOpen(c, linesBefore, streakBefore) && waterCardOpen(c, st.lines, streakNow));
+  const newlyEarnedWater = S.mode === 'trail' ? [] : WATER_CARDS.filter(c => !waterCardOpen(c, effLinesBefore, streakBefore) && waterCardOpen(c, effLinesAfter, streakNow));
   if (newlyEarnedWater.length) UI.freshViewed = false;
   newlyEarnedWater.forEach(c => UI.freshCards.add('water:' + c.id));
   UI.newCards = newlyEarnedWater.map(c => c.title);
-  persist(S.mode === 'classic' || hadLegacySpringsSave ? 'clear' : 'none');
   if (scored) {
+    const credited = SAVE.results?.[S.mode + ':' + (S.mode === 'daily' ? S.daily : op.diff)]?.runs?.[L.id];
+    if (credited) {
+      L.lines = Math.max(L.lines, credited.lines || 0);
+      L.springs = Math.max(L.springs, credited.springs || 0);
+      L.boiled = L.boiled || (credited.boiled ? 1 : 0);
+    }
     L.recentScore = S.score;
     L.recentIdx = SAVE.recentOwners?.[S.mode + ':' + op.diff]?.indexOf(L.id) ?? -1;
   }
@@ -13462,7 +13529,7 @@ function resumeSaved(preferredMode = null) {
   if (!hasPriorBest) S.priorBest = bestForState(S);
   S.bestCommitted = false;
   S.provBest = null;
-  S.ledger = normalizeLedger(r.ledger);
+  S.ledger = normalizeLedger(r.ledger, legacyRunId(r));
   S.undoStack = restoreScoredHistory(S, r.undoStack);
   delete S.updatedAt;
   retireSpeech();

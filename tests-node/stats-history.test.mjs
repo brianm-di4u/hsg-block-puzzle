@@ -142,3 +142,68 @@ test('legacy boolean settings.patterns migrates cleanly to 3-state relief/high/o
   assert.equal(rig(hi).tab().load().settings.patterns, 'high');
   assert.equal(rig(bad).tab().load().settings.patterns, 'relief');
 });
+
+// Wave 3 (W6-P-N01): duplicated resumed run across two tabs credits once, keeps stronger score across Undo, and credits extra progress & distinct runs once.
+test('duplicated resumed run credits once across tabs, preserves stronger finish across Undo, and credits additional lines and separate runs once', () => {
+  for (const mode of ['daily', 'classic']) {
+    const init = defaultSave();
+    init.stats.lines = 20;
+    const store = rig(init), a = store.tab(), b = store.tab();
+    a.load(); b.load();
+    const mkOp = (id, finish, score, lines, withdraw = false) => ({
+      id, finish, mode, diff: 'standard', daily: mode === 'daily' ? '2026-12-12' : null,
+      score, lines, springs: 0, boiled: 0, withdraw,
+      ledger: { games: 0, lines: 0, springs: 0, boiled: 0 },
+    });
+    const bestOf = s => mode === 'daily' ? (s.best.daily['2026-12-12'] || 0) : s.best.classic;
+    // Tab A finishes resumed run-1 with 7 lines, score 620.
+    const opA = mkOp('run-1', 'fin-a1', 620, 7);
+    a.stageResult(opA);
+    const resA = a.persist();
+    assert.equal(resA.ok, true);
+    assert.deepEqual([resA.delta.before.lines, resA.delta.after.lines], [20, 27]);
+    assert.equal(store.saved.stats.games, 1);
+    assert.equal(bestOf(store.saved), 620);
+
+    // Stale Tab B finishes same resumed run-1 lower (6 lines, score 480) -> no duplicate count, 620 survives, delta lines = 27->27.
+    const opB = mkOp('run-1', 'fin-b1', 480, 6);
+    b.stageResult(opB);
+    const resB = b.persist();
+    assert.equal(resB.ok, true);
+    assert.deepEqual([resB.delta.before.lines, resB.delta.after.lines], [27, 27]);
+    assert.equal(store.saved.stats.games, 1);
+    assert.equal(store.saved.stats.lines, 27);
+    assert.equal(bestOf(store.saved), 620);
+    assert.deepEqual(store.saved.stats.recent[mode], [620]);
+
+    // Tab B withdraws fin-b1 -> Tab A's unretracted 620 survives.
+    b.stageResult({ ...opB, withdraw: true });
+    assert.equal(b.persist().ok, true);
+    assert.equal(bestOf(store.saved), 620);
+    assert.deepEqual(store.saved.stats.recent[mode], [620]);
+
+    // Tab B plays further (+3 legitimate lines => 10 total, score 750) -> only +3 lines added, games still 1, best -> 750.
+    const opB2 = mkOp('run-1', 'fin-b2', 750, 10);
+    b.stageResult(opB2);
+    const resB2 = b.persist();
+    assert.deepEqual([resB2.delta.before.lines, resB2.delta.after.lines], [27, 30]);
+    assert.equal(store.saved.stats.games, 1);
+    assert.equal(bestOf(store.saved), 750);
+    assert.deepEqual(store.saved.stats.recent[mode], [750]);
+
+    // Tab B withdraws fin-b2 -> reverts to Tab A's still-active 620 (not 0).
+    b.stageResult({ ...opB2, withdraw: true });
+    assert.equal(b.persist().ok, true);
+    assert.equal(bestOf(store.saved), 620);
+    assert.deepEqual(store.saved.stats.recent[mode], [620]);
+
+    // Distinct new run-2 (4 lines, score 500) -> +1 game (2), +4 lines (34), best stays 620, recent [620, 500].
+    a.stageResult(mkOp('run-2', 'fin-a2', 500, 4));
+    const resSep = a.persist();
+    assert.deepEqual([resSep.delta.before.lines, resSep.delta.after.lines], [30, 34]);
+    assert.equal(store.saved.stats.games, 2);
+    assert.equal(store.saved.stats.lines, 34);
+    assert.equal(bestOf(store.saved), 620);
+    assert.deepEqual(store.saved.stats.recent[mode], [620, 500]);
+  }
+});
