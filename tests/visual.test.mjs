@@ -2230,4 +2230,286 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W3-S3-03 era_delayed_then_failed: Frontier delay holds Ancient, success swaps cleanly, failure settles to Frontier fallback & retires broken card action',
+    async run(t) {
+      const trace = { viewport: t.viewport, successRun: null, failedRun: null };
+      const cross150Setup = async () => {
+        await t.seed(11);
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.game('newGame', { mode: 'classic' });
+        await t.game('act', 'hideToast');
+        await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-ancient'), null, { timeout: 10000 });
+        await t.waitFrames(2);
+        const b = EMPTY();
+        for (let c = 0; c < 8; c++) b[c] = 1 + (c % 6);
+        b[80] = 2; // keep 1 tile so score lands in Frontier (150..399), not Gilded Spa (>=400)
+        await t.game('setState', { board: b, tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], score: 145, era: 0, heat: 0 });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+      };
+
+      const sampleMarginPatch = () => t.page.evaluate(() => {
+        if (dirty) { draw(performance.now()); dirty = false; }
+        const bgCtx = bgCache.getContext('2d');
+        const w = Math.max(8, Math.min(64, Math.floor(bgCache.width * 0.16)));
+        const h = Math.max(8, Math.min(64, Math.floor(bgCache.height * 0.16)));
+        const d = bgCtx.getImageData(4, Math.floor(bgCache.height * 0.35), w, h).data;
+        const out = [];
+        for (let i = 0; i < d.length; i += 16) out.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+        return out;
+      });
+      const corr = (a, b) => {
+        const n = Math.min(a.length, b.length);
+        let ma = 0, mb = 0;
+        for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+        ma /= n; mb /= n;
+        let num = 0, da = 0, db = 0;
+        for (let i = 0; i < n; i++) { const xa = a[i] - ma, xb = b[i] - mb; num += xa * xb; da += xa * xa; db += xb * xb; }
+        return (da > 0 && db > 0) ? +(num / Math.sqrt(da * db)).toFixed(4) : 0;
+      };
+      const frontierMeta = await t.page.evaluate(() => ({ name: ERAS[1].name, cap: ERAS[1].cap }));
+
+      // --- Run A: Delayed Frontier response that SUCCEEDS ---
+      {
+        let releaseRoute = null;
+        let frontierReqs = 0;
+        const gate = new Promise(r => { releaseRoute = r; });
+        const handler = async route => {
+          frontierReqs++;
+          await gate;
+          await route.continue();
+        };
+        await t.page.route('**/assets/era-frontier.webp', handler);
+        try {
+          await cross150Setup();
+          const fb0 = (await t.game('act', 'art')).fallbackDraws;
+          const ancientPatch = await sampleMarginPatch();
+          const pr = await t.game('act', 'place', 0, 0, 8);
+          t.expect(pr.ok && pr.G === 1, 'Run A: placement crosses 150 into Frontier');
+          await t.page.waitForFunction(() => S.era === 1 && ART.loading > 0, null, { timeout: 5000 });
+          await t.waitFrames(2);
+          const pendingArt = await t.game('act', 'art');
+          const pendingPatch = await sampleMarginPatch();
+          releaseRoute();
+          await t.page.waitForFunction(() => ART.loading === 0 && artReady('era-frontier'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          const settledArt = await t.game('act', 'art');
+          const frontierPatch = await sampleMarginPatch();
+          await t.shot('w4-b03-frontier-ok');
+          // Continue to healthy later era (Gilded Spa)
+          await t.game('setState', { score: 450, era: 2 });
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-gilded-spa'), null, { timeout: 10000 });
+          const laterArt = await t.game('act', 'art');
+          const pendingCorr = corr(ancientPatch, pendingPatch);
+          const settledCorr = corr(ancientPatch, frontierPatch);
+          trace.successRun = { frontierReqs, fb0, pendingCorr, settledCorr, pendingArt, settledArt, laterArt };
+          t.expect(pendingCorr > 0.98, `Run A: delayed Frontier holds decoded Ancient Valley painting while pending (r=${pendingCorr})`);
+          t.equal(pendingArt.fallbackDraws - fb0, 0, 'Run A: zero procedural fallback flash during delayed load');
+          t.equal(settledArt.fallbackDraws - fb0, 0, 'Run A: zero procedural fallback flash after Frontier settles');
+          t.equal(settledArt.paintedEra, 'frontier', 'Run A: settled paintedEra === frontier');
+          t.equal(settledArt.paintedState, 'loaded', 'Run A: settled paintedState === loaded');
+          t.expect(settledCorr < 0.92, `Run A: Frontier painting replaced Ancient Valley on bgCache (r=${settledCorr})`);
+          t.expect(laterArt.residentBackdropCount <= 2, `Run A: <=2 resident backdrops on later era (${laterArt.residentBackdropCount})`);
+        } finally {
+          releaseRoute();
+          await t.page.unroute('**/assets/era-frontier.webp', handler);
+        }
+      }
+
+      // --- Run B: Fresh reload, delayed Frontier response that REJECTS decode ---
+      await t.reload();
+      await t.page.waitForFunction(() => !!window.__game);
+      {
+        let rejectRoute = null;
+        let frontierReqs = 0;
+        const gate = new Promise(r => { rejectRoute = r; });
+        const handler = async route => {
+          frontierReqs++;
+          await gate;
+          await route.fulfill({ status: 200, contentType: 'image/webp', body: Buffer.from('invalid-webp-payload') });
+        };
+        await t.page.route('**/assets/era-frontier.webp', handler);
+        try {
+          await cross150Setup();
+          const fb0 = (await t.game('act', 'art')).fallbackDraws;
+          const ancientPatch = await sampleMarginPatch();
+          const pr = await t.game('act', 'place', 0, 0, 8);
+          t.expect(pr.ok && pr.G === 1, 'Run B: placement crosses 150 into Frontier');
+          await t.page.waitForFunction(() => S.era === 1 && ART.loading > 0, null, { timeout: 5000 });
+          await t.waitFrames(2);
+          const pendingArt = await t.game('act', 'art');
+          const pendingPatch = await sampleMarginPatch();
+          fs.mkdirSync(t.shotDir, { recursive: true });
+          await t.page.screenshot({ path: path.join(t.shotDir, 'w4-b03-frontier-pending.png') });
+          rejectRoute();
+          await t.page.waitForFunction(() => ART.loading === 0 && ART.failed.includes('era-frontier'), null, { timeout: 10000 });
+          await t.waitFrames(3);
+          const settledArt = await t.game('act', 'art');
+          const fallbackPatch = await sampleMarginPatch();
+          await t.shot('w4-b03-frontier-fallback');
+
+          // Confirm zero continuous retry loop over subsequent frames
+          const reqsAtSettle = frontierReqs;
+          const fbAtSettle = settledArt.fallbackDraws;
+          await t.page.evaluate(() => { for (let k = 0; k < 4; k++) draw(performance.now()); });
+          await t.page.waitForTimeout(200);
+          const afterIdleArt = await t.game('act', 'art');
+
+          // Open Fact cards: earned Frontier card must keep caption reachable with ZERO broken button.pic-btn
+          await t.game('scene', 'cards');
+          await t.waitFrames(2);
+          const cardCheck = await t.page.evaluate(() => {
+            const card = document.getElementById('card-era-frontier');
+            const brokenBtn = card ? card.querySelector('button.pic-btn') : null;
+            const ancientBtn = document.querySelector('#card-era-ancient button.pic-btn');
+            const text = card ? card.textContent : '';
+            return {
+              hasCard: !!card,
+              unlocked: !!(card && !card.classList.contains('locked')),
+              hasBrokenBtn: !!brokenBtn,
+              hasCaption: text.includes(ERAS[1].cap),
+              hasTitle: text.includes(ERAS[1].name),
+              hasAncientBtn: !!ancientBtn,
+            };
+          });
+          // Open Lightbox on Ancient Valley and step forward to failed Frontier: caption & fallback work without broken #lb-img
+          await t.page.click('#card-era-ancient button.pic-btn');
+          await t.page.waitForFunction(() => document.getElementById('sc-lightbox').classList.contains('on'));
+          await t.page.click('#lb-next');
+          await t.waitFrames(2);
+          const lbFrontier = await t.page.evaluate(() => {
+            const img = document.getElementById('lb-img');
+            const fb = document.getElementById('lb-fallback');
+            return {
+              title: document.getElementById('lb-title').textContent,
+              cap: document.getElementById('lb-cap').textContent,
+              imgSrc: img.getAttribute('src'),
+              imgVisible: getComputedStyle(img).display !== 'none',
+              fbVisible: !!(fb && !fb.hidden && getComputedStyle(fb).display !== 'none'),
+            };
+          });
+          await t.page.keyboard.press('Escape');
+          await t.waitFrames(1);
+          const backFocusIsAncientBtn = await t.page.evaluate(() => document.activeElement?.closest('#card-era-ancient')?.id === 'card-era-ancient');
+
+          // Return to play and advance to healthy Gilded Spa
+          await t.game('scene', 'game');
+          await t.game('setState', { score: 450, era: 2 });
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-gilded-spa'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          const nextHealthyArt = await t.game('act', 'art');
+          const gildedPatch = await sampleMarginPatch();
+          await t.shot('w4-b03-frontier-next-healthy');
+
+          const pendingCorr = corr(ancientPatch, pendingPatch);
+          const fallbackCorr = corr(ancientPatch, fallbackPatch);
+          const gildedVsFallbackCorr = corr(fallbackPatch, gildedPatch);
+          trace.failedRun = {
+            frontierReqs, reqsAtSettle, fb0, fbAtSettle,
+            pendingCorr, fallbackCorr, gildedVsFallbackCorr,
+            pendingArt, settledArt, afterIdleArt, cardCheck, lbFrontier, backFocusIsAncientBtn, nextHealthyArt,
+          };
+
+          t.expect(pendingCorr > 0.98, `Run B: pending holds Ancient Valley while Frontier request is in flight (r=${pendingCorr})`);
+          t.equal(settledArt.paintedEra, 'frontier', 'Run B: rejected Frontier settles to paintedEra === frontier (never ancient)');
+          t.equal(settledArt.paintedBackdrop, '', 'Run B: rejected Frontier retires prior paintedBackdrop');
+          t.equal(settledArt.paintedState, 'fallback', 'Run B: rejected Frontier settles to paintedState === fallback');
+          t.expect(fallbackCorr < 0.92, `Run B: rejected Frontier bgCache pixels replace Ancient Valley with Frontier fallback (r=${fallbackCorr})`);
+          t.equal(fbAtSettle - fb0, 1, 'Run B: draws Frontier procedural fallback exactly once');
+          t.equal(frontierReqs, reqsAtSettle, 'Run B: zero continuous retry requests for failed Frontier');
+          t.equal(afterIdleArt.fallbackDraws, fbAtSettle, 'Run B: zero repeated fallback draws on subsequent frames');
+          t.equal(cardCheck, { hasCard: true, unlocked: true, hasBrokenBtn: false, hasCaption: true, hasTitle: true, hasAncientBtn: true }, 'Run B: Frontier card keeps caption & title reachable with broken pic-btn retired');
+          t.equal(lbFrontier.title, frontierMeta.name, 'Run B: Lightbox shows Frontier title');
+          t.equal(lbFrontier.cap, frontierMeta.cap, 'Run B: Lightbox keeps exact Frontier caption reachable');
+          t.equal([lbFrontier.imgSrc, lbFrontier.imgVisible, lbFrontier.fbVisible], [null, false, true], 'Run B: Lightbox clears broken #lb-img and renders Frontier fallback canvas');
+          t.equal(backFocusIsAncientBtn, true, 'Run B: closing Lightbox restores focus cleanly to Ancient opener');
+          t.equal([nextHealthyArt.paintedEra, nextHealthyArt.paintedState], ['gilded-spa', 'loaded'], 'Run B: next healthy era (Gilded Spa) decodes and displays its own painting');
+          t.expect(gildedVsFallbackCorr < 0.92, `Run B: Gilded Spa painting replaces Frontier fallback (r=${gildedVsFallbackCorr})`);
+          t.expect(nextHealthyArt.residentBackdropCount <= 2, `Run B: residency returns to <=2 game backdrops (got ${nextHealthyArt.residentBackdropCount})`);
+        } finally {
+          rejectRoute();
+          await t.page.unroute('**/assets/era-frontier.webp', handler);
+        }
+      }
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, `w4-b03-era-failure-frontier-${t.viewport}.json`), JSON.stringify(trace, null, 2));
+    },
+  },
+  {
+    name: 'W3-S3-03 thermal_era_decode_failure: Midcentury delayed & rejected across full and reduced motion settles on Midcentury fallback then recovers on Revival',
+    async run(t) {
+      const trace = { viewport: t.viewport, modes: {} };
+      for (const motionMode of ['full', 'reduced']) {
+        await t.reload();
+        await t.page.waitForFunction(() => !!window.__game);
+        let rejectRoute = null;
+        let midReqs = 0;
+        const gate = new Promise(r => { rejectRoute = r; });
+        const handler = async route => {
+          midReqs++;
+          await gate;
+          await route.fulfill({ status: 200, contentType: 'image/webp', body: Buffer.from('invalid-webp-payload') });
+        };
+        await t.page.route('**/assets/era-midcentury.webp', handler);
+        try {
+          await t.seed(22);
+          await t.game('act', 'setting', 'tipsSeen', true);
+          await t.game('act', 'setting', 'motion', motionMode);
+          await t.game('newGame', { mode: 'classic' });
+          await t.game('act', 'hideToast');
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-ancient'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          // Fixture crossing directly into Midcentury (score >= 2,000, era 4)
+          const b = EMPTY();
+          for (let c = 0; c < 8; c++) b[c] = 1 + (c % 6);
+          b[80] = 1;
+          await t.game('setState', { board: b, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 1995, era: 0, heat: 0, placed: 12, groups: 3 });
+          await t.game('act', 'hideToast');
+          await t.waitFrames(2);
+          const beforeState = await t.state();
+          const pr = await t.game('act', 'place', 0, 0, 8);
+          t.expect(pr.ok && pr.G === 1, `${motionMode}: placement crosses into Midcentury`);
+          await t.page.waitForFunction(() => S.era === 4 && ART.loading > 0, null, { timeout: 5000 });
+          await t.waitFrames(2);
+          const pendingArt = await t.game('act', 'art');
+          rejectRoute();
+          await t.page.waitForFunction(() => ART.loading === 0 && ART.failed.includes('era-midcentury'), null, { timeout: 10000 });
+          await t.waitFrames(3);
+          const failedArt = await t.game('act', 'art');
+          const afterFailState = await t.state();
+          const reqsAfterFail = midReqs;
+          if (motionMode === 'reduced') await t.shot('w4-b03-midcentury-fallback-reduced');
+
+          // Input & save survive cleanly: place second piece on board, verify zero retry loop
+          const pr2 = await t.game('act', 'place', 1, 4, 3);
+          await t.page.waitForTimeout(180);
+          const afterInputArt = await t.game('act', 'art');
+
+          // Advance to healthy Revival (era 5, score >= 3,500)
+          await t.game('setState', { score: 3600, era: 5 });
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-revival'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          const revivalArt = await t.game('act', 'art');
+          if (motionMode === 'reduced') await t.shot('w4-b03-revival-recovered-reduced');
+
+          trace.modes[motionMode] = { beforeState: { score: beforeState.score, placed: beforeState.placed }, afterFailState: { eraId: afterFailState.eraId, score: afterFailState.score, placed: afterFailState.placed }, midReqs, reqsAfterFail, pendingArt, failedArt, afterInputArt, revivalArt };
+
+          t.equal([pendingArt.requestedBackdrop, pendingArt.paintedEra, pendingArt.paintedState], ['era-midcentury', 'ancient', 'pending'], `${motionMode}: pending holds Ancient Valley`);
+          t.equal([failedArt.requestedBackdrop, failedArt.paintedEra, failedArt.paintedBackdrop, failedArt.paintedState], ['era-midcentury', 'midcentury', '', 'fallback'], `${motionMode}: failed Midcentury settles on Midcentury fallback`);
+          t.equal(afterFailState.eraId, 'midcentury', `${motionMode}: caption/era state matches Midcentury`);
+          t.equal(pr2.ok, true, `${motionMode}: gameplay input remains responsive after backdrop failure`);
+          t.equal(midReqs, reqsAfterFail, `${motionMode}: zero retry loop after Midcentury failure`);
+          t.equal(afterInputArt.fallbackDraws, failedArt.fallbackDraws, `${motionMode}: no extra fallback redraw churn`);
+          t.equal([revivalArt.requestedBackdrop, revivalArt.paintedEra, revivalArt.paintedBackdrop, revivalArt.paintedState], ['era-revival', 'revival', 'era-revival', 'loaded'], `${motionMode}: later Revival era displays its own painting`);
+          t.expect(revivalArt.residentBackdropCount <= 2, `${motionMode}: <=2 settled backdrops (${revivalArt.residentBackdropCount})`);
+        } finally {
+          rejectRoute();
+          await t.page.unroute('**/assets/era-midcentury.webp', handler);
+        }
+      }
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, `w4-b03-era-failure-midcentury-${t.viewport}.json`), JSON.stringify(trace, null, 2));
+    },
+  },
 ];

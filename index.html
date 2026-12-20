@@ -590,6 +590,8 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .card .pic-badge{position:absolute;right:6px;bottom:6px;padding:2px 8px;border-radius:999px;background:rgba(8,24,28,.9);color:#F4F2EC;border:1px solid rgba(240,207,117,.55);font-size:.72em;font-weight:700;pointer-events:none}
 .card .pic.locked-pic{display:flex;align-items:center;justify-content:center;background:linear-gradient(155deg,#6E5E48,#4D4132 55%,#342B22);border-bottom:1px dashed var(--color-disabled-border)}
 .card .pic.locked-pic svg{width:100%;height:100%;opacity:.45;color:#E6D7B5}
+.card .pic.fallback-pic{border-bottom:1.5px solid rgba(201,162,63,.45)}
+.card .pic.fallback-pic canvas{width:100%;height:100%;object-fit:cover;display:block}
 .card.locked{opacity:1;background:var(--color-locked-bg);border-style:dashed;border-color:var(--color-disabled-border)}
 .card.locked h4::before{content:"";display:inline-block;width:.82em;height:.82em;margin-right:.35em;vertical-align:-.08em;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7V5a3 3 0 016 0v2h1a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1h1zm2-2v2h2V5a1 1 0 00-2 0z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5 7V5a3 3 0 016 0v2h1a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1h1zm2-2v2h2V5a1 1 0 00-2 0z'/%3E%3C/svg%3E") center/contain no-repeat}
 /* 0-KB full-bleed Era Postcard Lightbox (CD-WF2-01, W6-S2-03) */
@@ -597,6 +599,8 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #sc-lightbox .panel{width:min(860px,100%)}
 .lb-frame{background:#0B1A1E;border:1.5px solid #C9A23F;border-radius:10px;overflow:hidden;margin:0 0 10px;display:flex;align-items:center;justify-content:center;min-height:180px}
 .lb-frame img{display:block;width:auto;max-width:100%;height:auto;max-height:56vh;object-fit:contain}
+.lb-frame .lb-fallback{display:block;width:100%;max-width:100%;height:auto;max-height:56vh;aspect-ratio:16/10}
+.lb-frame .lb-fallback[hidden]{display:none}
 .lb-copy{min-width:0}
 .lb-meta{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 4px}
 .lb-years{font-family:"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;font-style:italic;font-size:.92em;letter-spacing:.06em;color:var(--color-muted)}
@@ -1069,7 +1073,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   <div class="panel">
     <div class="panel-head"><h2 id="lb-title">Era Postcard</h2><button class="btn-close" id="lb-close" type="button" aria-label="Close postcard" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body" data-read-region role="region" aria-label="Era postcard details">
-      <div class="lb-frame"><img id="lb-img" alt=""></div>
+      <div class="lb-frame"><img id="lb-img" alt=""><canvas id="lb-fallback" class="lb-fallback" width="480" height="300" aria-hidden="true" hidden></canvas></div>
       <div class="lb-copy">
         <div class="lb-meta"><span class="lb-years" id="lb-years"></span><span class="lb-badge" id="lb-badge" hidden>Preview</span><span class="lb-pos" id="lb-pos"></span></div>
         <p class="lb-cap" id="lb-cap"></p>
@@ -4437,7 +4441,7 @@ const FONT_SANS = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
 const ART_FILES = ['tile-1', 'tile-2', 'tile-3', 'tile-4', 'tile-5', 'tile-6', 'tile-7', 'tile-8',
   'era-ancient', 'era-frontier', 'era-gilded-spa', 'era-roaring', 'era-midcentury', 'era-revival', 'era-modern', 'title-hero'];
 const BACKDROP_LRU_MAX = 2; // <=2 decoded 1600x1000 backdrops resident in VRAM (~12.2 MB vs 48.8 MB, CD-WF3-01 / W6-S6-01)
-const ART = { on: !/[?&]art=0/.test(location.search), img: {}, decoded: new Set(), lru: [], activeBackdrop: '', lastEraPainted: '', loading: 0, failed: [], fallbackDraws: 0 };
+const ART = { on: !/[?&]art=0/.test(location.search), img: {}, decoded: new Set(), lru: [], activeBackdrop: '', lastEraPainted: '', paintedBackdrop: '', paintedEra: '', paintedState: 'idle', requests: {}, loading: 0, failed: [], fallbackDraws: 0 };
 function isTileArt(name) { return /^tile-/.test(name); }
 function touchBackdrop(name) {
   const i = ART.lru.indexOf(name);
@@ -4452,6 +4456,18 @@ function holdBackdrop() {
     if (n !== 'title-hero' && artReady(n)) return n;
   }
   return artReady('title-hero') ? 'title-hero' : '';
+}
+function activeHoldBackdrop() {
+  const act = ART.activeBackdrop;
+  if (!act || !ART.on || artReady(act) || ART.failed.includes(act)) return '';
+  const im = ART.img[act];
+  return (im && !im.done) ? holdBackdrop() : '';
+}
+function lightboxBackdrop() {
+  if (!UI || !UI.lightbox) return '';
+  const k = UI.lightbox.list[UI.lightbox.pos];
+  const e = ERAS[k];
+  return e ? ('era-' + e.id) : '';
 }
 function evictBackdrops(keepA = '', keepB = '', keepC = '') {
   while (ART.lru.length > BACKDROP_LRU_MAX) {
@@ -4469,33 +4485,60 @@ function evictBackdrops(keepA = '', keepB = '', keepC = '') {
     delete ART.img[victim];
   }
 }
+function markArtFailed(name) {
+  if (!name || !ART_FILES.includes(name)) return;
+  if (!ART.failed.includes(name)) ART.failed.push(name);
+  if (isTileArt(name)) return;
+  const old = ART.img[name];
+  if (old) {
+    old.ok = false;
+    old.failed = true;
+    old.done = true;
+    old.src = '';
+    delete ART.img[name];
+  }
+  const li = ART.lru.indexOf(name);
+  if (li >= 0) ART.lru.splice(li, 1);
+  if (ART.lastEraPainted === name) ART.lastEraPainted = '';
+  bgKey = '';
+  dirty = true;
+  if (typeof syncFailedEraUi === 'function') syncFailedEraUi(name);
+}
 function invalidateTileCode(code) {
   const prefix = code + '|';
   for (const k of spriteCache.keys()) if (k.startsWith(prefix)) spriteCache.delete(k);
 }
 function loadArt(name, critical = true) {
   if (!ART.on || !ART_FILES.includes(name)) return;
+  if (ART.failed.includes(name)) return;
   const tile = isTileArt(name);
   if (!tile) touchBackdrop(name);
   const old = ART.img[name];
   if (old) {
     if (critical && !old.critical && !old.done) { old.critical = true; ART.loading++; }
-    if (!tile) evictBackdrops(name, ART.activeBackdrop, holdBackdrop());
+    if (!tile) evictBackdrops(name, ART.activeBackdrop, activeHoldBackdrop());
     return;
   }
-  if (!tile) evictBackdrops(name, ART.activeBackdrop, holdBackdrop());
-  const im = new Image(); ART.img[name] = im; im.ok = false; im.done = false; im.critical = critical; if (critical) ART.loading++;
+  if (!tile) evictBackdrops(name, ART.activeBackdrop, activeHoldBackdrop());
+  const im = new Image(); ART.img[name] = im; im.ok = false; im.done = false; im.failed = false; im.critical = critical; if (critical) ART.loading++;
+  ART.requests[name] = (ART.requests[name] || 0) + 1;
   im.src = 'assets/' + name + '.webp';
-  im.decode().then(() => { im.ok = true; ART.decoded.add(name); }, () => { if (!ART.failed.includes(name)) ART.failed.push(name); })
+  im.decode().then(() => { if (ART.img[name] === im) { im.ok = true; ART.decoded.add(name); } }, () => { im.failed = true; if (!ART.failed.includes(name)) ART.failed.push(name); })
     .finally(() => {
       im.done = true;
       if (im.critical) ART.loading = Math.max(0, ART.loading - 1);
       if (tile) {
         invalidateTileCode(name.slice(5)); // per-code invalidation eliminates 8x boot thrash (CD-WF3-02)
         if (!tileArtPending() && spriteCache.size < 19) scheduleWarmSprites();
+      } else if (im.ok && ART.img[name] === im) {
+        if (name === ART.activeBackdrop && name !== 'title-hero') ART.lastEraPainted = name;
+        evictBackdrops(ART.activeBackdrop, activeHoldBackdrop(), lightboxBackdrop());
+        bgKey = '';
+      } else if (im.failed) {
+        markArtFailed(name);
+        evictBackdrops(ART.activeBackdrop, activeHoldBackdrop(), lightboxBackdrop());
       } else {
-        if (im.ok && name === ART.activeBackdrop && name !== 'title-hero') ART.lastEraPainted = name;
-        evictBackdrops(ART.activeBackdrop, holdBackdrop());
+        evictBackdrops(ART.activeBackdrop, activeHoldBackdrop(), lightboxBackdrop());
         bgKey = '';
       }
       dirty = true;
@@ -5725,18 +5768,21 @@ function drawPainted(g, im, W, H, fx, fy, zoom = 1, sx = 0.5, sy = 0.5) {
 }
 function ensureBg(id) {
   const name = id === 'title' ? 'title-hero' : 'era-' + id, art = artReady(name);
+  const failed = !ART.on || ART.failed.includes(name);
   ART.activeBackdrop = name;
   if (art) touchBackdrop(name);
-  else loadArt(name);
-  // Hold the previously painted era backdrop while the incoming era WebP decodes (zero fallback flash)
-  const holdPrev = !art ? holdBackdrop() : '';
+  else if (!failed) loadArt(name);
+  const pending = !art && !failed && !!(ART.img[name] && !ART.img[name].done);
+  // Hold the previously painted era backdrop ONLY while decoding is pending; on terminal failure draw the requested era's procedural fallback (CD-WF3-07 / W3-S3-03 / W3-S5-09)
+  const holdPrev = pending ? holdBackdrop() : '';
   const drawName = art ? name : holdPrev;
+  const stateTag = art ? 'loaded' : pending ? 'pending' : 'fallback';
   const land = LAY ? !!LAY.land : (VW > VH * 1.05);
   const side = SAVE.settings.traySide === 'left' ? 'left' : 'right';
   const sl0 = LAY && LAY.slots ? Math.round(LAY.slots[0].x) + ',' + Math.round(LAY.slots[0].y) : '';
   const insKey = (INS.l || 0) + ',' + (INS.r || 0) + ',' + edgeGuard();
   const spAct = (id !== 'title' && S && S.mode === 'springs') ? springsAct(S.springs || 0) : 0;
-  const key = id + '|' + spAct + '|' + VW + 'x' + VH + '|' + DPR + '|' + drawName + '|' + land + '|' + side + '|' + sl0 + '|' + insKey;
+  const key = id + '|' + spAct + '|' + VW + 'x' + VH + '|' + DPR + '|' + drawName + '|' + stateTag + '|' + land + '|' + side + '|' + sl0 + '|' + insKey;
   if (bgKey === key) return;
   bgKey = key;
   const BD = Math.min(DPR, 1.25); // the backdrop is an upscaled painting: no need for full device resolution
@@ -5748,7 +5794,16 @@ function ensureBg(id) {
     const cr = bgCropFor(cropId, land);
     drawPainted(g, ART.img[drawName], VW, VH, cr[0], cr[1], cr[2], cr[3], cr[4]);
     if (id !== 'title' && drawName !== 'title-hero') ART.lastEraPainted = drawName;
-  } else { ART.fallbackDraws++; drawEraBg(g, id, VW, VH); }
+    ART.paintedBackdrop = drawName;
+    ART.paintedEra = cropId;
+    ART.paintedState = art ? 'loaded' : 'pending';
+  } else {
+    ART.fallbackDraws++;
+    drawEraBg(g, id, VW, VH);
+    ART.paintedBackdrop = '';
+    ART.paintedEra = id;
+    ART.paintedState = 'fallback';
+  }
   if (id === 'title') {
     if (!land) { // soft top-edge sky scrim on portrait Title so the logo reads crisply over winter clouds (wf-2:25)
       const ts = g.createLinearGradient(0, 0, 0, VH * 0.22);
@@ -10725,6 +10780,11 @@ function fillOver(silent = false) {
     hero.setAttribute('aria-label', heroPreview
       ? 'Preview ' + heroEra.name + ' painting (unlocks at ' + heroEra.at.toLocaleString('en-US') + ' points in Classic)'
       : 'View ' + heroEra.name + ' postcard full size');
+  } else {
+    hero.style.backgroundImage = '';
+    hero.style.backgroundPosition = '';
+    hero.dataset.era = '';
+    hero.dataset.preview = '';
   }
   const scoreWrap = $('ov-score-wrap'), ovNew = $('ov-new'), trailGoalEl = $('ov-trail-goal');
   const redOver = silent || reducedMotion();
@@ -11142,8 +11202,53 @@ function lightboxStatus(k) {
     spoken: e.name + ' postcard, ' + earnedPos + ' of ' + earnedCount + ' unlocked.',
   };
 }
+let lbRenderSeq = 0;
+function drawEraFallbackCanvas(cvEl, eraKey) {
+  if (!cvEl) return;
+  const g = cvEl.getContext('2d');
+  if (!g) return;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  drawEraBg(g, eraKey, cvEl.width, cvEl.height);
+}
+function makeFallbackPostcardPic(e) {
+  const div = document.createElement('div');
+  div.className = 'pic fallback-pic';
+  div.setAttribute('aria-hidden', 'true');
+  const c = document.createElement('canvas');
+  c.width = 320; c.height = 200;
+  drawEraFallbackCanvas(c, e.id);
+  div.appendChild(c);
+  return div;
+}
+function syncFailedEraUi(eraName) {
+  if (!eraName || !eraName.startsWith('era-')) return;
+  const id = eraName.slice(4);
+  const e = ERAS.find(x => x.id === id);
+  const card = $('card-era-' + id);
+  if (card && e) {
+    const btn = card.querySelector('button.pic-btn');
+    if (btn) {
+      const wasFocused = document.activeElement === btn;
+      btn.replaceWith(makeFallbackPostcardPic(e));
+      if (wasFocused && card.focus) card.focus({ preventScroll: true });
+    }
+  }
+  const hero = $('ov-hero');
+  if (hero && hero.classList.contains('on') && ERAS[+hero.dataset.era]?.id === id) {
+    const wasFocused = document.activeElement === hero;
+    hero.classList.remove('on');
+    hero.style.backgroundImage = '';
+    hero.style.backgroundPosition = '';
+    if (wasFocused && $('b-again') && isVisibleControl($('b-again'))) $('b-again').focus({ preventScroll: true });
+  }
+  if (UI.lightbox) {
+    const cur = ERAS[UI.lightbox.list[UI.lightbox.pos]];
+    if (cur && cur.id === id) renderLightbox();
+  }
+}
 function renderLightbox() {
   const lb = UI.lightbox; if (!lb) return;
+  const seq = ++lbRenderSeq;
   const k = lb.list[lb.pos], st = lightboxStatus(k), e = st.e;
   const eraName = 'era-' + e.id;
   if (ART.on && !ART.failed.includes(eraName)) loadArt(eraName, false);
@@ -11153,17 +11258,33 @@ function renderLightbox() {
   if (badge) { badge.hidden = !st.preview; badge.textContent = 'Preview'; }
   $('lb-pos').textContent = st.posText;
   $('lb-cap').textContent = e.cap;
-  const img = $('lb-img');
+  const img = $('lb-img'), fb = $('lb-fallback');
   img.alt = e.name + ' (' + e.years + ') painted Hot Springs panorama.';
   if (ART.on && !ART.failed.includes(eraName)) {
-    img.onload = () => { const pb = $('sc-lightbox').querySelector('.panel-body'); if (pb) syncScrollCue(pb); };
+    if (fb) fb.hidden = true;
+    img.onload = () => {
+      if (seq !== lbRenderSeq) return;
+      if (fb) fb.hidden = true;
+      img.style.display = '';
+      const pb = $('sc-lightbox').querySelector('.panel-body'); if (pb) syncScrollCue(pb);
+    };
+    img.onerror = () => {
+      if (seq !== lbRenderSeq) return;
+      markArtFailed(eraName);
+    };
     img.src = 'assets/' + eraName + '.webp';
     img.style.display = '';
-    if (img.decode) img.decode().catch(() => {});
+    if (img.decode) img.decode().catch(() => { if (seq === lbRenderSeq && UI.lightbox) markArtFailed(eraName); });
   } else {
     img.onload = null;
+    img.onerror = null;
     img.removeAttribute('src');
     img.style.display = 'none';
+    if (fb) {
+      fb.hidden = false;
+      drawEraFallbackCanvas(fb, e.id);
+    }
+    const pb = $('sc-lightbox').querySelector('.panel-body'); if (pb) syncScrollCue(pb);
   }
   const single = lb.list.length <= 1;
   $('lb-prev').disabled = single;
@@ -12789,11 +12910,13 @@ function eraCardEl(k) {
       img.loading = 'eager';
       img.src = 'assets/' + eraName + '.webp';
       img.style.objectPosition = (ERA_CROP[e.id] || ERA_CROP.ancient).hero;
-      img.addEventListener('error', () => { img.style.display = 'none'; });
+      img.addEventListener('error', () => { markArtFailed(eraName); });
       const badge = document.createElement('span'); badge.className = 'pic-badge'; badge.setAttribute('aria-hidden', 'true'); badge.textContent = 'View';
       btn.append(img, badge);
       btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openLightbox(k, btn); });
       el.appendChild(btn);
+    } else if (ART.on && ART.failed.includes(eraName)) {
+      el.appendChild(makeFallbackPostcardPic(e));
     }
   } else {
     const lp = document.createElement('div'); lp.className = 'pic locked-pic'; lp.setAttribute('aria-hidden', 'true');
@@ -14817,7 +14940,7 @@ window.__game = {
       case 'clearFx': return FX.filter(f => f.type === 'ripple' || f.type === 'beam' || f.type === 'shard').map(f => ({ type: f.type, tint: f.tint || '', flicker: !!f.flicker, plank: !!f.plank }));
       case 'shakes': return FX.filter(f => f.type === 'shake').map(f => ({ dur: f.dur, amp: f.amp }));
       case 'fxList': return FX.filter(f => f.type === 'popup' || f.type === 'banner').map(f => ({ type: f.type, text: f.text, sub: f.sub || '', x: f.x || 0, y: f.y || 0, size: f.size || 0, level: f.level || 0, turn: f.turn ?? null, ac: f.ac ?? null, ar: f.ar ?? null }));
-      case 'art': return { on: ART.on, files: ART_FILES, loaded: [...ART.decoded], residentBackdrops: Object.keys(ART.img).filter(k => !isTileArt(k) && ART.img[k] && ART.img[k].ok), residentBackdropCount: Object.keys(ART.img).filter(k => !isTileArt(k)).length, fallbackDraws: ART.fallbackDraws, failed: ART.failed, loading: ART.loading, water: WATER.on, gl: !!WATER.gl, software: !!WATER.software, autoLite: PERF.autoLite, ripples: WATER.ripples.length };
+      case 'art': return { on: ART.on, files: ART_FILES, loaded: [...ART.decoded], residentBackdrops: Object.keys(ART.img).filter(k => !isTileArt(k) && ART.img[k] && ART.img[k].ok), residentBackdropCount: Object.keys(ART.img).filter(k => !isTileArt(k)).length, requestedBackdrop: ART.activeBackdrop, paintedBackdrop: ART.paintedBackdrop, paintedEra: ART.paintedEra, paintedState: ART.paintedState, requests: { ...ART.requests }, fallbackDraws: ART.fallbackDraws, failed: ART.failed, loading: ART.loading, water: WATER.on, gl: !!WATER.gl, software: !!WATER.software, autoLite: PERF.autoLite, ripples: WATER.ripples.length };
       case 'loadAllArt': ART_FILES.forEach(n => loadArt(n)); return ART.loading;
       case 'perf': return {
         callbacks: PERF.callbacks,
