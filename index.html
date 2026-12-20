@@ -222,7 +222,7 @@ button.primary:active:not(:disabled)>*{transform:translateY(1px)}
 .btn-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;min-width:45px;min-height:45px;padding:0;border-radius:999px;border:2px solid var(--toggle-border);background:var(--color-bg);color:var(--color-text);box-shadow:none}
 .btn-close:hover{border-color:var(--color-primary);color:var(--color-primary)}
 .btn-close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
-.panel-body{position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:5px 6px 12px;scroll-padding-block:10px;scrollbar-width:thin;scrollbar-color:var(--brass-ink) transparent}
+.panel-body{position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:6px 8px 12px;scroll-padding-block:10px;scroll-padding-inline:8px;scrollbar-width:thin;scrollbar-color:var(--brass-ink) transparent}
 .panel-body[data-read-region]{padding:6px 8px 12px}
 .panel-body::-webkit-scrollbar{width:6px;height:6px}
 .panel-body::-webkit-scrollbar-thumb{background:var(--brass-ink);border-radius:999px}
@@ -334,6 +334,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 }
 @media (max-width:380px){
   .screen{padding:max(10px,var(--ins-t,env(safe-area-inset-top))) max(10px,var(--ins-r,env(safe-area-inset-right))) max(10px,var(--ins-b,env(safe-area-inset-bottom))) max(10px,var(--ins-l,env(safe-area-inset-left)))}
+  html.android .screen.overlay{padding-left:max(14px,var(--ins-l,env(safe-area-inset-left)));padding-right:max(14px,var(--ins-r,env(safe-area-inset-right)))}
   .panel{padding:16px}
   .play-cont,.play-other{gap:7px;padding:8px 10px}
   .play-cont svg,.play-other svg{width:18px!important;height:18px!important}
@@ -375,8 +376,15 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   :root.lay-land.big .links button.unread::after{top:1px;right:2px;font-size:9px;padding:1px 4px}
 }
 
-/* Summary */
+/* Summary & modal widths */
+#sc-pause .panel,#sc-confirm .panel{width:min(380px,100%)}
 #sc-over .panel{width:min(420px,100%)}
+#sc-win .panel,#sc-fact .panel{width:min(460px,100%)}
+#sc-settings .panel{width:min(480px,100%)}
+#sc-records .panel{width:min(520px,100%)}
+#sc-help .panel{width:min(640px,100%)}
+#sc-trail .panel{width:min(760px,100%)}
+#sc-cards .panel{width:min(820px,100%)}
 #sc-over #ov-title{margin:0 0 4px}
 .ov-trail-goal{margin:10px 0 6px;padding:10px 12px;border-radius:var(--radius-md);border:2px solid var(--brass-ink);background:var(--color-surface);color:var(--color-text);font-family:var(--font-display);font-weight:700;font-size:1.08em;text-align:center;line-height:1.3}
 .ov-trail-goal[hidden],.big-score[hidden],.newbest[hidden],#ov-era[hidden],.ov-recovery[hidden]{display:none}
@@ -415,15 +423,16 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   #sc-over .ov-hero{height:76px;margin:6px 0 4px}
 }
 @media (max-height:360px){
-  .screen{padding:max(6px,var(--ins-t,env(safe-area-inset-top))) max(12px,var(--ins-r,env(safe-area-inset-right))) max(6px,var(--ins-b,env(safe-area-inset-bottom))) max(12px,var(--ins-l,env(safe-area-inset-left)))}
-  .panel{padding:6px 12px}
-  .panel-head{margin:0 0 4px;padding-bottom:3px}
+  .screen{padding:max(4px,var(--ins-t,env(safe-area-inset-top))) max(12px,var(--ins-r,env(safe-area-inset-right))) max(4px,var(--ins-b,env(safe-area-inset-bottom))) max(12px,var(--ins-l,env(safe-area-inset-left)))}
+  html.android .screen.overlay{padding-left:max(18px,var(--ins-l,env(safe-area-inset-left)));padding-right:max(18px,var(--ins-r,env(safe-area-inset-right)))}
+  .panel{padding:7px 12px}
+  .panel-head{margin:0 0 3px;padding-bottom:3px}
   .panel h2{font-size:1.15em;margin:0 0 4px}
   .panel-foot{margin-top:4px;padding-top:4px;gap:6px}
+  .panel-body .panel-foot{margin-top:10px;padding-top:8px}
   .panel-foot button{padding:4px 10px;font-size:.86em}
-  .cards-tabs{position:static;flex-wrap:nowrap;overflow-x:auto;margin:0 0 6px;padding:0 0 4px}
-  .cards-tabs button{flex:none;white-space:nowrap;padding:4px 10px}
-  #sc-over .panel,#sc-win .panel{padding:6px 12px}
+  .row.col{gap:8px;margin-top:8px}
+  #sc-over .panel,#sc-win .panel{padding:7px 12px}
   #sc-over #ov-title,#sc-win #win-title{font-size:1.12em}
   #sc-over #ov-sub{font-size:.82em;line-height:1.2}
   #sc-over .big-score{font-size:1.75em;margin:0}
@@ -431,6 +440,12 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   #sc-over .ov-recovery{font-size:.78em;margin:2px 0 0}
   :root.big #sc-over #ov-title,:root.big #sc-win #win-title{font-size:1.05em}
   :root.big #sc-over .big-score{font-size:1.5em}
+}
+@media (max-height:360px) and (min-width:560px){
+  #sc-pause .panel,#sc-confirm .panel{width:min(560px,100%)}
+  #sc-over .panel,#sc-win .panel{width:min(760px,100%)}
+  #sc-over .panel-foot button,#sc-win .panel-foot button{flex:1 1 auto;min-width:min-content;padding:4px 10px;font-size:.84em;white-space:nowrap}
+  :root.big #sc-over .panel-foot button,:root.big #sc-win .panel-foot button{padding:4px 8px;font-size:.78em}
 }
 .ov-hero.on{display:block}
 .ov-hero:hover{border-color:#F7CF62}
@@ -492,7 +507,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .levels .done .st{color:var(--color-success)}
 .levels button:disabled .st,.rowstrip button:disabled{color:var(--color-disabled-text)}
 /* Inline-SVG Bathhouse Row skyline: single-row scrollable strip on wide screens, 4-col >=44px grid on phones (CD-WF5-05, S4-06, W6-S2-02) */
-.rowstrip{display:flex;flex-wrap:nowrap;align-items:stretch;gap:5px;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;margin:0 0 12px;padding:8px;border-radius:var(--radius-lg);background:rgba(120,100,60,.12)}
+.rowstrip{display:flex;flex-wrap:nowrap;align-items:stretch;gap:5px;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:8px;-webkit-overflow-scrolling:touch;margin:0 0 12px;padding:8px;border-radius:var(--radius-lg);background:rgba(120,100,60,.12)}
 .rowstrip .end{flex:none;display:flex;align-items:center;font-family:var(--font-display);font-weight:900;color:var(--color-primary);padding:0 4px}
 .rowstrip button{position:relative;flex:1 0 68px;min-width:68px;min-height:62px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;padding:19px 5px 6px;font-size:.78em;text-align:center;line-height:1.15;overflow-wrap:break-word}
 .rowstrip button::before{content:attr(data-num);position:absolute;top:3px;left:5px;font-size:.78em;font-weight:700;color:var(--color-muted);font-variant-numeric:tabular-nums}
@@ -521,9 +536,13 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .winstars .star.lit{opacity:0;animation:starpop 260ms var(--ease-settle) both}
 .win-card-in{animation:rowIn 220ms var(--ease-settle) both}
 /* Lean 27-card Album: All (27) default sticky filter bar + frosted locked teasers + SVG crests (CD-WF1-07, CD-WF5-05, PREC-03) */
-.cards-tabs{position:static;flex:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:0 0 8px;border-bottom:1px solid var(--color-border)}
+.cards-tabs{position:static;flex:none;display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:6px 6px 8px;border-bottom:1px solid var(--color-border)}
 @media (min-width:560px) and (min-height:500px){
-  .cards-tabs{position:sticky;top:-5px;z-index:2;background:var(--panel);margin:-5px 0 10px;padding:5px 0 8px}
+  .cards-tabs{position:sticky;top:-6px;z-index:2;background:var(--panel);margin:-6px 0 10px;padding:6px 6px 8px}
+}
+@media (max-height:360px){
+  .cards-tabs{position:static;flex-wrap:nowrap;overflow-x:auto;margin:0 0 6px;padding:6px 6px 8px;scroll-padding-inline:8px}
+  .cards-tabs button{flex:none;white-space:nowrap;padding:4px 10px}
 }
 .cards-tabs button{flex:1 1 auto;min-height:45px;min-width:45px;padding:6px 10px;font-size:.82em;font-weight:700;border-radius:999px;background:var(--color-bg);color:var(--color-text);border:2px solid var(--color-border)}
 .cards-tabs button[aria-pressed="true"]{background:var(--color-primary);color:var(--color-on-primary);border-color:var(--color-primary)}
@@ -543,6 +562,8 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .card .pic{position:relative;height:82px;margin:-12px -12px 8px;border-radius:4px 4px 0 0;background:#1F5F6B center 60%/cover no-repeat;overflow:hidden}
 .card .pic-btn{display:block;width:calc(100% + 24px);height:88px;min-height:88px;margin:-12px -12px 8px;padding:0;border:none;border-bottom:1.5px solid rgba(201,162,63,.55);border-radius:4px 4px 0 0;background:#1F5F6B;position:relative;overflow:hidden;cursor:pointer}
 .card .pic-btn:hover{border-bottom-color:var(--color-primary)}
+.card .pic-btn:focus-visible,:root.pad-nav .card .pic-btn:focus{outline:3px solid #7ADCC9;outline-offset:-5px}
+.card .pic-btn:focus-visible::after,:root.pad-nav .card .pic-btn:focus::after{content:"";position:absolute;inset:0;pointer-events:none;border:2px solid #08181C;box-shadow:inset 0 0 0 6px rgba(8,24,28,.86);border-radius:4px 4px 0 0}
 .card .pic-btn:active:not(:disabled){transform:none}
 .card .pic-img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 220ms var(--ease-settle)}
 .card .pic-btn:hover .pic-img{transform:scale(1.03)}
@@ -657,6 +678,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   .rowstrip .done{border:2px solid Highlight}
   .rowstrip .done .row-svg{color:Highlight}
   button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,#hud button:focus-visible,#tip button:focus-visible,:root.pad-nav button:focus,:root.pad-nav select:focus,:root.pad-nav input:focus,:root.pad-nav a:focus{outline:3px solid Highlight;outline-offset:2px}
+  .card .pic-btn:focus-visible,:root.pad-nav .card .pic-btn:focus{outline:3px solid Highlight;outline-offset:-5px}
   .panel-body[data-read-region]:focus-visible,:root.pad-nav .panel-body[data-read-region]:focus{outline:3px solid Highlight;outline-offset:-3px}
   #hud button:active:not(:disabled){border-color:Highlight}
 }
@@ -769,7 +791,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 .share-row[hidden]{display:none}
 .score-share{min-height:45px;min-width:140px;padding:8px 18px;border-radius:var(--radius-md);background:var(--color-bg);color:var(--color-primary);border:2px solid var(--color-primary);font-weight:700;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .score-share:hover{background:var(--color-surface)}
-.cal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:0 0 6px;padding:2px}
+.cal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:0 0 6px;padding:6px}
 @media (max-width:499px){.cal{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}}
 .cal button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;min-height:45px;padding:4px 2px;border-radius:6px;border:1.5px solid var(--color-border);background:var(--color-bg);color:var(--color-text);font-size:.78em;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
 .cal button .cal-mark{font-size:.82em;line-height:1;color:var(--color-muted)}
@@ -883,7 +905,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 <button type="button" id="b-reader" hidden title="Open board reader (I)">Board reader</button>
 
 <section class="screen overlay" id="sc-pause" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-  <div class="panel" style="width:min(380px,100%)">
+  <div class="panel">
     <h2 id="pause-title">Paused</h2>
     <div class="panel-body">
       <p class="muted" id="pause-goal" style="margin:0 0 4px"></p>
@@ -901,7 +923,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-title" aria-describedby="cf-body" style="z-index:30">
-  <div class="panel" style="width:min(380px,100%)">
+  <div class="panel">
     <h2 id="cf-title"></h2>
     <div class="panel-body">
       <p id="cf-body" style="margin:0 0 4px"></p>
@@ -933,7 +955,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-win" role="dialog" aria-modal="true" aria-labelledby="win-title">
-  <div class="panel" style="width:min(460px,100%)">
+  <div class="panel">
     <h2 id="win-title">Puzzle solved</h2>
     <div class="panel-body" data-read-region role="region" aria-label="Puzzle result and spring fact">
       <div id="win-stars" class="winstars"></div>
@@ -946,7 +968,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-trail" role="dialog" aria-modal="true" aria-labelledby="trail-title">
-  <div class="panel" style="width:min(760px,100%)">
+  <div class="panel">
     <div class="panel-head"><h2 id="trail-title">Spring Trail</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
       <button type="button" class="primary big" id="b-trail-resume" hidden></button>
@@ -960,7 +982,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-cards" role="dialog" aria-modal="true" aria-labelledby="cards-title">
-  <div class="panel" style="width:min(820px,100%)">
+  <div class="panel">
     <div class="panel-head"><h2 id="cards-title">Fact cards</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
       <div class="cards-tabs" id="cards-tabs" role="group" aria-label="Filter fact cards">
@@ -989,7 +1011,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-records" role="dialog" aria-modal="true" aria-labelledby="rec-title">
-  <div class="panel" style="width:min(520px,100%)">
+  <div class="panel">
     <div class="panel-head"><h2 id="rec-title">Records</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
       <div class="aquifer" id="rec-aquifer">
@@ -1028,7 +1050,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-fact" role="dialog" aria-modal="true" aria-labelledby="fact-title">
-  <div class="panel" style="width:min(460px,100%)">
+  <div class="panel">
     <div class="panel-head"><h2 id="fact-title">Spring fact</h2><button class="btn-close" id="fact-close" type="button" aria-label="Close fact" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body" data-read-region role="region" aria-label="Spring fact details">
       <div class="fact-meta" id="fact-meta"></div>
@@ -1084,7 +1106,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-help" role="dialog" aria-modal="true" aria-labelledby="help-title">
-  <div class="panel" style="width:min(640px,100%)">
+  <div class="panel">
     <div class="panel-head"><h2 id="help-title">How to play</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body" data-read-region role="region" aria-label="How to play instructions">
       <p>Drag a tile piece from the tray onto the 9×9 bathhouse floor. Pieces never rotate. Fill a whole <b>row</b>, <b>column</b> or one of the nine <b>3×3 pools</b> and it clears in a burst of steam.</p>
@@ -1124,7 +1146,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 </section>
 
 <section class="screen overlay" id="sc-settings" role="dialog" aria-modal="true" aria-labelledby="set-title">
-  <div class="panel" style="width:min(480px,100%)">
+  <div class="panel">
     <div class="panel-head"><h2 id="set-title">Settings</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
       <h3 class="set-head">Gameplay</h3>
@@ -4412,6 +4434,53 @@ function syncScrollCue(pb) {
     }
   }
 }
+const SHORT_FOOT_SCREENS = ['sc-settings', 'sc-help', 'sc-cards', 'sc-records', 'sc-trail', 'sc-fact', 'sc-reader'];
+function syncShortPanels() {
+  const compact = VH <= 360;
+  for (const id of SHORT_FOOT_SCREENS) {
+    const sc = $(id);
+    if (!sc) continue;
+    const pan = sc.querySelector('.panel'), pb = sc.querySelector('.panel-body'), foot = sc.querySelector('.panel-foot');
+    if (!pan || !pb || !foot) continue;
+    const inBody = foot.parentElement === pb;
+    if (compact && !inBody) {
+      const ae = foot.contains(document.activeElement) ? document.activeElement : null;
+      pb.appendChild(foot);
+      foot.dataset.inlineFoot = '1';
+      if (ae) { UI.suppressFocusReveal = true; ae.focus({ preventScroll: true }); UI.suppressFocusReveal = false; }
+    } else if (!compact && inBody) {
+      const ae = foot.contains(document.activeElement) ? document.activeElement : null;
+      pan.appendChild(foot);
+      delete foot.dataset.inlineFoot;
+      if (ae) { UI.suppressFocusReveal = true; ae.focus({ preventScroll: true }); UI.suppressFocusReveal = false; }
+    }
+  }
+}
+function revealFocusedControl(el) {
+  if (!el || !el.closest) return;
+  const pb = el.closest('.panel-body');
+  if (!pb || el === pb) return;
+  const pad = 7;
+  const er = el.getBoundingClientRect(), pr = pb.getBoundingClientRect();
+  if (pb.scrollHeight > pb.clientHeight + 1) {
+    let topEdge = pr.top + pad;
+    const tabs = pb.querySelector('.cards-tabs');
+    if (tabs && !tabs.contains(el) && getComputedStyle(tabs).position === 'sticky') {
+      const tr = tabs.getBoundingClientRect();
+      if (tr.bottom > pr.top) topEdge = Math.max(topEdge, tr.bottom + pad);
+    }
+    const botEdge = pr.bottom - pad;
+    if (er.top < topEdge) pb.scrollTop = Math.max(0, pb.scrollTop - (topEdge - er.top));
+    else if (er.bottom > botEdge) pb.scrollTop = Math.min(pb.scrollHeight - pb.clientHeight, pb.scrollTop + (er.bottom - botEdge));
+  }
+  const hAnc = el.closest('.cards-tabs, .rowstrip');
+  if (hAnc && hAnc.scrollWidth > hAnc.clientWidth + 1) {
+    const hr = hAnc.getBoundingClientRect();
+    if (er.left < hr.left + pad) hAnc.scrollLeft = Math.max(0, hAnc.scrollLeft - (hr.left + pad - er.left));
+    else if (er.right > hr.right - pad) hAnc.scrollLeft = Math.min(hAnc.scrollWidth - hAnc.clientWidth, hAnc.scrollLeft + (er.right - (hr.right - pad)));
+  }
+  syncScrollCue(pb);
+}
 function syncAllScrollCues() {
   document.querySelectorAll('.screen.on .panel-body').forEach(syncScrollCue);
 }
@@ -4692,6 +4761,7 @@ function resize(force = false) {
   dirty = true;
   if (spriteCache.size < 19 && !tileArtPending()) scheduleWarmSprites();
   if (typeof syncTickerTimer === 'function') syncTickerTimer();
+  syncShortPanels();
   if (typeof syncAllScrollCues === 'function') { syncAllScrollCues(); requestAnimationFrame(syncAllScrollCues); }
 }
 function warmSprites() { // build strictly 2 canonical mip tiers + 3 un-rotated Tufa overlays (<=19/22 permanent sprites, W3-P-N04 / W6-S6-06)
@@ -11307,24 +11377,30 @@ function showScene(name, restoreEl = null) {
       }
     }
   }
+  syncShortPanels();
   syncAllScrollCues();
   requestAnimationFrame(syncAllScrollCues);
   const applyFocus = () => {
     if (UI.confirm || UI.lightbox || UI.factView || UI.reader || S.scene !== name) return;
-    if (name === 'game') {
-      cv.focus({ preventScroll: true });
-    } else if (SCREENS[name]) {
-      const root = $(SCREENS[name]);
-      if (effectiveRestore && root.contains(effectiveRestore) && isVisibleControl(effectiveRestore)) {
-        effectiveRestore.focus({ preventScroll: true });
-        if (returningFromCards && pb && pb.contains(effectiveRestore)) {
-          const er = effectiveRestore.getBoundingClientRect(), pr = pb.getBoundingClientRect();
-          if (er.top < pr.top + 2 || er.bottom > pr.bottom - 2) {
-            effectiveRestore.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    UI.suppressFocusReveal = true;
+    try {
+      if (name === 'game') {
+        cv.focus({ preventScroll: true });
+      } else if (SCREENS[name]) {
+        const root = $(SCREENS[name]);
+        if (effectiveRestore && root.contains(effectiveRestore) && isVisibleControl(effectiveRestore)) {
+          effectiveRestore.focus({ preventScroll: true });
+          if (returningFromCards && pb && pb.contains(effectiveRestore)) {
+            const er = effectiveRestore.getBoundingClientRect(), pr = pb.getBoundingClientRect();
+            if (er.top < pr.top + 2 || er.bottom > pr.bottom - 2) {
+              effectiveRestore.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+            }
+            syncScrollCue(pb);
           }
-          syncScrollCue(pb);
-        }
-      } else focusFirst(SCREENS[name]);
+        } else focusFirst(SCREENS[name]);
+      }
+    } finally {
+      UI.suppressFocusReveal = false;
     }
   };
   applyFocus();
@@ -12479,7 +12555,10 @@ function setSetting(k, v) {
 }
 
 function wireDom() {
-  document.querySelectorAll('.panel-body').forEach(pb => pb.addEventListener('scroll', () => syncScrollCue(pb), { passive: true }));
+  document.querySelectorAll('.panel-body').forEach(pb => {
+    pb.addEventListener('scroll', () => syncScrollCue(pb), { passive: true });
+    pb.addEventListener('focusin', e => { if (!UI.suppressFocusReveal) revealFocusedControl(e.target); });
+  });
   document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
     audioInit(); sfx('click', { dir: 1 });
     const m = b.dataset.mode;
@@ -13438,7 +13517,9 @@ window.addEventListener('keydown', e => {
       if (list.length) {
         const idx = list.indexOf(document.activeElement);
         e.preventDefault();
-        list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
+        const next = list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)];
+        next.focus({ preventScroll: true });
+        revealFocusedControl(next);
       }
     } else if (!hasMod && !modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-confirm'), k)) {
       e.preventDefault();
@@ -13454,7 +13535,9 @@ window.addEventListener('keydown', e => {
       if (list.length) {
         const idx = list.indexOf(document.activeElement);
         e.preventDefault();
-        list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
+        const next = list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)];
+        next.focus({ preventScroll: true });
+        revealFocusedControl(next);
       }
     } else if (!hasMod && !modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-lightbox'), k)) {
       e.preventDefault();
@@ -13468,7 +13551,9 @@ window.addEventListener('keydown', e => {
       if (list.length) {
         const idx = list.indexOf(document.activeElement);
         e.preventDefault();
-        list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
+        const next = list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)];
+        next.focus({ preventScroll: true });
+        revealFocusedControl(next);
       }
     } else if (!hasMod && !modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-fact'), k)) {
       e.preventDefault();
@@ -13488,7 +13573,9 @@ window.addEventListener('keydown', e => {
       if (list.length) {
         const idx = list.indexOf(document.activeElement);
         e.preventDefault();
-        list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)].focus({ preventScroll: true });
+        const next = list[e.shiftKey ? (idx <= 0 ? list.length - 1 : idx - 1) : (idx < 0 || idx === list.length - 1 ? 0 : idx + 1)];
+        next.focus({ preventScroll: true });
+        revealFocusedControl(next);
       }
       return;
     }
@@ -13529,9 +13616,9 @@ window.addEventListener('keydown', e => {
         const idx = list.indexOf(ae);
         const inside = !!(ae && activeScreenEl.contains(ae));
         if (e.shiftKey) {
-          if (idx === 0 || !inside) { e.preventDefault(); list[list.length - 1].focus({ preventScroll: true }); }
+          if (idx === 0 || !inside) { e.preventDefault(); const t = list[list.length - 1]; t.focus({ preventScroll: true }); revealFocusedControl(t); }
         } else {
-          if (idx === list.length - 1 || !inside) { e.preventDefault(); list[0].focus({ preventScroll: true }); }
+          if (idx === list.length - 1 || !inside) { e.preventDefault(); const t = list[0]; t.focus({ preventScroll: true }); revealFocusedControl(t); }
         }
       }
       return;
@@ -13698,7 +13785,10 @@ function padStep(dir) {
   }
   if (nextEl && nextEl !== el) sfx('step');
   nextEl.focus({ preventScroll: true });
-  if (nextEl !== pb && nextEl.scrollIntoView) nextEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  if (nextEl !== pb) {
+    if (pb && pb.contains(nextEl)) revealFocusedControl(nextEl);
+    else if (nextEl.scrollIntoView) nextEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
 }
 function padSelect(el, sign) {
   const n = el.options.length; if (!n) return;
