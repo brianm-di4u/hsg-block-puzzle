@@ -1088,11 +1088,11 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
     <div class="panel-head"><h2 id="help-title">How to play</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body" data-read-region role="region" aria-label="How to play instructions">
       <p>Drag a tile piece from the tray onto the 9×9 bathhouse floor. Pieces never rotate. Fill a whole <b>row</b>, <b>column</b> or one of the nine <b>3×3 pools</b> and it clears in a burst of steam.</p>
-      <p>Each round deals three pieces. Place all three to get three more. The game ends when none of your pieces fits. A piece that has no room is dimmed in the tray.</p>
+      <p>Each round deals three pieces. Place all three to get three more. Play continues while any remaining piece fits; the game ends when none of your pieces fits. A piece that has no room is dimmed in the tray.</p>
       <h3>Scoring and heat</h3>
       <ul>
         <li>+1 for each tile you place.</li>
-        <li>Clearing 1 group scores 18, 2 at once 72, 3 at once 162 (18 × groups²), times the heat multiplier.</li>
+        <li>Group clear base points are 18 for 1 group, 72 for 2 at once, and 162 for 3 at once (18 × groups² base) — each clear heats the water first, then multiplies the base by the new heat multiplier (from cold 60°F, 1 group pays 23 at ×1.25 and 2 at once pay 108 at ×1.5, separate from placement and empty-board points).</li>
         <li>Every clear heats the water (back-to-back clears warm cool water faster; each opened vent adds +1 heat; dissolving a tufa stone scores +20 × multiplier). Below 102°F cool water takes two dry placements in a row to lose a step in Classic and Daily Soak (Springs cools faster on dry moves — dropping 2 steps from 102°F up — to balance +1 heat per opened vent). Heat multiplies clear points up to ×4 at 143°F, the springs' average temperature (NPS). Reaching 143°F ("Boiling", after William Dunbar's 1804 name: "the boiling springs") grants one dry-placement Boil-Hold grace before cooling begins.</li>
         <li>Empty the whole floor with a clear for a +300 × heat multiplier clear-spring bonus.</li>
       </ul>
@@ -9957,27 +9957,37 @@ function openAwardCards(cardId, fallbackId, openerBtn, linkKey) {
   const focusTarget = (card && card.querySelector('button.pic-btn')) || card || null;
   if (focusTarget && focusTarget.focus) focusTarget.focus({ preventScroll: true });
 }
-// One line on what to try next, picked from how this game went (S3-12, W6-S2-04). Only the game's own rules are quoted.
+// One line on what to try next, tied to the actual final-tray cause and observed state (S3-12, W6-S2-04, W6-S1-02). Only the game's own rules are quoted.
 function overTip() {
   const cooled = S.cooled | 0;
+  const leftTray = (S.tray || []).filter(Boolean);
+  const remCount = leftTray.length;
+  const anyFit = leftTray.some(t => fitsAnywhere(S.board, t.id));
+  const cause = (remCount > 1 && !anyFit
+    ? 'None of your ' + remCount + ' remaining pieces fit'
+    : remCount === 1 && !anyFit
+      ? 'None of your remaining pieces fits (1 left)'
+      : 'None of your remaining pieces fit') + ' — play continues while any remaining piece fits.';
   if (S.mode === 'springs') {
     const activeVents = count(S.board, 8), left = Math.max(0, 47 - (S.springs || 0));
-    if (S.placed < 8) return 'Early Springs losses come from crowded edges. Keep the center open to route lines through vents.';
-    if (S.springs === 0) return 'Open vents by filling their whole row, column, or 3×3 pool — each opened vent adds +1 heat.';
-    if (activeVents >= 4) return 'Too many vents piled up (' + activeVents + ' on board). Build lines straight across active vents to clear space and open them.';
-    if (left <= 11) return 'You reached the Act III surge (' + left + ' vent' + (left === 1 ? '' : 's') + ' left). Pair vents into one clear so the basin stays open.';
-    return 'Aim rows, columns, and 3×3 pools across active vents (' + left + ' left to 47) while keeping room for large pieces.';
+    if (S.springs === 0) return cause + ' In Springs, open vents by filling their row, column, or 3×3 pool — each opened vent adds +1 heat.';
+    if (activeVents >= 4) return cause + ' Active vents (' + activeVents + ' on board) take up room — build rows, columns, or 3×3 pools across them to open them and clear space.';
+    if (left <= 11) {
+      const tactic = left > 1 && activeVents !== 1
+        ? 'Pair active vents into one clear so the basin stays open.'
+        : 'Route one clean row, column, or 3×3 pool through the final vent to finish.';
+      return cause + ' You reached the Act III surge (' + left + ' vent' + (left === 1 ? '' : 's') + ' left). ' + tactic;
+    }
+    return cause + ' Aim rows, columns, and 3×3 pools across active vents (' + left + ' left to 47) while keeping an open pocket for larger shapes.';
   }
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
-    if (S.placed < 8) return 'Early losses come from scattered pieces. Keep the board open and work toward today’s 8 tufa.';
-    if (tufaLeft > 0 && S.groups > 0) return tufaLeft + ' opening tufa remained. Sweeping all 8 earns +150 bonus and +1 heat while opening board space.';
+    if (tufaLeft > 0) return cause + ' ' + tufaLeft + ' opening tufa ' + (tufaLeft === 1 ? 'remains' : 'remain') + ' on the board — sweeping all 8 earns +150 bonus and +1 heat while opening space.';
   }
-  if (S.placed < 8) return 'Early losses come from scattered pieces. Keep the board open and build toward a full row.';
-  if (S.groups > 0 && (S.bestG || 0) <= 1) return 'Try setting up two groups for one piece: 2 at once scores 72, against 18 for a single.';
-  if (cooled >= 6 && S.bestHeat < 6) return 'The water cooled ' + cooled + ' times. Clearing on back-to-back pieces keeps it hot and multiplies your points.';
-  if (S.groups === 0) return 'Nothing cleared this game. Fill a whole row, column or 3×3 pool to clear it.';
-  return 'Keep a gap open for the big pieces: a stranded piece ends the game.';
+  if (S.groups === 0) return cause + ' Nothing cleared this game — fill a full row, column, or 3×3 pool to clear tiles and keep open room.';
+  if (S.groups > 0 && (S.bestG || 0) <= 1) return cause + ' Try setting up two groups with one piece: 2 at once carries a 72 base (4× the 18 single-group base) before heat — from cold 60°F that heats to 108 group points vs 23 for a single.';
+  if (cooled >= 6 && S.bestHeat < 6) return cause + ' The water cooled ' + cooled + ' times — clearing on back-to-back moves heats cool water faster and lifts clear multipliers.';
+  return cause + ' Leave an open 3×3 pool or wide gap for larger shapes, and use a fitting piece to clear space when other wells are blocked.';
 }
 function cancelCountUp() {
   if (UI.countRaf) { cancelAnimationFrame(UI.countRaf); UI.countRaf = 0; }

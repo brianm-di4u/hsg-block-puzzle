@@ -41,7 +41,7 @@ residents who enjoy local history; nothing assumes prior knowledge.
    like tiles. A cell shared by two groups is cleared once.
 5. When all three tray pieces are placed, three new ones are dealt (Trail: the next three from its fixed list).
 6. The game ends when none of the remaining tray pieces fits anywhere on the board (or in Trail/Springs, immediately when the win goal is met).
-7. **Scoring:** +1 per cell placed; clearing `G` groups at once scores `18 × G²` × heat multiplier;
+7. **Scoring:** +1 per cell placed; clearing `G` groups at once has a base of `18 × G²` (18 for 1 group, 72 for 2, 162 for 3), multiplied after heating by the new heat multiplier (from cold 60°F: 23 group points for 1 group at ×1.25, 108 for 2 at ×1.5);
    each dissolved tufa stone scores +20 × heat multiplier (Daily awards +150 bonus and +1 heat for sweeping all 8 opening tufa);
    each opened spring vent scores +40 × heat multiplier and adds +1 heat; emptying the whole board with a clear scores a +300 × heat multiplier "clear spring" bonus.
 8. **Heat & 143°F Boil-Hold:** clearing `G` groups raises heat by `G` (plus +1 per opened vent and +1 on Daily's 8-tufa sweep, max 12); a non-clearing placement lowers heat by 1, except at peak `143°F` (`heat === 12`) where **Boil-Hold** preserves Boiling for 1 non-clearing placement before cooling. Multiplier = `1 + 0.25 × heat` (×1 to ×4). The meter shows `60°F + heat × 83/12`, reaching `143°F` at max ("Boiling").

@@ -67,10 +67,10 @@ Cell codes: `0` empty, `1–6` tile colors (each with a fixed glaze and pressed 
 - `findClears(board)`: returns the full rows, columns and 3×3 boxes (any non-zero cell counts as full).
   Overlapping groups share cells; a cell is cleared once.
 - **Turn resolution order (`applyMove`)**:
-  `place → count cells → findClears → score → clear cells → update heat (with Boil-Hold) → update Classic era / Springs act → check goalMet (immediate Trail/Springs 47-vent win BEFORE spawning/dealing) → if tray empty: dealTray + spawnVent (Springs, strictly on empty cells) → checkEnd (!anyFit)`.
+  `place → count cells → findClears → clear cells → update heat (with Boil-Hold) → score (post-heat multiplier) → update Classic era / Springs act → check goalMet (immediate Trail/Springs 47-vent win BEFORE spawning/dealing) → if tray empty: dealTray + spawnVent (Springs, strictly on empty cells) → checkEnd (!anyFit)`.
 - **Scoring** (all integer, strictly accounted in `ptsPlace + ptsClear + ptsBonus === score`):
   - placement: +1 per cell placed;
-  - clears: `18 × G²` for `G` groups at once, times the heat multiplier;
+  - clears: `18 × G²` base for `G` groups at once (18 for 1, 72 for 2, 162 for 3), multiplied after heating by the new heat multiplier (cold 60°F yields 23 for 1 group at ×1.25 and 108 for 2 at ×1.5);
   - **tufa stones**: +20 × multiplier per tufa stone cleared (Daily Soak adds +150 bonus and +1 heat when all 8 opening tufa dissolve);
   - **spring vents**: +40 × multiplier per vent opened (and `springs += 1`, `+1` heat);
   - **clear spring**: board fully empty after a clear: +300 × multiplier.

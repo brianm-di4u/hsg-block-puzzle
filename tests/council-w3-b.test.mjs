@@ -420,11 +420,14 @@ export const tests = [
         await t.waitFrames(2);
         return t.page.textContent('#ov-tip');
       };
-      t.expect((await tipFor({ placed: 3, groups: 0 })).startsWith('Early losses'), 'a very short game: keep the board open');
-      t.expect((await tipFor({ placed: 40, groups: 6, bestG: 1, cooled: 0 })).includes('2 at once scores 72'), 'only single clears: try for two at once');
+      const shortZero = await tipFor({ placed: 3, groups: 0 });
+      t.expect(/None of your 2 remaining pieces fit/i.test(shortZero) && /Nothing cleared/.test(shortZero) && !/scattered pieces/i.test(shortZero), 'a short zero-clear game states the no-fit cause without diagnosing scattered pieces: ' + shortZero);
+      const singleOnly = await tipFor({ placed: 40, groups: 6, bestG: 1, cooled: 0 });
+      t.expect(singleOnly.includes('72 base') && singleOnly.includes('18 single-group base') && singleOnly.includes('108 group points vs 23'), 'only single clears: explicitly distinguishes 72/18 base vs cold heated 108/23: ' + singleOnly);
       const cool = await tipFor({ placed: 40, groups: 6, bestG: 2, cooled: 9, bestHeat: 3 });
       t.expect(cool.includes('cooled 9 times'), 'the water kept cooling: ' + cool);
-      t.expect((await tipFor({ placed: 40, groups: 0, bestG: 0 })).startsWith('Nothing cleared'), 'no clears at all');
+      const zero40 = await tipFor({ placed: 40, groups: 0, bestG: 0 });
+      t.expect(/None of your 2 remaining pieces fit/i.test(zero40) && zero40.includes('Nothing cleared'), 'no clears at all states cause and zero clears: ' + zero40);
     },
   },
 
