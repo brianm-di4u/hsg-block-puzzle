@@ -97,6 +97,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,:r
 #hud button:focus-visible,#tip button:focus-visible,:root.pad-nav #hud button:focus,:root.pad-nav #tip button:focus{outline:3px solid #7ADCC9;outline-offset:2px;box-shadow:0 0 0 7px #08181C}
 button:disabled{opacity:1;background:var(--color-disabled-bg);color:var(--color-disabled-text);border-color:var(--color-disabled-border);border-style:dashed;cursor:not-allowed}
 button.primary{background:var(--color-primary) linear-gradient(rgba(255,255,255,.16),rgba(0,0,0,.14));color:var(--color-on-primary);border-color:var(--color-primary);font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 3px 0 rgba(0,0,0,.28)}
+button.primary:disabled{background:var(--color-disabled-bg);color:var(--color-disabled-text);border-color:var(--color-disabled-border);border-style:dashed;font-weight:400;box-shadow:none;cursor:not-allowed}
 button.primary>*{transition:transform var(--dur-tap) var(--ease-press)}
 button.primary:active:not(:disabled){transform:none;box-shadow:inset 0 2px 0 rgba(0,0,0,.26),0 1px 0 rgba(0,0,0,.28)}
 button.primary:active:not(:disabled)>*{transform:translateY(1px)}

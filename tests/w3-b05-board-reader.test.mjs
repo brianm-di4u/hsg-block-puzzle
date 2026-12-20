@@ -66,6 +66,44 @@ async function readLiveAfter(page, fn) {
   return page.evaluate(() => document.getElementById('live').textContent.trim());
 }
 
+async function readConfirmStyle(page) {
+  return page.evaluate(() => {
+    const resolveColor = (prop) => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${prop})`;
+      document.body.appendChild(probe);
+      const val = getComputedStyle(probe).color;
+      probe.remove();
+      return val;
+    };
+    const styleOf = (el) => {
+      const cs = getComputedStyle(el);
+      return {
+        disabled: !!el.disabled,
+        bg: cs.backgroundColor,
+        bgImg: cs.backgroundImage,
+        color: cs.color,
+        borderColor: cs.borderTopColor,
+        borderStyle: cs.borderTopStyle,
+        boxShadow: cs.boxShadow,
+        fontWeight: cs.fontWeight,
+        cursor: cs.cursor,
+      };
+    };
+    return {
+      confirm: styleOf($('rd-confirm')),
+      cancel: styleOf($('rd-cancel')),
+      tokens: {
+        disabledBg: resolveColor('--color-disabled-bg'),
+        disabledText: resolveColor('--color-disabled-text'),
+        disabledBorder: resolveColor('--color-disabled-border'),
+        primary: resolveColor('--color-primary'),
+        onPrimary: resolveColor('--color-on-primary'),
+      },
+    };
+  });
+}
+
 async function snapshotReader(page) {
   return page.evaluate(() => {
     const sc = $('sc-reader');
@@ -195,6 +233,7 @@ export const tests = [
       t.expect(/6 pieces left \(3 in tray, 3 up next\)/i.test(snapCanon.supply),
         'supply reports 6 pieces (3 in tray, 3 up next): ' + snapCanon.supply);
       t.equal([snapCanon.hint, snapCanon.hintsUsed], [null, 0], 'board reader triggers no solver');
+      await saveShot(t, 'w5-s5-04-valley-top-disabled');
 
       // Recover ALL 81 cells from the 9 row strings in #rd-rows and compare to S.board!
       const parsedCanon = parseRowsToBoard(snapCanon.rows);
@@ -239,8 +278,18 @@ export const tests = [
       t.equal(parseRowsToBoard(spokenRows), normalizeBoardKinds(snapCanon.board),
         'row-by-row spoken navigation recovers all 81 cells exactly');
 
-      // Check WCAG contrast & >=44px touch targets in BOTH Light and Dark themes + capture visual evidence
+      // Check WCAG contrast, disabled #rd-confirm styling & >=44px touch targets in BOTH Light and Dark themes + capture visual evidence
       await t.contrastReport({ fail: true, selector: '#sc-reader *', fallbackBg: [242, 239, 232] });
+      const disLight = await readConfirmStyle(p);
+      trace.checks.confirmDisabledLight = disLight;
+      t.equal(
+        [disLight.confirm.disabled, disLight.confirm.bg, disLight.confirm.bgImg, disLight.confirm.color, disLight.confirm.borderColor, disLight.confirm.borderStyle, disLight.confirm.boxShadow, disLight.confirm.fontWeight, disLight.confirm.cursor],
+        [true, disLight.tokens.disabledBg, 'none', disLight.tokens.disabledText, disLight.tokens.disabledBorder, 'dashed', 'none', '400', 'not-allowed'],
+        'Light theme: disabled #rd-confirm uses flat dashed disabled tokens without primary fill or 3D shadow');
+      t.equal(
+        [disLight.confirm.bg, disLight.confirm.color, disLight.confirm.borderStyle, disLight.confirm.boxShadow],
+        [disLight.cancel.bg, disLight.cancel.color, disLight.cancel.borderStyle, disLight.cancel.boxShadow],
+        'Light theme: disabled #rd-confirm matches sibling disabled #rd-cancel');
       await saveShot(t, 'w5-s5-04-reader-light');
       const smallBtns = await p.evaluate(() => [...document.querySelectorAll('#sc-reader button')]
         .filter(b => b.getClientRects().length > 0)
@@ -252,6 +301,16 @@ export const tests = [
       await t.game('act', 'setting', 'theme', 'dark');
       await t.waitFrames(2);
       await t.contrastReport({ fail: true, selector: '#sc-reader *', fallbackBg: [24, 35, 38] });
+      const disDark = await readConfirmStyle(p);
+      trace.checks.confirmDisabledDark = disDark;
+      t.equal(
+        [disDark.confirm.disabled, disDark.confirm.bg, disDark.confirm.bgImg, disDark.confirm.color, disDark.confirm.borderColor, disDark.confirm.borderStyle, disDark.confirm.boxShadow, disDark.confirm.fontWeight, disDark.confirm.cursor],
+        [true, disDark.tokens.disabledBg, 'none', disDark.tokens.disabledText, disDark.tokens.disabledBorder, 'dashed', 'none', '400', 'not-allowed'],
+        'Dark theme: disabled #rd-confirm uses flat dashed disabled tokens without primary fill or 3D shadow');
+      t.equal(
+        [disDark.confirm.bg, disDark.confirm.color, disDark.confirm.borderStyle, disDark.confirm.boxShadow],
+        [disDark.cancel.bg, disDark.cancel.color, disDark.cancel.borderStyle, disDark.cancel.boxShadow],
+        'Dark theme: disabled #rd-confirm matches sibling disabled #rd-cancel');
       await saveShot(t, 'w5-s5-04-reader-dark');
       await t.game('act', 'setting', 'theme', 'light');
 
@@ -483,7 +542,31 @@ export const tests = [
       t.expect(/Row 1, column 1: empty, aimed, clears in row 1 and column 1\./.test(snapCrossing.cells[0].label),
         'cell (1,1) label identifies aim & clearing groups: ' + snapCrossing.cells[0].label);
       t.equal(snapCrossing.actions.confirmDis, false, 'Confirm placement enabled for valid crossing preview');
+      await t.game('act', 'setting', 'theme', 'light');
+      await t.waitFrames(2);
+      const enLight = await readConfirmStyle(p);
+      trace.confirmEnabledLight = enLight;
+      t.equal(
+        [enLight.confirm.disabled, enLight.confirm.bg, enLight.confirm.color, enLight.confirm.borderStyle, enLight.confirm.fontWeight],
+        [false, enLight.tokens.primary, enLight.tokens.onPrimary, 'solid', '700'],
+        'Light theme: enabled #rd-confirm renders with primary fill, primary text, solid border, and bold weight');
+      t.expect(enLight.confirm.bgImg !== 'none' && enLight.confirm.boxShadow !== 'none',
+        'Light theme: enabled #rd-confirm retains primary gradient and raised 3D shadow');
       await saveShot(t, 'w5-s5-04-crossing-reader');
+
+      await t.game('act', 'setting', 'theme', 'dark');
+      await t.waitFrames(2);
+      const enDark = await readConfirmStyle(p);
+      trace.confirmEnabledDark = enDark;
+      t.equal(
+        [enDark.confirm.disabled, enDark.confirm.bg, enDark.confirm.color, enDark.confirm.borderStyle, enDark.confirm.fontWeight],
+        [false, enDark.tokens.primary, enDark.tokens.onPrimary, 'solid', '700'],
+        'Dark theme: enabled #rd-confirm renders with primary fill, primary text, solid border, and bold weight');
+      t.expect(enDark.confirm.bgImg !== 'none' && enDark.confirm.boxShadow !== 'none',
+        'Dark theme: enabled #rd-confirm retains primary gradient and raised 3D shadow');
+      await saveShot(t, 'w5-s5-04-crossing-reader-dark');
+      await t.game('act', 'setting', 'theme', 'light');
+      await t.waitFrames(2);
 
       // 3. Cancel via #rd-cancel -> costs NOTHING!
       const beforeCancel = await p.evaluate(() => ({
@@ -510,6 +593,17 @@ export const tests = [
       trace.afterCancel = afterCancel;
       t.equal([afterCancel.sel, afterCancel.ghost, afterCancel.confirmDis, afterCancel.cancelDis],
         [-1, null, true, true], 'cancel clears selection & ghost and disables confirm/cancel');
+      const disAfterCancel = await readConfirmStyle(p);
+      t.equal(
+        [disAfterCancel.confirm.bg, disAfterCancel.confirm.bgImg, disAfterCancel.confirm.color, disAfterCancel.confirm.borderStyle, disAfterCancel.confirm.boxShadow],
+        [disAfterCancel.tokens.disabledBg, 'none', disAfterCancel.tokens.disabledText, 'dashed', 'none'],
+        'after cancel, #rd-confirm returns immediately to flat dashed disabled styling');
+      await saveShot(t, 'w5-s5-04-confirm-disabled-light');
+      await t.game('act', 'setting', 'theme', 'dark');
+      await t.waitFrames(2);
+      await saveShot(t, 'w5-s5-04-confirm-disabled-dark');
+      await t.game('act', 'setting', 'theme', 'light');
+      await t.waitFrames(2);
       t.equal(
         { filled: afterCancel.filled, score: afterCancel.score, groups: afterCancel.groups, placed: afterCancel.placed, undoLeft: afterCancel.undoLeft, tray: afterCancel.tray },
         beforeCancel,
