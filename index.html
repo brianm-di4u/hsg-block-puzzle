@@ -2681,7 +2681,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], turnTimers: [], warnTimer: 0, lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endGoalsEarned: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], endTimerMeta: [], turnTimers: [], warnTimer: 0, vibEndsAt: 0, vibOwner: '', lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -3241,9 +3241,21 @@ function playCue(name, o, t) {
 // Haptics: unified non-clobbering clearing-drop pattern [10, 35, 18, ...] (OQ-WF4-01 / OQ-WF6-03), o.at-aligned cancellable
 // over/win vibration, 4 ms clearLock detent (CD-WF4-02), and blocked-drop pulse. Off when Vibration off or reduced motion.
 const canVibrate = () => typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-function buzz(pattern) {
+function buzz(pattern, owner = 'ui') {
+  if (!SAVE.settings.haptics || !canVibrate() || reducedMotion() || document.hidden || PORTAL.open) return;
+  try {
+    const dur = Array.isArray(pattern) ? pattern.reduce((a, b) => a + (Number(b) || 0), 0) : (Number(pattern) || 0);
+    navigator.vibrate(pattern);
+    if (dur > 0) { UI.vibEndsAt = performance.now() + dur; UI.vibOwner = owner; }
+    else { UI.vibEndsAt = 0; UI.vibOwner = ''; }
+  } catch (e) { /* haptics are optional */ }
+}
+function cancelOwnedVibration(owner) {
+  if (!UI.vibOwner || UI.vibOwner !== owner || performance.now() >= UI.vibEndsAt) return;
+  UI.vibEndsAt = 0;
+  UI.vibOwner = '';
   if (!SAVE.settings.haptics || !canVibrate() || reducedMotion()) return;
-  try { navigator.vibrate(pattern); } catch (e) { /* haptics are optional */ }
+  try { navigator.vibrate(0); } catch (e) { /* haptics are optional */ }
 }
 function hapticFor(name, o) {
   if (o.soft || o.skipHaptic) return;
@@ -3252,19 +3264,23 @@ function hapticFor(name, o) {
       const p = [10, 35];
       for (let k = 0; k < Math.min(4, o.clearingG); k++) p.push(18, 30);
       p.pop();
-      buzz(p);
-    } else buzz(10);
+      buzz(p, 'turn');
+    } else buzz(10, 'turn');
   } else if (name === 'clear') {
-    const p = []; for (let k = 0; k < Math.min(4, o.G || 1); k++) p.push(18, 30); p.pop(); buzz(p);
-  } else if (name === 'invalid') buzz([12, 40, 12]);
-  else if (name === 'clearLock') buzz(4);
+    const p = []; for (let k = 0; k < Math.min(4, o.G || 1); k++) p.push(18, 30); p.pop(); buzz(p, 'turn');
+  } else if (name === 'invalid') buzz([12, 40, 12], 'ui');
+  else if (name === 'clearLock') buzz(4, 'ui');
   else if (name === 'over' || name === 'win') {
     const pat = name === 'over' ? 25 : [16, 45, 22, 45, 32];
     const delayMs = Math.round((o.at || 0) * 1000);
+    const rid = UI.resultId;
     if (delayMs > 0) {
-      const tok = AU.runToken;
-      UI.endTimers.push(setTimeout(() => { if (S.over && AU.runToken === tok) buzz(pat); }, delayMs));
-    } else buzz(pat);
+      scheduleEndTimer('haptic', rid, () => {
+        if (!document.hidden && !PORTAL.open && UI.pausedAt == null && (S.scene === 'game' || S.scene === 'over' || S.scene === 'win')) buzz(pat, 'end');
+      }, delayMs);
+    } else if (!document.hidden && !PORTAL.open && UI.pausedAt == null) {
+      buzz(pat, 'end');
+    }
   }
 }
 // The last cues asked for, whether or not they were heard (sound off, no context yet): for the test hook.
@@ -3309,13 +3325,40 @@ function fadeGainNodes(list) {
     } catch (_) {}
   }
 }
-// Cancel any scheduled end-of-game audio cues (GainNodes + best/card/haptic timers) on Post-Loss Undo or reset (W6-S5-01 / W6-S5-02).
+function scheduleEndTimer(kind, rid, fn, delayMs) {
+  const tok = AU.runToken;
+  const entry = { id: 0, kind, rid: rid || 0 };
+  entry.id = setTimeout(() => {
+    const mIdx = UI.endTimerMeta.indexOf(entry);
+    if (mIdx >= 0) UI.endTimerMeta.splice(mIdx, 1);
+    const tIdx = UI.endTimers.indexOf(entry.id);
+    if (tIdx >= 0) UI.endTimers.splice(tIdx, 1);
+    if (!S.over || AU.runToken !== tok || (entry.rid && UI.resultId !== entry.rid)) return;
+    fn();
+  }, Math.max(0, delayMs | 0));
+  UI.endTimers.push(entry.id);
+  UI.endTimerMeta.push(entry);
+  return entry.id;
+}
+function cancelEndAudioTimers() {
+  for (let i = UI.endTimerMeta.length - 1; i >= 0; i--) {
+    const entry = UI.endTimerMeta[i];
+    if (entry.kind !== 'audio') continue;
+    clearTimeout(entry.id);
+    UI.endTimerMeta.splice(i, 1);
+    const tIdx = UI.endTimers.indexOf(entry.id);
+    if (tIdx >= 0) UI.endTimers.splice(tIdx, 1);
+  }
+}
+// Cancel any scheduled end-of-game audio cues (GainNodes + best/card/ach/haptic timers) on exit, detour, hide, Post-Loss Undo or reset (W6-S5-01 / W4-S4-02).
 function cancelEndCues() {
   AU.runToken++;
   for (let i = 0; i < UI.endTimers.length; i++) clearTimeout(UI.endTimers[i]);
   UI.endTimers.length = 0;
+  UI.endTimerMeta.length = 0;
   fadeGainNodes(AU.endCues);
   fadeGainNodes(AU.eraCues);
+  cancelOwnedVibration('end');
   if (AU.ctx && AU.duck) {
     try {
       const t = AU.ctx.currentTime, g = AU.duck.gain;
@@ -3396,6 +3439,9 @@ function sfx(name, o = {}) {
     const isEnd = name === 'over' || name === 'win' || name === 'trailStar' || name === 'best' || name === 'card' || (name === 'ach' && S.over);
     if ((name === 'over' || name === 'win') && delaySec > 0 && AU.duck) duckTails(baseStart, start);
     const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend, start);
+    const owner = isEnd ? 'end' : name === 'warn' ? 'warn' : name === 'era' ? 'era' : UI_CUES.has(name) ? 'ui' : 'turn';
+    bus.inNode._owner = owner;
+    bus.inNode._resultId = isEnd ? (UI.resultId || 0) : 0;
     const trackList = isEnd ? AU.endCues : name === 'warn' ? AU.warnCues : name === 'era' ? AU.eraCues : UI_CUES.has(name) ? AU.uiCues : AU.turnCues;
     if (trackList) trackList.push(bus.inNode);
     const prevBus = CUE_BUS;
@@ -8312,7 +8358,7 @@ function failSafe() {
     if (UI.confirm) { UI.confirm = null; $('sc-confirm').classList.remove('on'); syncInertness(); }
     if (UI.tip) { clearTimeout(UI.tip.timer); UI.tip = null; tipRender(); }
     clearModePulse();
-    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0; FX.length = 0;
+    UI.sel = -1; UI.ghost = null; UI.drag = null; UI.hint = null; clearHintExpireTimer(); UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.heatAnim = null; UI.scoreAnim = null; UI.heatPulseAt = 0; UI.resultId = 0; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; FX.length = 0;
     S = freshGame('classic'); S.scene = 'game';
     UI.doomed = trayFitState().doomed;
     audioPressure();
@@ -8865,7 +8911,7 @@ function newGame(opts = {}) {
   S = Object.assign(g, { scene: 'game' });
   retireSpeech();
   clearHintExpireTimer();
-  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
+  UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.dealCache = null; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; UI.inviteSlot = (!kept && mode === 'classic' && SAVE.stats.games === 0) ? 0 : -1; UI.touchTapCount = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); UI.hint = null; UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
   syncGauges(true);
   if (mode === 'classic') {
     SAVE.resume = null;
@@ -9034,6 +9080,7 @@ function doPlace(slot, r, c) {
   const prevEra = S.era;
   const res = applyMove(S, slot, r, c);
   if (!res.ok) { sfx('invalid'); return res; }
+  UI.endGoalsEarned = 0;
   cancelWarn();
   snap._move = { slot, id: res.id, r, c };
   S.undoStack.push(snap);
@@ -9323,7 +9370,7 @@ function doUndo() {
   cancelCountUp();
   UI.hint = null;
   clearHintExpireTimer();
-  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0;
   syncPortalControls();
   const prevHeat = S.heat;
   const snap = S.undoStack.pop();
@@ -9448,7 +9495,7 @@ function earn(id, at = 0, staged = false, quiet = false) {
   SAVE.ach[id] = todayStr();
   if (!staged) persist();
   (UI.earned = UI.earned || []).push(g[1]);
-  if (S && S.scene === 'game') {
+  if (S && S.scene === 'game' && !S.over) {
     goalQueue.push(g);
     if (!goalBusy && !teachesHeat()) showGoalToast();
   }
@@ -9467,7 +9514,10 @@ function goalsOnPlace(res) {
     if (S.era >= 2 && earn('gilded-spa', 0.48, false, true)) earned++;
     if (S.era >= 6 && earn('modern-spa-city', 0.48, false, true)) earned++;
   }
-  if (earned > 0) sfx('ach', { at: 0.48 });
+  if (earned > 0) {
+    if (S.over) UI.endGoalsEarned = (UI.endGoalsEarned || 0) + earned;
+    else sfx('ach', { at: 0.48 });
+  }
 }
 function goalsOnEnd(boiledNow = false) {
   let earned = 0;
@@ -9483,7 +9533,7 @@ function goalsOnEnd(boiledNow = false) {
     if (run >= 7 && earn('week-at-springs', 0.9, true, true)) earned++;
   }
   if (S.mode !== 'trail' && SAVE.stats.lines >= 440 && earn('four-thousand-years', 0.9, true, true)) earned++;
-  if (earned > 0) sfx('ach', { at: 0.9 });
+  if (earned > 0) UI.endGoalsEarned = (UI.endGoalsEarned || 0) + earned;
 }
 function addDays(day, n) { const [y, m, d] = day.split('-').map(Number); return todayStr(new Date(y, m - 1, d + n)); }
 function dailyDays() { return new Set([...SAVE.daily.played, ...Object.keys(SAVE.best.daily)]); }
@@ -9653,7 +9703,7 @@ function endGame(res) {
   clearHintExpireTimer();
   cancelWarn();
   fadeGainNodes(AU.eraCues);
-  UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = performance.now();
+  UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = performance.now();
   SAVE_STORE.refreshAwards();
   const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
@@ -9869,13 +9919,20 @@ function fillOver(silent = false) {
     else ovNew.style.removeProperty('--shine-delay');
     if (!silent && S.over && UI.resultId && UI.overRewardsPlayedId !== UI.resultId) {
       UI.overRewardsPlayedId = UI.resultId;
-      const rid = UI.resultId, endTok = AU.runToken;
-      const wantBest = !!UI.newBest;
-      const wantCard = !!(UI.newCards && UI.newCards.length);
-      const afterTagMs = Math.max(0, ((UI.endStartedAt || 0) + 650) - performance.now());
-      const bestDelay = Math.max(countDur > 0 ? Math.round(countDur) : 120, Math.round(afterTagMs));
-      if (wantBest) UI.endTimers.push(setTimeout(() => { if (S.over && S.scene === 'over' && UI.resultId === rid && AU.runToken === endTok) sfx('best'); }, bestDelay));
-      if (wantCard) UI.endTimers.push(setTimeout(() => { if (S.over && S.scene === 'over' && UI.resultId === rid && AU.runToken === endTok) sfx('card'); }, wantBest ? bestDelay + 650 : Math.max(240, Math.round(afterTagMs + 50))));
+      if (SAVE.settings.sound && SAVE.settings.sfx && !document.hidden && !PORTAL.open) {
+        const rid = UI.resultId;
+        const wantBest = !!UI.newBest;
+        const wantCard = !!(UI.newCards && UI.newCards.length);
+        const wantEndAch = (UI.endGoalsEarned || 0) > 0 && !!(UI.earned && UI.earned.length);
+        const afterTagMs = Math.max(0, ((UI.endStartedAt || 0) + 650) - performance.now());
+        const bestDelay = Math.max(countDur > 0 ? Math.round(countDur) : 120, Math.round(afterTagMs));
+        const cardDelay = wantBest ? bestDelay + 650 : Math.max(240, Math.round(afterTagMs + 50));
+        const achDelay = wantCard ? cardDelay + 550 : wantBest ? bestDelay + 650 : Math.max(240, Math.round(afterTagMs + 50));
+        const canSoundOver = () => S.scene === 'over' && !document.hidden && !PORTAL.open && !UI.lightbox && SAVE.settings.sound && SAVE.settings.sfx;
+        if (wantBest) scheduleEndTimer('audio', rid, () => { if (canSoundOver()) sfx('best'); }, bestDelay);
+        if (wantCard) scheduleEndTimer('audio', rid, () => { if (canSoundOver()) sfx('card'); }, cardDelay);
+        if (wantEndAch) scheduleEndTimer('audio', rid, () => { if (canSoundOver()) sfx('ach'); }, achDelay);
+      }
     }
   }
   let rows;
@@ -10157,11 +10214,13 @@ function showWinTrail() {
     }
     stEl.appendChild(sp);
   }
-  if (playStars && w.first && CARDS[S.level]) {
-    const rid = UI.resultId, endTok = AU.runToken;
+  if (playStars && w.first && CARDS[S.level] && SAVE.settings.sound && SAVE.settings.sfx && !document.hidden && !PORTAL.open) {
+    const rid = UI.resultId;
     const afterTagMs = Math.max(0, ((UI.endStartedAt || 0) + 650) - performance.now());
     const cardDelay = Math.max(w.stars > 0 ? 160 + w.stars * 120 + 180 : 240, Math.round(afterTagMs));
-    UI.endTimers.push(setTimeout(() => { if (S.over && S.scene === 'win' && UI.resultId === rid && AU.runToken === endTok) sfx('card'); }, cardDelay));
+    scheduleEndTimer('audio', rid, () => {
+      if (S.scene === 'win' && !document.hidden && !PORTAL.open && !UI.lightbox && SAVE.settings.sound && SAVE.settings.sfx) sfx('card');
+    }, cardDelay);
   }
   sb.appendChild(stEl);
   const how = w.undos === 0 ? 'No undos used.' : w.undos + (w.undos === 1 ? ' undo' : ' undos') + ' used.';
@@ -10258,6 +10317,10 @@ function renderLightbox() {
   return st;
 }
 function openLightbox(eraIdx, fromEl = null) {
+  if (S.scene === 'over' || S.scene === 'win') {
+    settleCountUp();
+    cancelEndCues();
+  }
   const list = lightboxEraList(eraIdx);
   const pos = Math.max(0, list.indexOf(eraIdx));
   const opener = fromEl || document.activeElement;
@@ -10839,6 +10902,7 @@ function beginPortalDialog(triggerEl, payload) {
   if (UI.pausedAt == null) UI.pausedAt = performance.now();
   settleCountUp();
   cancelEndCues();
+  cancelTurnTimers();
   suspendNotices(true);
   suspendAudioCleanly(true);
   syncInertness();
@@ -11029,6 +11093,7 @@ function showScene(name, restoreEl = null) {
   }
   if (((prev === 'over' || prev === 'win') && name !== prev) || (prev === 'game' && S.over && name !== 'over' && name !== 'win' && name !== 'game')) {
     cancelEndCues();
+    cancelTurnTimers();
     if (prev === 'over' && name === 'cards') {
       settleCountUp();
       const ovPb = $('sc-over') && $('sc-over').querySelector('.panel-body');
@@ -11041,6 +11106,12 @@ function showScene(name, restoreEl = null) {
         ovNew.style.animationDelay = '';
       }
       $('ov-stats')?.classList.add('settled');
+    } else if (prev === 'win' && name === 'cards') {
+      const winPb = $('sc-win') && $('sc-win').querySelector('.panel-body');
+      UI.winScrollTop = winPb ? winPb.scrollTop : 0;
+      $('sc-win')?.classList.add('settled');
+      $('win-stars')?.classList.add('settled');
+      document.querySelectorAll('#win-card .win-card-in').forEach(el => el.classList.remove('win-card-in'));
     } else if (name !== 'over') {
       cancelCountUp();
     }
@@ -11051,6 +11122,8 @@ function showScene(name, restoreEl = null) {
   UI.lastInput = performance.now();
   setTimeout(tipRender, 0);
   const returningFromCards = name === 'over' && prev === 'cards' && S.over;
+  const returningWinFromCards = name === 'win' && prev === 'cards' && S.over && S.won;
+  const returningResultFromCards = returningFromCards || returningWinFromCards;
   const returningOver = returningFromCards && !!UI.resultId && UI.overShownId === UI.resultId && UI.overShownSig === overResultSig();
   const subScenes = ['help', 'settings', 'trail', 'cards', 'records'];
   if (prev !== name && prev !== 'game' && prev !== 'title') overlayClosedAt = performance.now();
@@ -11079,7 +11152,7 @@ function showScene(name, restoreEl = null) {
       bumpUiSettle(220);
     }
   } else {
-    if (!returningOver) bumpUiSettle(220);
+    if (!returningOver && !returningWinFromCards) bumpUiSettle(220);
     if (name === 'pause') {
       if (UI.pausedAt == null) UI.pausedAt = performance.now();
       UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; cancelTurnTimers(); AU.runToken++; PERF.n = 0; PERF.sum = 0;
@@ -11093,11 +11166,11 @@ function showScene(name, restoreEl = null) {
   for (const [k, id] of Object.entries(SCREENS)) {
     const scEl = $(id), isOn = k === name;
     scEl.classList.toggle('on', isOn);
-    if (isOn && !returningFromCards) scEl.classList.toggle('settled', redScene);
-    else if (isOn && returningFromCards) scEl.classList.add('settled');
+    if (isOn && !returningResultFromCards) scEl.classList.toggle('settled', redScene);
+    else if (isOn && returningResultFromCards) scEl.classList.add('settled');
   }
   const pb = SCREENS[name] && $(SCREENS[name]).querySelector('.panel-body');
-  if (pb) pb.scrollTop = returningFromCards ? (UI.overScrollTop || 0) : 0;
+  if (pb) pb.scrollTop = returningFromCards ? (UI.overScrollTop || 0) : returningWinFromCards ? (UI.winScrollTop || 0) : 0;
   const hudOn = inGame() || GAME_SCENES.has(name);
   $('hud').classList.toggle('on', hudOn);
   if (name !== 'game') {
@@ -11130,6 +11203,7 @@ function showScene(name, restoreEl = null) {
   resize();
   updateHud();
   if (returningFromCards && pb) pb.scrollTop = UI.overScrollTop || 0;
+  else if (returningWinFromCards && pb) pb.scrollTop = UI.winScrollTop || 0;
   let effectiveRestore = restoreEl;
   if (returningFromCards && SCREENS.over) {
     const overRoot = $(SCREENS.over);
@@ -12237,6 +12311,7 @@ function applySettings(changedKey = null) {
   if (changedKey && AUDIO_SETTINGS.has(changedKey)) {
     if (changedKey === 'sound') { $('s-sound').checked = s.sound; updateHud(); }
     if ((changedKey === 'sound' && !s.sound) || (changedKey === 'sfx' && !s.sfx)) {
+      cancelEndAudioTimers();
       fadeGainNodes(AU.endCues);
       fadeGainNodes(AU.turnCues);
       fadeGainNodes(AU.warnCues);
@@ -12732,7 +12807,7 @@ function resumeSaved(preferredMode = null) {
   delete S.updatedAt;
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
-  UI.resultId = 0; UI.shareSnapshot = null; UI.dealCache = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0;
+  UI.resultId = 0; UI.shareSnapshot = null; UI.dealCache = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0;
   UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound();
   syncGauges(true);
   FX.length = 0; WATER.clear(); bgKey = '';
@@ -13636,11 +13711,15 @@ function suspendAudioCleanly(immediate = false) {
   rampSmooth(0.0001, 0.035);
   if (AU.kit) { AU.kit.hold(0.025); AU.kit.stop(); }
   if (immediate) {
+    fadeGainNodes(AU.uiCues);
     if (AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
   } else {
     AU.suspendTimer = setTimeout(() => {
       AU.suspendTimer = 0;
-      if (document.hidden && AU.ctx && AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
+      if (document.hidden && AU.ctx && AU.ctx.state === 'running') {
+        fadeGainNodes(AU.uiCues);
+        AU.ctx.suspend().catch(() => {});
+      }
     }, 45);
   }
 }
@@ -13684,6 +13763,7 @@ window.addEventListener('pagehide', () => {
   if (UI.drag) cancelDrag({ animate: false });
   clearTimeout(dayTimer);
   if (tickerInterval) { clearInterval(tickerInterval); tickerInterval = 0; }
+  if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
   if (S.scene === 'game') saveResume();
   suspendAudioCleanly(true);
 });
@@ -13761,7 +13841,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     UI.doomed = trayFitState().doomed;
     audioPressure();
     syncGauges(true);
