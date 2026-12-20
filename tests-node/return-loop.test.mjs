@@ -68,3 +68,66 @@ test('the played list is capped at 120 days', () => {
   assert.equal(r.saved.daily.played.length, 120);
   assert.equal(r.saved.daily.played.at(-1), days.at(-1));
 });
+
+// Wave 3 (W6-S3-05): out-of-order Daily gap bridges recompute merged longest, retain historic max, and report exact accepted/remote achievement deltas.
+test('out-of-order 3-day and 7-day Daily gap bridges update merged longest and report exact accepted delta', () => {
+  const init3 = defaults();
+  init3.daily = { longest: 1, played: ['2026-12-10'] };
+  const r3 = rig(init3), newer3 = r3.tab(), older3 = r3.tab();
+  newer3.value.daily.played.push('2026-12-12');
+  const resNew3 = newer3.persist('none', {
+    reconcile: (m, ctx) => {
+      const run = ctx.dayRunThrough(ctx.allDays, '2026-12-12');
+      if (run >= 3 && !m.ach['three-days']) { m.ach['three-days'] = '2026-12-12'; return ['three-days']; }
+      return [];
+    },
+  });
+  assert.equal(r3.saved.daily.longest, 1);
+  assert.deepEqual(resNew3.delta.reconciledAch, []);
+  older3.value.daily.played.push('2026-12-11');
+  const resOld3 = older3.persist('none', {
+    reconcile: (m, ctx) => {
+      const run = ctx.dayRunThrough(ctx.allDays, '2026-12-11');
+      if (run >= 3 && !m.ach['three-days']) { m.ach['three-days'] = '2026-12-12'; return ['three-days']; }
+      return [];
+    },
+  });
+  assert.deepEqual(r3.saved.daily.played, ['2026-12-10', '2026-12-11', '2026-12-12']);
+  assert.equal(r3.saved.daily.longest, 3);
+  assert.deepEqual([resOld3.delta.before.longest, resOld3.delta.after.longest], [1, 3]);
+  assert.deepEqual(resOld3.delta.reconciledAch, ['three-days']);
+
+  // 7-day middle gap bridge + stale tab trying to claim the same achievement reports remoteAch and empty acceptedAch.
+  const init7 = defaults();
+  init7.daily = { longest: 3, played: ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-10', '2026-12-11'] };
+  const r7 = rig(init7), newer7 = r7.tab(), bridge7 = r7.tab(), stale7 = r7.tab();
+  newer7.value.daily.played.push('2026-12-12');
+  newer7.persist();
+  assert.equal(r7.saved.daily.longest, 3);
+  bridge7.value.daily.played.push('2026-12-09');
+  const resBridge7 = bridge7.persist('none', {
+    reconcile: (m, ctx) => {
+      const run = ctx.dayRunThrough(ctx.allDays, '2026-12-09');
+      if (run >= 7 && !m.ach['week-at-springs']) { m.ach['week-at-springs'] = '2026-12-12'; return ['week-at-springs']; }
+      return [];
+    },
+  });
+  assert.equal(r7.saved.daily.longest, 7);
+  assert.deepEqual([resBridge7.delta.before.longest, resBridge7.delta.after.longest], [3, 7]);
+  assert.deepEqual(resBridge7.delta.reconciledAch, ['week-at-springs']);
+
+  stale7.value.daily.played.push('2026-12-09');
+  stale7.value.ach['week-at-springs'] = '2026-12-13';
+  const resStale7 = stale7.persist();
+  assert.equal(r7.saved.ach['week-at-springs'], '2026-12-12');
+  assert.deepEqual(resStale7.delta.acceptedAch, []);
+  assert.equal(resStale7.delta.remoteAch.includes('week-at-springs'), true);
+
+  // Historic maximum > merged window survives untouched.
+  const initHist = defaults();
+  initHist.daily = { longest: 15, played: ['2026-12-10', '2026-12-12'] };
+  const rHist = rig(initHist), h = rHist.tab();
+  h.value.daily.played.push('2026-12-11');
+  h.persist();
+  assert.equal(rHist.saved.daily.longest, 15);
+});

@@ -2012,6 +2012,42 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
   const object = value => value && typeof value === 'object' && !Array.isArray(value);
   const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
   const put = (object, key, value) => Object.defineProperty(object, key, { value, enumerable: true, writable: true, configurable: true });
+  const validDay = s => {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const [y, m, d] = s.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
+  const dayNum = s => {
+    const [y, m, d] = s.split('-').map(Number);
+    return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+  };
+  const distinctDays = save => {
+    const set = new Set();
+    if (Array.isArray(save?.daily?.played)) for (const d of save.daily.played) if (validDay(d)) set.add(d);
+    if (object(save?.best?.daily)) for (const d of Object.keys(save.best.daily)) if (validDay(d)) set.add(d);
+    return [...set].sort();
+  };
+  const longestDayRun = days => {
+    let best = 0, run = 0, prev = NaN;
+    for (const d of days) {
+      const n = dayNum(d);
+      run = n === prev + 1 ? run + 1 : 1;
+      prev = n;
+      if (run > best) best = run;
+    }
+    return best;
+  };
+  const dayRunThrough = (days, target) => {
+    if (!validDay(target)) return 0;
+    const nums = new Set(days.map(dayNum));
+    const t = dayNum(target);
+    if (!nums.has(t)) return 0;
+    let n = 1;
+    for (let k = t - 1; nums.has(k); k--) n++;
+    for (let k = t + 1; nums.has(k); k++) n++;
+    return n;
+  };
   function normalize(data) {
     const def = defaults();
     if (!object(data)) return def;
@@ -2172,6 +2208,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
       if (newer) return;
       Object.assign(value.ach, latest.ach);
       value.daily.played = [...new Set([...value.daily.played, ...latest.daily.played])].sort().slice(-120);
+      value.daily.longest = Math.max(value.daily.longest || 0, latest.daily.longest || 0, longestDayRun(distinctDays(value)));
     } catch { /* keep in-memory progress */ }
   }
   function read() {
@@ -2215,7 +2252,13 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
       acknowledged = copy(slot(latest)); pending.admitted = true; warned = false;
     }
     const merged = copy(latest), def = defaults(), prevBest = copy(latest.best);
+    const prevAch = copy(latest.ach || {});
+    const prevDays = distinctDays(latest);
+    const prevLongest = Math.max(latest.daily?.longest || 0, longestDayRun(prevDays));
     const beforeLines = latest.stats?.lines || 0, beforeBoiled = latest.goals?.boiled || 0;
+    const remoteAch = def.ach && latest.ach
+      ? Object.keys(latest.ach).filter(id => !Object.hasOwn(base.ach || {}, id))
+      : [];
     for (const key of Object.keys(def.settings)) {
       if (!equal(value.settings[key], base.settings[key])) put(merged.settings, key, copy(value.settings[key]));
     }
@@ -2262,6 +2305,20 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
       }
     }
     for (const op of pendingResults) applyResult(merged, op);
+    const mergedDays = distinctDays(merged);
+    if (def.daily && merged.daily) {
+      merged.daily.longest = Math.max(merged.daily.longest || 0, value.daily?.longest || 0, longestDayRun(mergedDays));
+    }
+    const before = { ach: prevAch, lines: beforeLines, boiled: beforeBoiled, longest: prevLongest, days: prevDays, best: prevBest };
+    const mergeCtx = { before, allDays: mergedDays, dayRunThrough, longestDayRun, reconciledAch: [] };
+    if (opts && typeof opts.reconcile === 'function') {
+      const added = opts.reconcile(merged, mergeCtx);
+      if (Array.isArray(added)) mergeCtx.reconciledAch = added;
+    }
+    const afterDays = distinctDays(merged);
+    if (def.daily && merged.daily) {
+      merged.daily.longest = Math.max(merged.daily.longest || 0, longestDayRun(afterDays));
+    }
     let wroteResume = false, conflict = false;
     if (pending) {
       if (equal(slot(latest), acknowledged)) {
@@ -2272,9 +2329,15 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
         conflict = !warned; warned = true; pending = null;
       }
     }
+    const acceptedAch = def.ach && merged.ach
+      ? Object.keys(merged.ach).filter(id => !Object.hasOwn(prevAch, id))
+      : [];
     const delta = {
-      before: { lines: beforeLines, boiled: beforeBoiled },
-      after: { lines: merged.stats?.lines || 0, boiled: merged.goals?.boiled || 0 },
+      before: { lines: beforeLines, boiled: beforeBoiled, longest: prevLongest },
+      after: { lines: merged.stats?.lines || 0, boiled: merged.goals?.boiled || 0, longest: def.daily && merged.daily ? merged.daily.longest : 0 },
+      acceptedAch,
+      remoteAch,
+      reconciledAch: mergeCtx.reconciledAch.filter(id => acceptedAch.includes(id)),
     };
     try { storage.setItem(JSON.stringify(merged)); }
     catch { dirty = true; return { ok: false, conflict }; }
@@ -10178,18 +10241,25 @@ function showGoalToast(ms = GOAL_TOAST_MS) {
   goalEndsAt = performance.now() + ms;
   goalTimer = setTimeout(() => showGoalToast(), ms);
 }
-function earn(id, at = 0, staged = false, quiet = false) {
-  if (SAVE.ach[id]) return false;
-  const g = GOALS.find(x => x[0] === id);
-  if (!g) return false;
-  SAVE.ach[id] = todayStr();
-  if (!staged) persist();
-  (UI.earned = UI.earned || []).push(g[1]);
+function presentEarnedGoal(g, at = 0, quiet = false) {
+  if (!(UI.earned = UI.earned || []).includes(g[1])) UI.earned.push(g[1]);
   if (S && S.scene === 'game' && !S.over) {
     goalQueue.push(g);
     if (!goalBusy && !teachesHeat()) showGoalToast();
   }
   if (!quiet) sfx('ach', at > 0 ? { at, turnGroup: UI.turnSeq } : { turnGroup: UI.turnSeq });
+}
+function earn(id, at = 0, staged = false, quiet = false, target = SAVE, present = true) {
+  if (target.ach[id]) return false;
+  const g = GOALS.find(x => x[0] === id);
+  if (!g) return false;
+  target.ach[id] = todayStr();
+  if (target !== SAVE) return true;
+  if (!staged) {
+    const res = persistDetail('none');
+    if (res && res.ok && res.delta && res.delta.remoteAch.includes(id)) return false;
+  }
+  if (present) presentEarnedGoal(g, at, quiet);
   return true;
 }
 function goalsOnPlace(res, turnId = UI.turnSeq) {
@@ -10209,24 +10279,48 @@ function goalsOnPlace(res, turnId = UI.turnSeq) {
     else sfx('ach', { at: 0.48, turnGroup: turnId });
   }
 }
-function goalsOnEnd(boiledNow = false) {
-  let earned = 0;
-  if (boiledNow && S.mode !== 'trail') { if (SAVE.goals.boiled >= 10 && earn('bathhouse-regular', 0.9, true, true)) earned++; }
-  if (S.mode === 'springs' && S.won && earn('every-spring', 0.9, true, true)) earned++;
-  if (S.mode === 'trail' && S.won && trailStars(S.undosUsed || 0) === 3 && earn('steady-hand', 0.9, true, true)) earned++;
-  if (S.mode === 'daily' && S.daily) {
-    const d = SAVE.daily;
-    d.played = [...new Set([...d.played, S.daily])].sort().slice(-120);
-    const run = dailyStreak(S.daily);
-    d.longest = Math.max(d.longest, run);
-    if (run >= 3 && earn('three-days', 0.9, true, true)) earned++;
-    if (run >= 7 && earn('week-at-springs', 0.9, true, true)) earned++;
+function goalsOnEnd(boiledNow = false, target = SAVE, ctx = null) {
+  const added = [];
+  const presentDirect = target === SAVE && !ctx;
+  const tryEarn = id => {
+    if (earn(id, 0.9, true, true, target, presentDirect)) added.push(id);
+  };
+  const prevBoiled = ctx?.before?.boiled ?? (target.goals?.boiled || 0);
+  if (S.mode !== 'trail' && target.goals.boiled >= 10 && (boiledNow || target.goals.boiled > prevBoiled)) {
+    tryEarn('bathhouse-regular');
   }
-  if (S.mode !== 'trail' && SAVE.stats.lines >= 440 && earn('four-thousand-years', 0.9, true, true)) earned++;
-  if (earned > 0) UI.endGoalsEarned = (UI.endGoalsEarned || 0) + earned;
+  if (S.mode === 'springs' && S.won) tryEarn('every-spring');
+  if (S.mode === 'trail' && S.won && trailStars(S.undosUsed || 0) === 3) tryEarn('steady-hand');
+  if (S.mode === 'daily' && S.daily) {
+    const d = target.daily;
+    d.played = [...new Set([...d.played, S.daily])].sort().slice(-120);
+    const daySet = new Set([...d.played, ...Object.keys(target.best?.daily || {})].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)));
+    const sortedDays = [...daySet].sort();
+    const bridged = ctx?.dayRunThrough ? ctx.dayRunThrough(sortedDays, S.daily) : dailyRunThrough(S.daily, daySet);
+    const maxRun = ctx?.longestDayRun ? ctx.longestDayRun(sortedDays) : (() => {
+      let best = 0, run = 0;
+      sortedDays.forEach((day, i) => { run = i && addDays(sortedDays[i - 1], 1) === day ? run + 1 : 1; best = Math.max(best, run); });
+      return best;
+    })();
+    const prevLongest = ctx?.before?.longest ?? 0;
+    d.longest = Math.max(d.longest || 0, maxRun);
+    const eligible = Math.max(bridged, d.longest > prevLongest ? d.longest : 0);
+    if (eligible >= 3) tryEarn('three-days');
+    if (eligible >= 7) tryEarn('week-at-springs');
+  }
+  if (S.mode !== 'trail' && target.stats.lines >= 440) tryEarn('four-thousand-years');
+  if (presentDirect && added.length > 0) UI.endGoalsEarned = (UI.endGoalsEarned || 0) + added.length;
+  return added;
 }
 function addDays(day, n) { const [y, m, d] = day.split('-').map(Number); return todayStr(new Date(y, m - 1, d + n)); }
 function dailyDays() { return new Set([...SAVE.daily.played, ...Object.keys(SAVE.best.daily)]); }
+function dailyRunThrough(day, daysSet = dailyDays()) {
+  if (!day || !daysSet.has(day)) return 0;
+  let n = 1;
+  for (let d = addDays(day, -1); daysSet.has(d); d = addDays(d, -1)) n++;
+  for (let d = addDays(day, 1); daysSet.has(d); d = addDays(d, 1)) n++;
+  return n;
+}
 // Consecutive Daily Soak days ending on `end` (or the day before, when `end` is not played yet, so today keeps the streak alive).
 function dailyStreak(end = todayStr()) {
   const days = dailyDays(); let d = days.has(end) ? end : addDays(end, -1), n = 0;
@@ -10394,8 +10488,7 @@ function endGame(res) {
   cancelWarn();
   fadeGainNodes(AU.eraCues);
   UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = performance.now();
-  SAVE_STORE.refreshAwards();
-  const linesBefore = SAVE.stats.lines, streakBefore = dailyLongest();
+  const memBefore = { ach: { ...SAVE.ach }, lines: SAVE.stats.lines, boiled: SAVE.goals.boiled, longest: dailyLongest() };
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
   if (S.won) S.undoStack = [];
   const st = SAVE.stats;
@@ -10441,16 +10534,33 @@ function endGame(res) {
     UI.trailWin.ring2Opened = !hadRing2 && ring1Complete() && trailStarTotal() >= TRAIL_RING2_STARS;
     UI.trailWin.newlyOpen = LEVELS.map((l, i) => (!wasOpen[i] && unlocked(i) && !SAVE.trail.done.includes(l.id)) ? i : -1).filter(i => i >= 0);
   }
-  goalsOnEnd(boiledNow);
-  const pRes = persistDetail(S.mode === 'classic' || hadLegacySpringsSave ? 'clear' : 'none');
-  const effLinesBefore = pRes && pRes.ok && pRes.delta ? pRes.delta.before.lines : linesBefore;
-  const effLinesAfter = pRes && pRes.ok && pRes.delta ? pRes.delta.after.lines : SAVE.stats.lines;
+  if (S.mode === 'daily' && S.daily) {
+    SAVE.daily.played = [...new Set([...SAVE.daily.played, S.daily])].sort().slice(-120);
+  }
+  const pRes = persistDetail(S.mode === 'classic' || hadLegacySpringsSave ? 'clear' : 'none', {
+    reconcile: (merged, ctx) => goalsOnEnd(boiledNow, merged, ctx),
+  });
+  const persistedOk = !!(pRes && pRes.ok && pRes.delta);
+  const acceptedEndGoals = persistedOk
+    ? pRes.delta.reconciledAch
+    : goalsOnEnd(boiledNow, SAVE, { before: memBefore });
+  if (acceptedEndGoals.length) {
+    let added = 0;
+    for (const id of acceptedEndGoals) {
+      const g = GOALS.find(x => x[0] === id);
+      if (g) { presentEarnedGoal(g, 0.9, true); added++; }
+    }
+    if (added > 0) UI.endGoalsEarned = (UI.endGoalsEarned || 0) + added;
+  }
+  const effLinesBefore = persistedOk ? pRes.delta.before.lines : memBefore.lines;
+  const effLinesAfter = persistedOk ? pRes.delta.after.lines : SAVE.stats.lines;
+  const effStreakBefore = persistedOk ? pRes.delta.before.longest : memBefore.longest;
+  const effStreakAfter = persistedOk ? pRes.delta.after.longest : dailyLongest();
   const effectivePrior = pRes && pRes.ok && pRes.prevBest ? Math.max(prior, readBestFromObj(pRes.prevBest, S.mode, op.diff, S.daily)) : prior;
   UI.newBest = scored && S.score > effectivePrior;
   UI.prevBest = scored ? effectivePrior : 0;
   S.bestCommitted = scored && S.score > effectivePrior;
-  const streakNow = dailyLongest();
-  const newlyEarnedWater = S.mode === 'trail' ? [] : WATER_CARDS.filter(c => !waterCardOpen(c, effLinesBefore, streakBefore) && waterCardOpen(c, effLinesAfter, streakNow));
+  const newlyEarnedWater = S.mode === 'trail' ? [] : WATER_CARDS.filter(c => !waterCardOpen(c, effLinesBefore, effStreakBefore) && waterCardOpen(c, effLinesAfter, effStreakAfter));
   if (newlyEarnedWater.length) UI.freshViewed = false;
   newlyEarnedWater.forEach(c => UI.freshCards.add('water:' + c.id));
   UI.newCards = newlyEarnedWater.map(c => c.title);
@@ -10669,7 +10779,8 @@ function fillOver(silent = false) {
         : par.name + ' (' + par.at.toLocaleString('en-US') + '+) · Complete';
       rows.push(['Daily par', parVal]);
       if (dailyPureEligible() && S.placed > 0) rows.push(['Badge', 'Pure Soak (no undo or hint)']);
-      rows.push(['Daily streak', dailyStreak(S.daily) + (dailyStreak(S.daily) === 1 ? ' day' : ' days')]);
+      const ovStreak = dailyRunThrough(S.daily) || dailyStreak(S.daily);
+      rows.push(['Daily streak', ovStreak + (ovStreak === 1 ? ' day' : ' days')]);
     }
   }
   if (UI.earned && UI.earned.length) rows.push(['Goals earned', UI.earned.join(', ')]);
