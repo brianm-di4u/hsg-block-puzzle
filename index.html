@@ -2856,8 +2856,7 @@ function persistDetail(intent = 'none', opts = null) {
   const before = JSON.parse(JSON.stringify(SAVE.settings)), result = SAVE_STORE.persist(intent, opts);
   SAVE = SAVE_STORE.value;
   const changedKeys = Object.keys(SAVE.settings).filter(k => JSON.stringify(before[k]) !== JSON.stringify(SAVE.settings[k]));
-  if (changedKeys.length === 1) applySettings(changedKeys[0]);
-  else if (changedKeys.length > 1) applySettings();
+  applyChangedSettings(changedKeys);
   if (result.newer) saveNotice('newer');
   else if (!result.ok) saveNotice('blocked');
   if (result.conflict) toast('Saved game changed in another tab', 'This game is still playable here. Continue from the title to use the saved game, or start a new game.', 6000, { above: true });
@@ -5188,6 +5187,7 @@ function resize(force = false) {
 function warmSprites() { // build strictly 2 canonical mip tiers + 3 un-rotated Tufa overlays (<=19/22 permanent sprites, W3-P-N04 / W6-S6-06)
   if (!LAY) return;
   if (tileArtPending()) return;
+  effectivePattern = patternMode();
   for (let k = 1; k <= 8; k++) { tileSprite(k, LAY.board.cell); tileSprite(k, LAY.trayScale); }
   for (let v = 1; v <= 3; v++) tileSprite(7, LAY.board.cell, v);
   ensurePieceScratch(Math.ceil(LAY.board.cell * 5.6 * DPR), Math.ceil(LAY.board.cell * 5.6 * DPR));
@@ -13176,6 +13176,43 @@ function syncMotion(now = performance.now()) {
   WATER.refresh();
   dirty = true;
 }
+let effectivePattern = null;
+function warmGlazeSprites() {
+  if (!LAY || tileArtPending()) return;
+  for (let k = 1; k <= 6; k++) { tileSprite(k, LAY.board.cell); tileSprite(k, LAY.trayScale); }
+}
+function syncPatterns() {
+  const pm = patternMode();
+  let stale = false;
+  for (const key of spriteCache.keys()) {
+    const p0 = key.indexOf('|'), code = +key.slice(0, p0);
+    if (code >= 1 && code <= 6) {
+      const p1 = key.indexOf('|', p0 + 1), p2 = key.indexOf('|', p1 + 1);
+      if (key.slice(p1 + 1, p2) !== pm) { stale = true; break; }
+    }
+  }
+  if (effectivePattern === null) {
+    effectivePattern = pm;
+    if (!stale) return false;
+  } else if (effectivePattern === pm && !stale) {
+    return false;
+  }
+  effectivePattern = pm;
+  for (let k = 1; k <= 6; k++) invalidateTileCode(String(k));
+  warmGlazeSprites();
+  dirty = true;
+  return true;
+}
+function applyChangedSettings(changedKeys) {
+  if (!changedKeys || !changedKeys.length) return;
+  if (changedKeys.length === 1) applySettings(changedKeys[0]);
+  else if (changedKeys.every(k => AUDIO_SETTINGS.has(k))) {
+    for (const k of changedKeys) applySettings(k);
+  } else {
+    applySettings();
+  }
+  if (S.scene === 'settings') fillSettings();
+}
 function applySettings(changedKey = null) {
   const s = SAVE.settings, root = document.documentElement;
   if (changedKey && AUDIO_SETTINGS.has(changedKey)) {
@@ -13214,9 +13251,7 @@ function applySettings(changedKey = null) {
     return;
   }
   if (changedKey === 'patterns') {
-    for (let k = 1; k <= 6; k++) invalidateTileCode(String(k));
-    dirty = true;
-    warmSprites();
+    syncPatterns();
     return;
   }
   if (changedKey === 'effects') {
@@ -13241,6 +13276,7 @@ function applySettings(changedKey = null) {
   root.classList.toggle('theme-light', s.theme === 'light');
   syncThemeMeta(s.theme);
   syncMotion();
+  syncPatterns();
   root.classList.toggle('tray-left', s.traySide === 'left');
   $('s-sound').checked = s.sound;   // M and the speaker button change Sound while the Settings card may be open
   syncAudioControlDim();
@@ -13347,9 +13383,7 @@ function wireDom() {
     const changed = SAVE_STORE.syncExternalSettings();
     if (!changed.length) return;
     SAVE = SAVE_STORE.value;
-    if (changed.length === 1) applySettings(changed[0]);
-    else applySettings();
-    if (S.scene === 'settings') fillSettings();
+    applyChangedSettings(changed);
   });
   $('h-mode').addEventListener('click', readClue);
   $('b-clue').addEventListener('click', readClue);

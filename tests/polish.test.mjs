@@ -818,4 +818,227 @@ export const tests = [
       fs.writeFileSync(path.join(t.shotDir, 'b08-ui-motion.json'), JSON.stringify(trace, null, 2));
     },
   },
+  {
+    name: 'W3-P-N02 thermal_shared_pattern_budget: two-tab merged pattern invalidation across board, tray & Trail forecast',
+    async run(t) {
+      // Warm all 6 glazes, 4 tufa variants, and vent on page A in relief at fixed size
+      await t.seed(41);
+      await t.game('act', 'setting', 'tipsSeen', true);
+      await t.game('act', 'setting', 'motion', 'reduced');
+      await t.game('act', 'setting', 'patterns', 'relief');
+      await t.game('newGame', { mode: 'classic' });
+      const mkBoard = () => {
+        const b = EMPTY();
+        for (let c = 0; c < 6; c++) b[1 * 9 + c + 1] = c + 1;
+        b[3 * 9 + 0] = 7; b[3 * 9 + 1] = 7; b[3 * 9 + 2] = 7; b[3 * 9 + 3] = 7;
+        b[3 * 9 + 5] = 8;
+        for (let c = 0; c < 8; c++) b[7 * 9 + c] = 1 + (c % 6);
+        return b;
+      };
+      await t.game('setState', { board: mkBoard(), tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 200, era: 1, heat: 2, placed: 5, groups: 1 });
+      await t.game('act', 'hideToast');
+      await t.waitForStable();
+      await t.waitFrames(2);
+
+      // Snapshot obstacle sprite object identities & initial warmed state
+      const initSnap = await t.page.evaluate(() => {
+        warmSprites();
+        draw(performance.now());
+        window.__obsRefs = {};
+        for (const [k, sp] of spriteCache.entries()) {
+          if (k.startsWith('7|') || k.startsWith('8|')) window.__obsRefs[k] = sp.c;
+        }
+        return {
+          pm: patternMode(),
+          keys: [...spriteCache.keys()].sort(),
+          spriteCount: spriteCache.size,
+          obsKeys: Object.keys(window.__obsRefs).sort(),
+          allocs: PERF.spriteAllocs,
+          reallocs: PERF.canvasReallocs,
+        };
+      });
+      t.equal(initSnap.pm, 'relief', 'starts in relief');
+      t.expect(initSnap.spriteCount >= 19 && initSnap.spriteCount <= 22, `initial warmed spriteCache in [19,22] (got ${initSnap.spriteCount})`);
+      t.equal(initSnap.obsKeys.length, 7, 'all 7 obstacle sprites warmed (7 board+tray+v1..v3, 8 board+tray)');
+
+      const tabB = await t.page.context().newPage();
+      const trace = { viewport: t.viewport, init: initSnap, steps: [] };
+      try {
+        await tabB.goto(t.page.url());
+        await tabB.waitForFunction(() => !!window.__game);
+
+        // Helper to sample board glaze cell pixel hash, tray pixel hash, and cache audit on Page A
+        const sampleFaceCrops = () => t.page.evaluate(() => {
+          if (dirty) { draw(performance.now()); dirty = false; }
+          const b = LAY.board, cell = b.cell, sl0 = LAY.slots[0];
+          const hashRect = (x, y, w, h) => {
+            const d = ctx.getImageData(Math.round(x * DPR), Math.round(y * DPR), Math.max(4, Math.round(w * DPR)), Math.max(4, Math.round(h * DPR))).data;
+            let hash = 2166136261 >>> 0;
+            for (let i = 0; i < d.length; i += 4) {
+              hash = Math.imul(hash ^ d[i], 16777619) >>> 0;
+              hash = Math.imul(hash ^ d[i + 1], 16777619) >>> 0;
+              hash = Math.imul(hash ^ d[i + 2], 16777619) >>> 0;
+            }
+            return hash >>> 0;
+          };
+          const boardGlazeHash = hashRect(b.gx + cell, b.gy + cell, cell * 6, cell);
+          const trayHash = hashRect(sl0.x, sl0.y, sl0.w, sl0.h);
+          const keys = [...spriteCache.keys()].sort();
+          const glazeKeys = keys.filter(k => /^[1-6]\|/.test(k));
+          const staleGlazeKeys = glazeKeys.filter(k => k.split('|')[2] !== patternMode());
+          const obsPreserved = Object.entries(window.__obsRefs).every(([k, c]) => spriteCache.get(k)?.c === c);
+          return {
+            pm: patternMode(),
+            keys,
+            spriteCount: spriteCache.size,
+            staleGlazeKeys,
+            obsPreserved,
+            allocs: PERF.spriteAllocs,
+            reallocs: PERF.canvasReallocs,
+            boardGlazeHash,
+            trayHash,
+            rev: SAVE_STORE.currentSlot().rev,
+            score: S.score,
+            placed: S.placed,
+          };
+        });
+
+        const baseCrops = await sampleFaceCrops();
+        const hashesByMode = { relief: { board: baseCrops.boardGlazeHash, tray: baseCrops.trayHash } };
+
+        // Step through high, off, and relief from Tab B alongside a second remote setting (so persist() merges multiple keys
+        // and routes through unkeyed applySettings()), without relying on an earlier storage event catching a single key.
+        const cycle = [
+          { pm: 'high', auxKey: 'musicVol', auxVal: 0.42, localVol: 0.68 },
+          { pm: 'off', auxKey: 'musicVol', auxVal: 0.54, localVol: 0.64 },
+          { pm: 'relief', auxKey: 'musicVol', auxVal: 0.50, localVol: 0.70 },
+        ];
+        for (const step of cycle) {
+          // Mutate storage from Tab B with patterns + unrelated remote key so A's merge routes through multi-key applySettings().
+          await tabB.evaluate(({ pm, auxKey, auxVal }) => {
+            const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+            if (!raw.settings) raw.settings = JSON.parse(JSON.stringify(SAVE.settings));
+            raw.settings.patterns = pm;
+            raw.settings[auxKey] = auxVal;
+            localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+          }, step);
+          await t.page.waitForFunction(p => {
+            try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}')?.settings?.patterns === p; } catch { return false; }
+          }, step.pm, { timeout: 3000 });
+          // Trigger ordinary persist on A with an unrelated local setting, then wait a frame and exercise warmed drag
+          const beforePersist = await t.page.evaluate(() => ({ allocs: PERF.spriteAllocs, reallocs: PERF.canvasReallocs, rev: SAVE_STORE.currentSlot().rev }));
+          await t.page.evaluate(v => { setSetting('volume', v); }, step.localVol);
+          await t.waitFrames(2);
+          const afterMerge = await sampleFaceCrops();
+          if (step.pm === 'high' || step.pm === 'off') await t.shot('w4-b03-pat-' + step.pm);
+          // Warmed drag sweep on same board -> must allocate 0 new sprites
+          const dragDelta = await t.page.evaluate(() => {
+            const a0 = PERF.spriteAllocs, r0 = PERF.canvasReallocs;
+            const b = LAY.board;
+            UI.drag = { slot: 2, x: b.gx + b.cell * 4.5, y: b.gy + b.cell * 5.5, sx: 0, sy: 0, moved: true, touch: false, id: 1, t1: performance.now() - 200 };
+            UI.ghost = dragGhost(UI.drag);
+            draw(performance.now());
+            cancelDrag({ animate: false });
+            draw(performance.now());
+            return { allocsDelta: PERF.spriteAllocs - a0, reallocsDelta: PERF.canvasReallocs - r0, spriteCount: spriteCache.size };
+          });
+          hashesByMode[step.pm] = { board: afterMerge.boardGlazeHash, tray: afterMerge.trayHash };
+          trace.steps.push({ step, beforePersist, afterMerge, dragDelta });
+
+          t.equal(afterMerge.pm, step.pm, `A adopted merged patternMode=${step.pm}`);
+          t.equal(afterMerge.staleGlazeKeys, [], `${step.pm}: zero stale glaze keys left in spriteCache (${afterMerge.staleGlazeKeys.join(',')})`);
+          t.expect(afterMerge.spriteCount <= 22, `${step.pm}: spriteCache <= 22 after merge (got ${afterMerge.spriteCount})`);
+          t.equal(afterMerge.obsPreserved, true, `${step.pm}: obstacle canvases (7/v1..v3/8) preserved untouched`);
+          t.equal(afterMerge.reallocs - beforePersist.reallocs, 0, `${step.pm}: 0 unrelated canvas reallocations`);
+          t.equal(dragDelta.allocsDelta, 0, `${step.pm}: 0 new sprites allocated during warmed drag`);
+          t.expect(dragDelta.spriteCount <= 22, `${step.pm}: spriteCache <= 22 after warmed drag (${dragDelta.spriteCount})`);
+          t.equal([afterMerge.score, afterMerge.placed], [200, 5], `${step.pm}: active turn state survived merge`);
+        }
+
+        t.expect(hashesByMode.high.board !== hashesByMode.off.board && hashesByMode.high.board !== hashesByMode.relief.board, 'merged high/off/relief visibly update board glazes');
+        t.expect(hashesByMode.high.tray !== hashesByMode.off.tray, 'merged high/off visibly update tray glazes');
+
+        // Repeat with an actual move save + clear on A after Tab B changes patterns to 'high' + aux setting
+        await tabB.evaluate(() => {
+          const raw = JSON.parse(localStorage.getItem(STORE_KEY));
+          raw.settings.patterns = 'high';
+          raw.settings.ambVol = 0.44;
+          localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+        });
+        await t.page.waitForFunction(() => {
+          try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}')?.settings?.patterns === 'high'; } catch { return false; }
+        }, null, { timeout: 3000 });
+        const moveRes = await t.page.evaluate(() => {
+          const r0 = PERF.canvasReallocs;
+          const res = doPlace(0, 7, 8); // clears row 7 and calls saveResume() -> persist('update')
+          const aAfterPlace = PERF.spriteAllocs;
+          draw(performance.now());
+          const aAfterDraw = PERF.spriteAllocs;
+          const stale = [...spriteCache.keys()].filter(k => /^[1-6]\|/.test(k) && k.split('|')[2] !== patternMode());
+          return {
+            ok: res.ok, G: res.G, pm: patternMode(),
+            spriteCount: spriteCache.size, stale,
+            drawAllocsDelta: aAfterDraw - aAfterPlace,
+            reallocsDelta: PERF.canvasReallocs - r0,
+          };
+        });
+        t.expect(moveRes.ok && moveRes.G === 1, 'clear placement succeeded');
+        t.equal(moveRes.pm, 'high', 'move save merged remote high-contrast marks');
+        t.equal(moveRes.stale, [], 'zero stale glaze keys after move save merge');
+        t.expect(moveRes.spriteCount <= 22, `spriteCache <= 22 after move save clear (got ${moveRes.spriteCount})`);
+        t.equal(moveRes.drawAllocsDelta, 0, '0 new sprites during post-merge clear draw');
+        t.equal(moveRes.reallocsDelta, 0, '0 canvas reallocations during move save merge');
+
+        // Unrelated audio-only changes on A and B must cause 0 sprite churn
+        const audioChurn = await t.page.evaluate(() => {
+          const a0 = PERF.spriteAllocs, c0 = spriteCache.size, r0 = PERF.canvasReallocs;
+          const raw = JSON.parse(localStorage.getItem(STORE_KEY));
+          raw.settings.musicVol = 0.33;
+          raw.settings.ambVol = 0.37;
+          localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+          setSetting('volume', 0.55);
+          return { allocsDelta: PERF.spriteAllocs - a0, countDelta: spriteCache.size - c0, reallocsDelta: PERF.canvasReallocs - r0 };
+        });
+        t.equal(audioChurn, { allocsDelta: 0, countDelta: 0, reallocsDelta: 0 }, 'unrelated audio-only changes cause 0 sprite churn and 0 resize');
+
+        // Desktop large Trail forecast (s >= 14 px) also updates consistently on merged pattern change
+        if (t.viewport === 'desktop') {
+          await t.game('newGame', { mode: 'trail', level: 'grand-promenade' });
+          await t.game('act', 'hideToast');
+          await t.waitForStable();
+          const sampleForecast = () => t.page.evaluate(() => {
+            if (dirty) { draw(performance.now()); dirty = false; }
+            const info = LAY.info;
+            const d = ctx.getImageData(Math.round(info.x * DPR), Math.round(info.y * DPR), Math.max(8, Math.round(info.w * DPR)), Math.max(8, Math.round(info.h * DPR))).data;
+            let hash = 2166136261 >>> 0;
+            for (let i = 0; i < d.length; i += 4) hash = Math.imul(hash ^ (d[i] + (d[i + 1] << 8) + (d[i + 2] << 16)), 16777619) >>> 0;
+            return { hash: hash >>> 0, pm: patternMode(), spriteCount: spriteCache.size };
+          });
+          const fHigh = await sampleForecast();
+          await tabB.evaluate(() => {
+            const raw = JSON.parse(localStorage.getItem(STORE_KEY));
+            raw.settings.patterns = 'off';
+            raw.settings.ambVol = 0.48;
+            localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+          });
+          await t.page.waitForFunction(() => {
+            try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}')?.settings?.patterns === 'off'; } catch { return false; }
+          }, null, { timeout: 3000 });
+          await t.page.evaluate(() => { setSetting('volume', 0.62); });
+          await t.waitFrames(2);
+          const fOff = await sampleForecast();
+          trace.desktopForecast = { fHigh, fOff };
+          t.equal([fHigh.pm, fOff.pm], ['high', 'off'], 'desktop Trail forecast adopted merged off marks');
+          t.expect(fHigh.hash !== fOff.hash, 'desktop Trail large forecast visually reflects merged pattern change');
+          t.expect(fOff.spriteCount <= 22, `desktop Trail forecast keeps spriteCache <= 22 (${fOff.spriteCount})`);
+        }
+      } finally {
+        await tabB.close();
+        await t.game('act', 'setting', 'patterns', 'relief');
+        await t.game('act', 'setting', 'motion', 'system');
+      }
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, `w4-b03-pattern-merge-${t.viewport}.json`), JSON.stringify(trace, null, 2));
+    },
+  },
 ];

@@ -826,4 +826,97 @@ export const tests = [
       fs.writeFileSync(path.join(t.shotDir, 'b08-heat-rest.json'), JSON.stringify({ viewport: t.viewport, rest0, rest1, afterSel, afterCancel, afterFull }, null, 2));
     },
   },
+  {
+    name: 'W3-P-N02 tbqa_merge_marks: two-tab pattern merge keeps <=22 sprites, 0 warmed drag/clear allocs & 0 canvas reallocs',
+    async run(t) {
+      await t.seed(19);
+      await t.game('act', 'setting', 'tipsSeen', true);
+      await t.game('act', 'setting', 'patterns', 'relief');
+      await t.game('newGame', { mode: 'classic' });
+      const b = EMPTY();
+      for (let c = 0; c < 6; c++) b[1 * 9 + c + 1] = c + 1;
+      for (let c = 0; c < 8; c++) b[8 * 9 + c] = 1 + (c % 6);
+      b[4 * 9 + 2] = 7; b[4 * 9 + 5] = 8;
+      await t.game('setState', { board: b, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 120, era: 0, heat: 1 });
+      await t.game('act', 'hideToast');
+      await t.waitForStable();
+      await t.waitFrames(2);
+
+      const tabB = await t.page.context().newPage();
+      const log = [];
+      try {
+        await tabB.goto(t.page.url());
+        await tabB.waitForFunction(() => !!window.__game);
+
+        // Warm all 19 sprites at fixed layout
+        const base = await t.page.evaluate(() => {
+          warmSprites();
+          draw(performance.now());
+          return { count: spriteCache.size, allocs: PERF.spriteAllocs, reallocs: PERF.canvasReallocs };
+        });
+        t.expect(base.count >= 19 && base.count <= 22, `warmed base <= 22 (${base.count})`);
+
+        for (const [pm, mv, vol] of [['high', 0.45, 0.66], ['off', 0.55, 0.62], ['relief', 0.50, 0.70]]) {
+          // Simulate remote tab updating patterns + another setting, wait for storage visibility on A, then A merges via unrelated local persist
+          await tabB.evaluate(([p, m]) => {
+            const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+            if (!raw.settings) raw.settings = JSON.parse(JSON.stringify(SAVE.settings));
+            raw.settings.patterns = p;
+            raw.settings.musicVol = m;
+            localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+          }, [pm, mv]);
+          await t.page.waitForFunction(p => {
+            try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}')?.settings?.patterns === p; } catch { return false; }
+          }, pm, { timeout: 3000 });
+          const res = await t.page.evaluate(([expectedPm, v]) => {
+            const r0 = PERF.canvasReallocs;
+            setSetting('volume', v);
+            const aAfterMerge = PERF.spriteAllocs;
+            const cAfterMerge = spriteCache.size;
+            const stale = [...spriteCache.keys()].filter(k => /^[1-6]\|/.test(k) && k.split('|')[2] !== expectedPm);
+            // Draw board, drag o4, and draw again -> 0 new allocations
+            draw(performance.now());
+            const b0 = LAY.board;
+            UI.drag = { slot: 2, x: b0.gx + b0.cell * 4.5, y: b0.gy + b0.cell * 5.5, sx: 0, sy: 0, moved: true, touch: false, id: 1, t1: performance.now() - 200 };
+            UI.ghost = dragGhost(UI.drag);
+            draw(performance.now());
+            cancelDrag({ animate: false });
+            draw(performance.now());
+            return {
+              pm: patternMode(),
+              countAfterMerge: cAfterMerge,
+              countAfterDrag: spriteCache.size,
+              dragAllocs: PERF.spriteAllocs - aAfterMerge,
+              reallocsDelta: PERF.canvasReallocs - r0,
+              stale,
+              score: S.score,
+              trayIds: S.tray.map(x => (x ? x.id : null)),
+            };
+          }, [pm, vol]);
+          log.push({ pm, res });
+          t.equal(res.pm, pm, `merged patternMode === ${pm}`);
+          t.equal(res.stale, [], `${pm}: zero stale glaze cache entries`);
+          t.expect(res.countAfterMerge <= 22 && res.countAfterDrag <= 22, `${pm}: spriteCount <= 22 (${res.countAfterMerge}/${res.countAfterDrag})`);
+          t.equal(res.dragAllocs, 0, `${pm}: 0 new sprites during warmed draw/drag`);
+          t.equal(res.reallocsDelta, 0, `${pm}: 0 unrelated canvas reallocs`);
+          t.equal([res.score, res.trayIds], [120, ['o1', 'i2h', 'o4']], `${pm}: board and tray preserved`);
+        }
+
+        // Now clear row 8 while merged -> 0 mid-clear sprite allocations
+        const clr = await t.page.evaluate(() => {
+          const a0 = PERF.spriteAllocs;
+          const r = doPlace(0, 8, 8);
+          draw(performance.now());
+          return { ok: r.ok, G: r.G, allocsDelta: PERF.spriteAllocs - a0, count: spriteCache.size };
+        });
+        t.expect(clr.ok && clr.G === 1, 'clear row 8 succeeded');
+        t.equal(clr.allocsDelta, 0, '0 mid-clear sprite allocations after merged marks');
+        t.expect(clr.count <= 22, `spriteCount <= 22 after clear (${clr.count})`);
+      } finally {
+        await tabB.close();
+        await t.game('act', 'setting', 'patterns', 'relief');
+      }
+      t.log('W3-P-N02 two-tab merge log: ' + JSON.stringify(log));
+    },
+  },
 ];
