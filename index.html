@@ -6681,6 +6681,31 @@ function trayFitState() {
   return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
 }
 const TRAY_DEAL = [null, null, null], TRAY_RET = [null, null, null], TRAY_NUD = [null, null, null];
+// Shared 65 ms ease-out well press and 340 ms continuous nudge curves (W4-S1-03 / wf-4 §1)
+function slotPressTransform(d, now) {
+  const red = reducedMotion();
+  const pq = red ? 1 : easeOut(clamp01((now - (d.t0 || now)) / 65));
+  return { pq, scale: 1 + 0.08 * pq, dy: -4 * pq };
+}
+function nudgePose(nq, slotH) {
+  const q = clamp01(nq);
+  if (q < 0.20) {
+    const u = easeOut(q / 0.20);
+    return { sx: 1 + 0.08 * u, sy: 1 - 0.08 * u, dy: 2.5 * u };
+  }
+  if (q < 0.78) {
+    const u = (q - 0.20) / 0.58;
+    const crouch = 1 - easeInOut(clamp01(u / 0.35));
+    const arc = Math.sin(Math.PI * u);
+    return {
+      sx: 1 + 0.08 * crouch - 0.05 * arc,
+      sy: 1 - 0.08 * crouch + 0.06 * arc,
+      dy: 2.5 * crouch - arc * slotH * 0.13,
+    };
+  }
+  const u = clamp01((q - 0.78) / 0.22), bump = Math.sin(Math.PI * u);
+  return { sx: 1 + 0.06 * bump, sy: 1 - 0.06 * bump, dy: 1.5 * bump };
+}
 function isAiming() { return !!(UI.drag || UI.sel >= 0 || UI.ghost); }
 function visibleHint() {
   const h = UI.hint;
@@ -6816,32 +6841,22 @@ function drawTray(now) {
       dealAlpha = clamp01(dq / 0.25);
       dy += (1 - easeOut(dq)) * 10;
     }
-    // 65 ms eased press swell pivoted around piece visual center; +2.5 px eased desktop hover lift (W6-S5-08)
+    // 65 ms eased press swell pivoted around piece visual center; +2.5 px eased desktop hover lift (W4-S1-03 / W6-S5-08)
     if (pressed) {
-      const pq = red ? 1 : easeOut(clamp01((tNow - (UI.drag.t0 || tNow)) / 65));
-      const psc = 1 + 0.08 * pq;
-      sx *= psc; sy *= psc; dy -= 4 * pq;
+      const pr = slotPressTransform(UI.drag, tNow);
+      UI.drag.pressDrawnQ = pr.pq;
+      sx *= pr.scale; sy *= pr.scale; dy += pr.dy;
     } else if (selected) {
       dy -= 3;
     } else if (UI.hoverSlot === k && !UI.drag && fits) {
       const hq = red ? 1 : easeOut(clamp01((tNow - (UI.hoverAt || tNow)) / 120));
       if (!red) { sx *= 1 + 0.025 * hq; sy *= 1 + 0.025 * hq; dy -= 2.5 * hq; }
     }
-    // 340 ms key-posed touch nudge: crouch (sy=0.92) -> stretch hop (sy=1.06) -> impact squash settle (wf-4 §1E)
+    // 340 ms key-posed touch nudge: continuous 20% crouch -> stretch hop -> 78% settle (W4-S1-03 / wf-4 §1E)
     const nu = TRAY_NUD[k];
     if (nu && !red) {
-      const nq = clamp01((tNow - nu.t0) / nu.dur);
-      if (nq < 0.20) {
-        const u = easeOut(nq / 0.20);
-        sx *= 1 + 0.08 * u; sy *= 1 - 0.08 * u; dy += 2.5 * u;
-      } else if (nq < 0.78) {
-        const u = (nq - 0.20) / 0.58, arc = Math.sin(Math.PI * u);
-        dy -= arc * sl.h * 0.13;
-        sx *= 1 - 0.05 * arc; sy *= 1 + 0.06 * arc;
-      } else {
-        const u = clamp01((nq - 0.78) / 0.22), bump = Math.sin(Math.PI * u);
-        sx *= 1 + 0.06 * bump; sy *= 1 - 0.06 * bump; dy += 1.5 * bump;
-      }
+      const np = nudgePose((tNow - nu.t0) / nu.dur, sl.h);
+      sx *= np.sx; sy *= np.sy; dy += np.dy;
     }
     ctx.save();
     if (sx !== 1 || sy !== 1 || dy) { ctx.translate(pcx, pcy + dy); ctx.scale(sx, sy); ctx.translate(-pcx, -pcy); }
@@ -8169,7 +8184,7 @@ function drawGain(f, b, q, aim, yOverride = null, now = performance.now(), gmOve
       const db = dragBody(UI.drag, now);
       if (db) {
         const p = PIECES[db.id];
-        const visLift = (!UI.drag.touch && !reducedMotion()) ? -0.12 * b.cell : 0;
+        const visLift = dragVisLift(UI.drag, now);
         const dTop = db.y + visLift, dBot = dTop + p.h * db.s;
         tTop = tTop == null ? dTop : Math.min(tTop, dTop);
         tBot = tBot == null ? dBot : Math.max(tBot, dBot);
@@ -8725,11 +8740,11 @@ function draw(now) {
   drawHintSightline(now);
   const d = UI.drag;
   if (d && d.moved && S.tray[d.slot]) {
-    const db = dragBody(d, now);
+    const db = dragBody(d, tNow);
     if (db) {
       const blockedDrag = !!(UI.ghost && UI.ghost.slot === d.slot && !UI.ghost.valid);
-      // Render-only desktop mouse hover elevation (0 under reducedMotion(), CD-WF2-03 / W6-S4-06) preserving exact dragBody() snap.
-      const visLift = (!d.touch && !reducedMotion()) ? -0.12 * LAY.board.cell : 0;
+      // Render-only desktop mouse hover elevation eased over 100 ms (0 under reducedMotion(), CD-WF2-03 / W4-S1-03) preserving exact dragBody() snap.
+      const visLift = dragVisLift(d, tNow);
       drawDragSilhouetteShadow(db.id, db.x, db.y, db.s);
       drawPiece(db.id, db.x, db.y + visLift, db.s, blockedDrag ? 0.60 : (d.touch ? 0.97 : 0.86));
       if (!blockedDrag && UI.ghost && UI.ghost.slot === d.slot && UI.ghost.valid) {
@@ -8750,6 +8765,11 @@ function draw(now) {
     }
   }
   drawOverlayFx(now);
+}
+function dragVisLift(d, now) {
+  if (!d || d.touch || reducedMotion()) return 0;
+  const q = easeOut(clamp01(Math.max(0, now - (d.t1 || now)) / 100));
+  return -0.12 * LAY.board.cell * q;
 }
 // where the carried piece is painted: its top-left converges to the ghost's (0.0 px residual when centered, S1-06);
 // touch visual lift eases over 90 ms while dragGhost() hit-tests at 0 ms, desktop grab offset damps over 100 ms, and magnetic snap pulls gently toward valid targets.
@@ -8783,6 +8803,7 @@ function needsAnim(now = performance.now()) {
   if (FX.length > 0 || (UI.drag && UI.drag.moved) || UI.heatAnim || UI.scoreAnim || UI.heatPulseAt) return true;
   if (UI.ghostRecoilAt && now - UI.ghostRecoilAt < 180) return true;
   if (reducedMotion()) return false;
+  if (UI.drag && !UI.drag.moved && UI.fxFrozen == null && (UI.drag.pressDrawnQ == null || UI.drag.pressDrawnQ < 1)) return true;
   if (UI.hoverSlot >= 0 && now - UI.hoverAt < 140) return true;
   if (now - UI.lastInput >= 30000) return false; // uniform 30s idle sleep across Springs vents, Boiling, and live water (W3-P-N02)
   return S.board.includes(8) || S.heat >= 4 || WATER.on || !!UI.ghost || !!UI.hint || UI.inviteSlot >= 0 || !!(UI.tip && UI.tip.cur) || modePulseActive(now);
@@ -13553,7 +13574,7 @@ cv.addEventListener('pointerdown', e => {
     const gm0 = slotPieceGeom(k), pc0 = PIECES[S.tray[k].id];
     const grabOx = gm0 ? p.x - (gm0.x + pc0.wd * gm0.s / 2) : 0;
     const grabOy = gm0 ? p.y - (gm0.y + pc0.h * gm0.s / 2) : 0;
-    UI.drag = { slot: k, x: p.x, y: p.y, sx: p.x, sy: p.y, t0: performance.now(), grabOx, grabOy, moved: false, touch: e.pointerType !== 'mouse', id: e.pointerId };
+    UI.drag = { slot: k, x: p.x, y: p.y, sx: p.x, sy: p.y, t0: performance.now(), pressDrawnQ: 0, grabOx, grabOy, moved: false, touch: e.pointerType !== 'mouse', id: e.pointerId };
     if (e.pointerType === 'mouse') cv.style.cursor = 'grabbing';
     try { cv.setPointerCapture(e.pointerId); } catch (_) {}
     dirty = true; e.preventDefault(); return;
@@ -13624,9 +13645,9 @@ cv.addEventListener('pointermove', e => {
     if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) > 8) {
       d.moved = true; d.t1 = performance.now();
       const gm1 = slotPieceGeom(d.slot);
-      const pq = reducedMotion() ? 1 : easeOut(clamp01((d.t1 - (d.t0 || d.t1)) / 65));
-      d.startS = gm1 ? gm1.s * (1 + 0.08 * pq) : LAY.trayScale;
-      d.pressDy = -4 * pq;
+      const pr = slotPressTransform(d, d.t1);
+      d.startS = gm1 ? gm1.s * pr.scale : LAY.trayScale;
+      d.pressDy = pr.dy;
       UI.sel = -1; UI.kbd = false; UI.inviteSlot = -1; UI.hoverSlot = -1; UI.touchTapCount = 0; UI.ghostCleared = false;
       if (!d.touch) cv.style.cursor = 'grabbing';
       sfx('pick', { k: d.slot, pan: (d.slot - 1) * 0.25 });
