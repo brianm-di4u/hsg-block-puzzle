@@ -10280,6 +10280,7 @@ function syncPortalControls() {
 function beginPortalDialog(triggerEl, payload) {
   if (!PORTAL.active || !PORTAL.ready || PORTAL.open) return false;
   PORTAL.open = true;
+  if (PAD.connected) suspendPad();
   PORTAL.from = triggerEl || document.activeElement;
   PORTAL.scrollEl = PORTAL.from && PORTAL.from.closest ? PORTAL.from.closest('.panel-body') : null;
   PORTAL.scrollTop = PORTAL.scrollEl ? PORTAL.scrollEl.scrollTop : 0;
@@ -10336,13 +10337,14 @@ function onPortalMessage(e) {
     if (!PORTAL.open) return;
     const from = PORTAL.from, scrollEl = PORTAL.scrollEl, scrollTop = PORTAL.scrollTop, hadPause = PORTAL.pausedBefore;
     PORTAL.open = false; PORTAL.from = null; PORTAL.scrollEl = null; PORTAL.scrollTop = 0; PORTAL.pausedBefore = null;
-    PAD.needNeutral = true; PAD.dir = '';
+    suspendPad();
     PORTAL.blockRepeatUntil = performance.now() + 350;
     if (hadPause == null && S.scene !== 'pause') UI.pausedAt = null;
     syncInertness();
     syncTickerTimer();
     restoreAudioOnVisible();
     if (scrollEl && document.contains(scrollEl)) scrollEl.scrollTop = scrollTop;
+    try { window.focus(); } catch (_) {}
     if (from && from.focus && document.contains(from) && isVisibleControl(from)) from.focus({ preventScroll: true });
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
     if (scrollEl && document.contains(scrollEl)) scrollEl.scrollTop = scrollTop;
@@ -12698,16 +12700,29 @@ window.addEventListener('keydown', e => {
 // (held, they repeat), A is Enter, B is U on the board and Escape elsewhere, the shoulder buttons are Q and E, Y is H, Start is P.
 // On the menus the D-pad steps between controls as Tab does, and A presses the one in focus.
 const PAD = { dir: '', next: 0, prev: [], connected: false, needNeutral: false };
+// Active-document and input-ownership gate for gamepad dispatch (W5-P-N03 / CD-WF5-11):
+// suspend on blur, hide, hosted modal ownership, or disconnect, and require neutral resample on return.
+function padOwnsInput() {
+  return !document.hidden && !PORTAL.open && (typeof document.hasFocus !== 'function' || document.hasFocus());
+}
+function suspendPad() {
+  PAD.needNeutral = true;
+  PAD.dir = '';
+  PAD.next = 0;
+  PAD.prev.length = 0;
+}
 function checkPadConnected() {
+  const was = PAD.connected;
   try {
     const pads = navigator.getGamepads ? navigator.getGamepads() : null;
-    if (!pads) { PAD.connected = false; return; }
-    for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { PAD.connected = true; return; }
-    PAD.connected = false;
+    let found = false;
+    if (pads) for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { found = true; break; }
+    PAD.connected = found;
   } catch (e) { PAD.connected = false; }
+  if (was && !PAD.connected) suspendPad();
 }
-window.addEventListener('gamepadconnected', () => { PAD.connected = true; });
-window.addEventListener('gamepaddisconnected', checkPadConnected);
+window.addEventListener('gamepadconnected', () => { PAD.connected = true; suspendPad(); });
+window.addEventListener('gamepaddisconnected', () => { suspendPad(); checkPadConnected(); });
 const padKey = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 function padControls() {
   if (PORTAL.open) return [];
@@ -12715,6 +12730,8 @@ function padControls() {
   return screenControls(root);
 }
 function padStep(dir) {
+  if (!padOwnsInput()) return;
+  UI.lastInput = performance.now();
   const el = document.activeElement, horizontal = dir === 'Left' || dir === 'Right', sign = dir === 'Left' || dir === 'Up' ? -1 : 1;
   if (horizontal && el && el.tagName === 'INPUT' && el.type === 'range') {
     el.value = String(Math.max(+el.min, Math.min(+el.max, +el.value + sign * (+el.step || 1)))); el.dispatchEvent(new Event('input', { bubbles: true })); return;
@@ -12766,12 +12783,14 @@ function padSelect(el, sign) {
   el.selectedIndex = (el.selectedIndex + sign + n) % n; el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 function padDirection(dir) {
-  if (PORTAL.open) return;
+  if (!padOwnsInput()) return;
+  UI.lastInput = performance.now();
   if (S.scene === 'game' && !UI.confirm && !UI.lightbox && !UI.factView) { if (!S.over) padKey('Arrow' + dir); return; }
   padStep(dir);
 }
 function padButton(name) {
-  if (PORTAL.open) return;
+  if (!padOwnsInput()) return;
+  UI.lastInput = performance.now();
   if ($('clue-sheet').open) { if (['A','B','Y'].includes(name)) closeClue(); return; }
   if (UI.confirm || UI.lightbox || UI.factView || S.scene !== 'game') {
     if (name === 'A') { const el = document.activeElement; if (el && el.tagName === 'SELECT') padSelect(el, 1); else if (el && padControls().includes(el)) el.click(); else if (padControls()[0]) padControls()[0].focus({ preventScroll: true }); }
@@ -12801,7 +12820,7 @@ function pollPad(now) {
   try { pads = navigator.getGamepads ? navigator.getGamepads() : null; } catch (e) { return; }
   let pad = null;
   if (pads) for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
-  if (!pad) { PAD.dir = ''; PAD.prev.length = 0; PAD.connected = false; return; }
+  if (!pad) { suspendPad(); PAD.connected = false; return; }
   const down = i => !!(pad.buttons[i] && pad.buttons[i].pressed), ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
   // Radial deadzone (>0.35) + dominant-axis steering (|ax|>=|ay|) with 240 ms initial / 115->75 ms deflection-scaled repeat (W6-S5-08 / wf-4 §2D)
   let dir = '', mag = 1;
@@ -12816,8 +12835,9 @@ function pollPad(now) {
       dir = Math.abs(ax) >= Math.abs(ay) ? (ax < 0 ? 'Left' : 'Right') : (ay < 0 ? 'Up' : 'Down');
     }
   }
-  if (PORTAL.open) {
-    PAD.dir = dir;
+  if (!padOwnsInput()) {
+    PAD.dir = '';
+    PAD.next = 0;
     PAD.needNeutral = true;
     for (let b = 0; b < PAD_BTN_ENTRIES.length; b++) PAD.prev[PAD_BTN_ENTRIES[b][1]] = down(PAD_BTN_ENTRIES[b][1]);
     return;
@@ -12829,7 +12849,8 @@ function pollPad(now) {
       PAD.prev[i] = on;
       if (on) anyDown = true;
     }
-    PAD.dir = dir;
+    PAD.dir = '';
+    PAD.next = 0;
     if (!anyDown) PAD.needNeutral = false;
     return;
   }
@@ -12844,9 +12865,13 @@ function pollPad(now) {
 }
 window.addEventListener('resize', () => { resize(); });
 window.addEventListener('blur', () => {
+  if (PAD.connected) suspendPad();
   if (UI.drag) cancelDrag({ animate: false });
   if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; dirty = true; }
   if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; dirty = true; }
+});
+window.addEventListener('focus', () => {
+  if (PAD.connected) suspendPad();
 });
 function suspendAudioCleanly(immediate = false) {
   if (!AU.ctx) return;
@@ -12879,6 +12904,7 @@ function restoreAudioOnVisible() {
 document.addEventListener('visibilitychange', () => {
   syncTickerTimer();
   if (document.hidden) {
+    if (PAD.connected) suspendPad();
     if (UI.drag) cancelDrag({ animate: false });
     if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; }
     if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; }
@@ -12896,6 +12922,7 @@ document.addEventListener('visibilitychange', () => {
   restoreAudioOnVisible();
 });
 window.addEventListener('pagehide', () => {
+  if (PAD.connected) suspendPad();
   clearTimeout(dayTimer);
   if (tickerInterval) { clearInterval(tickerInterval); tickerInterval = 0; }
   if (S.scene === 'game') saveResume();
