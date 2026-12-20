@@ -4424,14 +4424,24 @@ async function audioRender(name, seconds = 30, wantWav = false, opt = {}) {
 // ===================================================================== RENDER
 const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
-let DPR = 1, VW = 0, VH = 0, LAY = null, dirty = true;
+let DPR = 1, VW = 0, VH = 0, LAY = null, renderDirty = true;
+let loopRaf = 0, inLoop = false, loopBooted = false, overTimer = 0;
+Object.defineProperty(window, 'dirty', {
+  enumerable: true, configurable: true,
+  get() { return renderDirty; },
+  set(v) {
+    const next = !!v;
+    renderDirty = next;
+    if (next) wakeLoop();
+  },
+});
 const spriteCache = new Map();
 const bgCache = document.getElementById('bg');
 let bgKey = '', boardCache = null, boardKey = '';
 const FX = [];          // transient effects
 const MAX_FX = 180;     // harmonized runtime particle ceiling with tertiary-only eviction (CD-WF4-05 / CD-WF6-05)
 const TERTIARY_FX = new Set(['shard', 'drop', 'steam']);
-const PERF = { n: 0, sum: 0, slowWindows: 0, autoLite: false, callbacks: 0, draws: 0, waterDraws: 0, spriteAllocs: 0, canvasReallocs: 0 };
+const PERF = { n: 0, sum: 0, slowWindows: 0, autoLite: false, callbacks: 0, loopRequests: 0, draws: 0, waterDraws: 0, spriteAllocs: 0, canvasReallocs: 0 };
 function resetPerfWatch() { PERF.n = 0; PERF.sum = 0; PERF.slowWindows = 0; }
 const LIGHT_SHADOW_DIR = { dx: 0.55, dy: 0.83 }; // matches Cycles upper-left key light (-2.6, 2.9, 2.4) (CD-WF3-04)
 const FONT_DISPLAY = '"Fraunces","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif';
@@ -7783,6 +7793,7 @@ function drawGhost(now) {
     const red = reducedMotion();
     const recEl = UI.ghostRecoilAt ? Math.max(0, fxNow(now) - UI.ghostRecoilAt) : 999;
     const recQ = recEl < 160 ? recEl / 160 : 1;
+    if (recQ >= 1 && UI.ghostRecoilAt && UI.fxFrozen == null && UI.pausedAt == null) UI.ghostRecoilAt = 0;
     const recDx = (!red && recQ < 1) ? Math.sin(recQ * Math.PI * 3) * 4 * (1 - recQ) : 0;
     const recBoost = recQ < 1 ? (1 - recQ) * 0.22 : 0;
     ctx.save();
@@ -9489,7 +9500,7 @@ function dragBody(d, now) {
   return { id: p.id, x: bx, y: by, s };
 }
 function needsAnim(now = performance.now()) {
-  if (document.hidden || UI.confirm || UI.reader) return false;
+  if (document.hidden || PORTAL.open || UI.confirm || UI.reader || UI.lightbox || UI.factView) return false;
   if (S.scene === 'title') return !reducedMotion() && (now - UI.lastInput < 30000);
   if (S.scene !== 'game') return false; // 0 GPU/2D redraws behind Pause, Settings, Help, Cards, Records, Trail, Over, Win (CD-WF3-04)
   if (FX.length > 0 || (UI.drag && UI.drag.moved) || UI.heatAnim || UI.scoreAnim || UI.heatPulseAt) return true;
@@ -9499,6 +9510,66 @@ function needsAnim(now = performance.now()) {
   if (UI.hoverSlot >= 0 && now - UI.hoverAt < 140) return true;
   if (now - UI.lastInput >= 30000) return false; // uniform 30s idle sleep across Springs vents, Boiling, and live water (W3-P-N02)
   return S.board.includes(8) || S.heat >= 4 || WATER.on || !!UI.ghost || !!UI.hint || UI.inviteSlot >= 0 || !!(UI.tip && UI.tip.cur) || modePulseActive(now);
+}
+let overAtVal = UI.overAt || 0, skipEndVal = !!UI.skipEnd;
+function clearOverTimer() {
+  if (overTimer) { clearTimeout(overTimer); overTimer = 0; }
+}
+function scheduleOverTimer(now = performance.now()) {
+  clearOverTimer();
+  if (!overAtVal || skipEndVal || document.hidden || S.scene !== 'game' || UI.fxFrozen != null || UI.pausedAt != null) return;
+  const rem = overAtVal - now;
+  if (rem <= 0) { wakeLoop(); return; }
+  overTimer = setTimeout(() => {
+    overTimer = 0;
+    if (overAtVal && S.scene === 'game' && !document.hidden) wakeLoop();
+  }, Math.ceil(rem) + 2);
+}
+Object.defineProperty(UI, 'overAt', {
+  enumerable: true, configurable: true,
+  get() { return overAtVal; },
+  set(v) {
+    const next = +v || 0;
+    overAtVal = next;
+    if (next > 0) {
+      if (skipEndVal) { clearOverTimer(); wakeLoop(); }
+      else scheduleOverTimer();
+    } else {
+      clearOverTimer();
+    }
+  },
+});
+Object.defineProperty(UI, 'skipEnd', {
+  enumerable: true, configurable: true,
+  get() { return skipEndVal; },
+  set(v) {
+    const next = !!v;
+    skipEndVal = next;
+    if (next && overAtVal) { clearOverTimer(); wakeLoop(); }
+  },
+});
+function needsLoop(now = performance.now()) {
+  if (document.hidden) return false;
+  if (renderDirty || frameFails > 0) return true;
+  if (UI.tipPending && !teachingBusy()) return true;
+  if (overAtVal && S.scene === 'game' && (skipEndVal || (UI.fxFrozen == null && now >= overAtVal))) return true;
+  if (PAD.connected && padOwnsInput()) return true;
+  if (needsAnim(now)) return true;
+  return false;
+}
+function cancelScheduledLoop() {
+  if (loopRaf) { cancelAnimationFrame(loopRaf); loopRaf = 0; }
+}
+function scheduleLoop() {
+  if (!loopBooted || loopRaf || inLoop || document.hidden) return false;
+  PERF.loopRequests++;
+  loopRaf = requestAnimationFrame(loop);
+  return true;
+}
+function wakeLoop(mark = false) {
+  if (mark) renderDirty = true;
+  if (!loopBooted || inLoop || document.hidden) return false;
+  return scheduleLoop();
 }
 let lastDraw = 0, lastFrame = 0;
 // Low-end safety net: require 2 consecutive slow 60-frame windows (>38 ms) to latch PERF.autoLite, resetting cleanly on Effects: Full (W6-S6-01).
@@ -9544,23 +9615,33 @@ function failSafe() {
   toast('Something went wrong', 'Back at the title screen. Start a new game to keep playing.', 7000, { above: true });
 }
 function loop(now) {
+  loopRaf = 0;
   PERF.callbacks++;
-  requestAnimationFrame(loop);
   if (document.hidden) return;
+  inLoop = true;
   try {
     if (UI.tipPending && !teachingBusy()) tipRender();
     // Gate showEnd() strictly on UI.overAt && (UI.skipEnd || now >= UI.overAt) in 'game' (never stall on trailing steam FX, W6-S5-01)
-    if (UI.overAt && S.scene === 'game' && (UI.skipEnd || (UI.fxFrozen == null && now >= UI.overAt))) { UI.overAt = 0; UI.skipEnd = false; FX.length = 0; showEnd(); }
+    if (overAtVal && S.scene === 'game') {
+      if (skipEndVal || (UI.fxFrozen == null && now >= overAtVal)) {
+        overAtVal = 0; skipEndVal = false; clearOverTimer(); FX.length = 0; showEnd();
+      } else if (UI.fxFrozen == null && UI.pausedAt == null && !overTimer) {
+        scheduleOverTimer(now);
+      }
+    }
     if (S.scene === 'game') stepHudScore(now);
     watchFrame(now);
     pollPad(now);
     // ambient-only frames (steam, water shimmer) run at 30 fps; anything the player caused runs at full rate
-    const ambientOnly = !dirty && FX.length === 0 && !UI.drag && WATER.ripples.length === 0 && !UI.heatAnim && !UI.scoreAnim && !UI.heatPulseAt;
-    if (dirty || (needsAnim(now) && (!ambientOnly || now - lastDraw > 31))) { draw(now); dirty = false; lastDraw = now; }
+    const ambientOnly = !renderDirty && FX.length === 0 && !UI.drag && WATER.ripples.length === 0 && !UI.heatAnim && !UI.scoreAnim && !UI.heatPulseAt;
+    if (renderDirty || (needsAnim(now) && (!ambientOnly || now - lastDraw > 31))) { draw(now); renderDirty = false; lastDraw = now; }
     frameFails = 0;
   } catch (e) {
     if (++frameFails >= 3) { frameFails = 0; failSafe(); }
+  } finally {
+    inLoop = false;
   }
+  if (!document.hidden && needsLoop(now)) scheduleLoop();
 }
 window.addEventListener('error', () => {
   if (errorToasted) return;
@@ -10830,9 +10911,13 @@ function tipRender() {
   const t = UI.tip, el = $('tip');
   const visible = !!(t && t.cur && S.scene === 'game' && !S.over);
   const needRoom = visible && S.mode !== 'trail';
+  const wasPending = !!UI.tipPending;
   UI.tipPending = needRoom !== UI.lastTipRoom && !!teachingBusy();
   const on = visible && (!UI.tipPending || UI.lastTipRoom || LAY?.land);
   const wasOn = el.classList.contains('on');
+  const prevCur = el.dataset.tipCur || '';
+  const nextCur = (on && t && t.cur) ? t.cur : '';
+  el.dataset.tipCur = nextCur;
   el.classList.toggle('on', on);
   if (on && !wasOn) { el.classList.toggle('settled', reducedMotion()); bumpUiSettle(240); }
   else if (!on) el.classList.remove('settled');
@@ -10845,6 +10930,7 @@ function tipRender() {
     UI.lastTipRoom = needRoom;
     if (LAY && !LAY.land) resize();
   }
+  if (S.scene === 'game' && (wasOn !== on || prevCur !== nextCur || wasPending !== UI.tipPending)) wakeLoop(true);
   if (!teachesHeat() && !pausedGoal && !pausedToast) chan1Next();
 }
 function dismissTip() {
@@ -11744,6 +11830,7 @@ function closeLightbox(restore = true) {
     } else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
   if (S.scene === 'cards') observeEraThumbs();
+  if (needsLoop()) wakeLoop();
 }
 function openFactView(levelId, fromEl = null) {
   const L = LEVELS.find(l => l.id === levelId);
@@ -11788,6 +11875,7 @@ function closeFactView(restore = true) {
     else if (fallback && isVisibleControl(fallback)) fallback.focus({ preventScroll: true });
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
+  if (needsLoop()) wakeLoop();
 }
 
 // On-demand accessible board reader (W5-S5-04 / CD-WF5-06 / CD-WF5-12):
@@ -12137,6 +12225,7 @@ function closeBoardReader(restore = true) {
       focusFirst(SCREENS[S.scene]);
     }
   }
+  if (needsLoop()) wakeLoop();
 }
 
 // Same-origin HTTP(S) /play/block-puzzle/ hsg-scores-v1 hosted scores adapter (W1-S2-06).
@@ -12295,6 +12384,8 @@ function beginPortalDialog(triggerEl, payload) {
   suspendAudioCleanly(true);
   syncInertness();
   syncTickerTimer();
+  clearOverTimer();
+  if (!needsLoop()) cancelScheduledLoop();
   try {
     window.parent.postMessage(payload, location.origin);
     return true;
@@ -12305,6 +12396,8 @@ function beginPortalDialog(triggerEl, payload) {
     syncInertness();
     syncTickerTimer();
     restoreAudioOnVisible();
+    scheduleOverTimer();
+    if (needsLoop()) wakeLoop();
     return false;
   }
 }
@@ -12351,6 +12444,8 @@ function onPortalMessage(e) {
     if (from && from.focus && document.contains(from) && isVisibleControl(from)) from.focus({ preventScroll: true });
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
     if (scrollEl && document.contains(scrollEl)) scrollEl.scrollTop = scrollTop;
+    scheduleOverTimer();
+    if (needsLoop()) wakeLoop();
   }
 }
 function initPortalBridge() {
@@ -14040,6 +14135,7 @@ function closeConfirm(yes) {
     else if (SCREENS[S.scene]) focusFirst(SCREENS[S.scene]);
   }
   syncTickerTimer();
+  if (needsLoop()) wakeLoop();
 }
 // A spent aid counts even if the player has returned to the opening tray.
 function savedRunWorth(mode) {
@@ -14489,6 +14585,7 @@ for (const ev of ['pointerdown', 'pointermove', 'keydown']) window.addEventListe
   if (ev === 'pointerdown' || ev === 'keydown') document.documentElement.classList.remove('pad-nav');
   const kind = ev === 'keydown' ? 'key' : e.pointerType === 'touch' ? 'touch' : 'mouse';
   if (kind !== UI.input) { UI.input = kind; if (UI.tip) tipRender(); }
+  if (needsLoop()) wakeLoop();
 }, { capture: true, passive: true });
 // Prevent the browser's touch gesture recognizer from entering a phantom fling on fast canvas drags,
 // which otherwise suppresses the next native compatibility click on #b-ovundo, #b-again, #b-pause,
@@ -15008,7 +15105,17 @@ window.addEventListener('keydown', e => {
 // Gamepad (S1-12): the pad drives the keyboard path the game already has, and nothing else. D-pad and left stick are the arrow keys
 // (held, they repeat), A is Enter, B is U on the board and Escape elsewhere, the shoulder buttons are Q and E, Y is H, Start is P.
 // On the menus the D-pad steps between controls as Tab does, and A presses the one in focus.
-const PAD = { dir: '', next: 0, prev: [], connected: false, needNeutral: false };
+let padConnectedVal = false;
+const PAD = { dir: '', next: 0, prev: [], needNeutral: false };
+Object.defineProperty(PAD, 'connected', {
+  enumerable: true, configurable: true,
+  get() { return padConnectedVal; },
+  set(v) {
+    const next = !!v;
+    padConnectedVal = next;
+    if (next && padOwnsInput()) wakeLoop();
+  },
+});
 // Active-document and input-ownership gate for gamepad dispatch (W5-P-N03 / CD-WF5-11):
 // suspend on blur, hide, hosted modal ownership, or disconnect, and require neutral resample on return.
 function padOwnsInput() {
@@ -15030,8 +15137,8 @@ function checkPadConnected() {
   } catch (e) { PAD.connected = false; }
   if (was && !PAD.connected) suspendPad();
 }
-window.addEventListener('gamepadconnected', () => { PAD.connected = true; suspendPad(); });
-window.addEventListener('gamepaddisconnected', () => { suspendPad(); checkPadConnected(); });
+window.addEventListener('gamepadconnected', () => { PAD.connected = true; suspendPad(); if (padOwnsInput()) wakeLoop(); });
+window.addEventListener('gamepaddisconnected', () => { suspendPad(); checkPadConnected(); if (!needsLoop()) cancelScheduledLoop(); });
 const padKey = key => window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 function padControls() {
   if (PORTAL.open) return [];
@@ -15186,9 +15293,14 @@ window.addEventListener('blur', () => {
   if (UI.drag) cancelDrag({ animate: false });
   if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; dirty = true; }
   if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; dirty = true; if (UI.reader) renderBoardReader(); }
+  if (!needsLoop()) cancelScheduledLoop();
 });
 window.addEventListener('focus', () => {
   if (PAD.connected) suspendPad();
+  if (needsLoop()) wakeLoop();
+});
+document.addEventListener('focusin', () => {
+  if (PAD.connected && padOwnsInput()) wakeLoop();
 });
 function suspendAudioCleanly(immediate = false) {
   if (!AU.ctx) return;
@@ -15231,11 +15343,13 @@ function restoreAudioOnVisible() {
 document.addEventListener('visibilitychange', () => {
   syncTickerTimer();
   if (document.hidden) {
+    cancelScheduledLoop();
+    clearOverTimer();
     if (PAD.connected) suspendPad();
     if (UI.boardPress) cancelBoardPress();
     if (UI.drag) cancelDrag({ animate: false });
     if (UI.hoverSlot >= 0) { UI.hoverSlot = -1; cv.style.cursor = ''; }
-    if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; if (UI.reader) renderBoardReader(); }
+    if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; renderDirty = true; if (UI.reader) renderBoardReader(); }
     settleCountUp();
     if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
     cancelTurnTimers();
@@ -15248,8 +15362,12 @@ document.addEventListener('visibilitychange', () => {
   refreshDay();
   resumeNotices();
   restoreAudioOnVisible();
+  scheduleOverTimer();
+  if (needsLoop()) wakeLoop();
 });
 window.addEventListener('pagehide', () => {
+  cancelScheduledLoop();
+  clearOverTimer();
   if (PAD.connected) suspendPad();
   if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
@@ -15265,6 +15383,7 @@ window.addEventListener('pageshow', () => {
   syncTickerTimer();
   resumeNotices();
   restoreAudioOnVisible();
+  if (!document.hidden) { scheduleOverTimer(); wakeLoop(true); }
 });
 
 // --- Android Back guard ---
@@ -15370,7 +15489,7 @@ window.__game = {
       case 'freezeEvent': return freezeFxEvent(a[0] || {});
       case 'captureState': return captureSnapshot();
       case 'cosmeticSeed': return setCosmeticCapture(a[0]);
-      case 'unfreezeFx': UI.fxFrozen = null; UI.fxFreezeAllowPending = false; UI.fxAnchor = null; if (UI.modePulse && !modePulseTimer) scheduleModePulseExpire(); dirty = true; return true;
+      case 'unfreezeFx': UI.fxFrozen = null; UI.fxFreezeAllowPending = false; UI.fxAnchor = null; if (UI.modePulse && !modePulseTimer) scheduleModePulseExpire(); scheduleOverTimer(); dirty = true; return true;
       case 'fxTypes': return FX.map(f => f.type);
       case 'clearFx': return FX.filter(f => f.type === 'ripple' || f.type === 'beam' || f.type === 'shard').map(f => ({ type: f.type, tint: f.tint || '', flicker: !!f.flicker, plank: !!f.plank }));
       case 'shakes': return FX.filter(f => f.type === 'shake').map(f => ({ dur: f.dur, amp: f.amp }));
@@ -15415,6 +15534,8 @@ window.__game = {
         const inv = fullSizeArtBindings();
         return {
           callbacks: PERF.callbacks,
+          loopRequests: PERF.loopRequests,
+          loopActive: !!loopRaf,
           draws: PERF.draws,
           waterDraws: PERF.waterDraws,
           spriteAllocs: PERF.spriteAllocs,
@@ -15513,7 +15634,8 @@ if (discardedResume || discardedRuns.length) {
   badResumeToast(dropClassic, dropModes);
 }
 if (bootLocked) saveNotice('newer');
-requestAnimationFrame(loop);
+loopBooted = true;
+wakeLoop(true);
 </script>
 </body>
 </html>

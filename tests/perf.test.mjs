@@ -446,6 +446,7 @@ export const tests = [
           const i0 = await t.game('act', 'perf');
           await t.page.waitForTimeout(200);
           const i1 = await t.game('act', 'perf');
+          t.equal(i1.callbacks - i0.callbacks, 0, `${mc.name}/${w.id}: 0 settled idle loop callbacks`);
           t.equal(i1.draws - i0.draws, 0, `${mc.name}/${w.id}: 0 settled idle 2D draws`);
           t.equal(i1.waterDraws - i0.waterDraws, 0, `${mc.name}/${w.id}: 0 settled idle WebGL draws`);
           if (mc.name === 'full' && key === 'fourVents') {
@@ -454,6 +455,7 @@ export const tests = [
             const p0 = await t.game('act', 'perf');
             await t.page.waitForTimeout(200);
             const p1 = await t.game('act', 'perf');
+            t.equal(p1.callbacks - p0.callbacks, 0, `${mc.name}/${w.id}: 0 paused loop callbacks`);
             t.equal(p1.draws - p0.draws, 0, `${mc.name}/${w.id}: 0 paused 2D draws`);
             t.equal(p1.waterDraws - p0.waterDraws, 0, `${mc.name}/${w.id}: 0 paused WebGL draws`);
             await t.game('act', 'resume');
@@ -603,6 +605,7 @@ export const tests = [
       const pPause0 = await t.game('act', 'perf');
       await t.page.waitForTimeout(300);
       const pPause1 = await t.game('act', 'perf');
+      t.equal(pPause1.callbacks - pPause0.callbacks, 0, '0 loop callbacks behind Pause modal');
       t.equal(pPause1.draws - pPause0.draws, 0, '0 2D draws behind Pause modal');
       t.equal(pPause1.waterDraws - pPause0.waterDraws, 0, '0 WebGL draws behind Pause modal');
 
@@ -622,16 +625,18 @@ export const tests = [
       t.equal(pSet1.canvasReallocs - pSet0.canvasReallocs, 0, '0 #cv reallocations while dragging Volume slider 16x');
       t.equal(pSet1.spriteAllocs - pSet0.spriteAllocs, 0, '0 spriteCache reallocations while dragging Volume slider 16x');
       t.expect(pSet1.spriteCount >= 16 && pSet1.spriteCount <= 22, `spriteCache intact after Volume slider (${pSet1.spriteCount})`);
+      t.equal(pSet1.callbacks - pSet0.callbacks, 0, '0 loop callbacks behind Settings modal during Volume drag');
       t.equal(pSet1.draws - pSet0.draws, 0, '0 2D draws behind Settings modal during Volume drag');
       t.equal(pSet1.waterDraws - pSet0.waterDraws, 0, '0 WebGL draws behind Settings modal during Volume drag');
 
-      // Verify 0 draws behind Help, Cards, Records, Trail, Over, and Win
+      // Verify 0 draws and 0 loop callbacks behind Help, Cards, Records, Trail, and Over
       for (const sc of ['help', 'cards', 'records', 'trail', 'over']) {
         await t.game('scene', sc);
         await t.waitFrames(3);
         const a0 = await t.game('act', 'perf');
         await t.page.waitForTimeout(220);
         const a1 = await t.game('act', 'perf');
+        t.equal(a1.callbacks - a0.callbacks, 0, `0 loop callbacks behind ${sc} modal`);
         t.equal(a1.draws - a0.draws, 0, `0 2D draws behind ${sc} modal`);
         t.equal(a1.waterDraws - a0.waterDraws, 0, `0 WebGL draws behind ${sc} modal`);
       }
@@ -643,6 +648,7 @@ export const tests = [
       const ti0 = await t.game('act', 'perf');
       await t.page.waitForTimeout(250);
       const ti1 = await t.game('act', 'perf');
+      t.equal(ti1.callbacks - ti0.callbacks, 0, '0 loop callbacks on Title after 30s idle');
       t.equal(ti1.draws - ti0.draws, 0, '0 2D draws on Title after 30s idle');
 
       await t.game('newGame', { mode: 'springs' });
@@ -653,6 +659,7 @@ export const tests = [
       const gi0 = await t.game('act', 'perf');
       await t.page.waitForTimeout(250);
       const gi1 = await t.game('act', 'perf');
+      t.equal(gi1.callbacks - gi0.callbacks, 0, '0 loop callbacks on Springs/Boiling board after 30s idle');
       t.equal(gi1.draws - gi0.draws, 0, '0 2D draws on Springs/Boiling board after 30s idle');
       t.equal(gi1.waterDraws - gi0.waterDraws, 0, '0 WebGL draws on Springs/Boiling board after 30s idle');
 
@@ -772,11 +779,13 @@ export const tests = [
         waterOn: WATER.on,
         waterRipples: WATER.ripples.length,
         needs: needsAnim(),
+        callbacks: PERF.callbacks,
         draws: PERF.draws,
         waterDraws: PERF.waterDraws,
       }));
       await t.page.waitForTimeout(300);
       const rest1 = await t.page.evaluate(() => ({
+        callbacks: PERF.callbacks,
         draws: PERF.draws,
         waterDraws: PERF.waterDraws,
         needs: needsAnim(),
@@ -814,6 +823,7 @@ export const tests = [
       t.equal([rest0.score, rest0.dispScore, rest0.hudScore, rest0.heat, rest0.dispHeat, rest0.groups], [1318, 1318, '1,318', 5, 5, 14], 'settled turn counters exact');
       t.equal([rest0.heatAnim, rest0.scoreAnim, rest0.heatPulseAt, rest0.fxCount, rest0.waterOn, rest0.waterRipples], [null, null, 0, 0, false, 0], 'all anims, pulse, FX & water ripples retired');
       t.equal([rest0.needs, rest1.needs], [false, false], 'needsAnim stays false after 30s quiet rest');
+      t.equal(rest1.callbacks - rest0.callbacks, 0, '0 idle loop callbacks over quiet interval');
       t.equal(rest1.draws - rest0.draws, 0, '0 idle 2D draws over quiet interval');
       t.equal(rest1.waterDraws - rest0.waterDraws, 0, '0 idle WebGL water draws over quiet interval');
       t.expect(afterSel.sel === 1 && afterSel.hasGhost && afterSel.draws > rest1.draws, 'selecting domino wakes immediately');
