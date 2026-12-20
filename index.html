@@ -7479,6 +7479,59 @@ function clipExcludingCells(b, cell, excludeSet) {
 }
 const MAX_CLEAR_DROPS = 18;
 const CLEAR_DROP_ALPHA = 0.62;
+const CLEAR_WAVE_DUR = 620;
+const CLEAR_MAT_VOICE_MS = 140; // grouped tufa/vent audio cue onset (doPlace sfx at: 0.14)
+function clearBreakFrac(code) { return code === 8 ? 0.22 : 0.14; }
+function pieceCentroid(p) {
+  let sx = 0, sy = 0;
+  for (let i = 0; i < p.cells.length; i++) {
+    sx += p.cells[i][1] + 0.5;
+    sy += p.cells[i][0] + 0.5;
+  }
+  const n = Math.max(1, p.cells.length);
+  return [sx / n, sy / n];
+}
+function drawTufaFracture(gx, gy, cell, v, prog) {
+  if (prog <= 0.02) return;
+  const spec = TUFA_VARIANTS[v & 3];
+  const pad = Math.max(1.2, cell * 0.058), x0 = gx + pad, y0 = gy + pad, w = cell - pad * 2;
+  const cx = gx + cell * 0.5, cy = gy + cell * 0.5;
+  const reach = 0.25 + 0.75 * easeOut(clamp01(prog));
+  const a = clamp01(prog);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const traceCracks = (ox, oy) => {
+    ctx.beginPath();
+    for (let ni = 0; ni < spec.notches.length; ni++) {
+      const [side, frac] = spec.notches[ni];
+      let sx = cx, sy = cy;
+      if (side === 0) { sx = x0 + w * frac; sy = y0; }
+      else if (side === 2) { sx = x0 + w * frac; sy = y0 + w; }
+      else if (side === 1) { sx = x0 + w; sy = y0 + w * frac; }
+      else { sx = x0; sy = y0 + w * frac; }
+      const mx = sx + (cx - sx) * 0.52 + ((ni & 1) ? 1 : -1) * w * 0.08;
+      const my = sy + (cy - sy) * 0.52 + (ni === 1 ? -1 : 1) * w * 0.07;
+      const ex = sx + (cx - sx) * reach;
+      const ey = sy + (cy - sy) * reach;
+      ctx.moveTo(sx + ox, sy + oy);
+      if (reach > 0.52) {
+        ctx.lineTo(mx + ox, my + oy);
+        ctx.lineTo(ex + ox, ey + oy);
+      } else {
+        const t = reach / 0.52;
+        ctx.lineTo(sx + (mx - sx) * t + ox, sy + (my - sy) * t + oy);
+      }
+    }
+  };
+  ctx.strokeStyle = 'rgba(238,228,202,' + (0.52 * a).toFixed(3) + ')';
+  ctx.lineWidth = Math.max(1.2, cell * 0.044);
+  traceCracks(0.7, 0.7); ctx.stroke();
+  ctx.strokeStyle = 'rgba(34,24,15,' + (0.76 * a).toFixed(3) + ')';
+  ctx.lineWidth = Math.max(1.0, cell * 0.032);
+  traceCracks(0, 0); ctx.stroke();
+  ctx.restore();
+}
 function spawnClearFx(res, turnId = UI.turnSeq) {
   const b = LAY.board, cell = b.cell, red = reducedMotion(), ef = ERA_FX[eraId()] || ERA_FX.ancient;
   // G=1 launches immediately (0 ms); G>=2 / Clear Spring! gets a purely visual 42 ms ceramic-gold lock-in anticipation beat (CD-WF4-01)
@@ -7487,9 +7540,9 @@ function spawnClearFx(res, turnId = UI.turnSeq) {
   const delayOf = red ? null : (i => Math.min(0.25, (Math.abs(i % 9 - pc[1]) + Math.abs(Math.floor(i / 9) - pc[0])) * 0.03));
   const localBreakMs = (i, code) => {
     const d = delayOf ? delayOf(i) : 0;
-    return antic + Math.ceil((d + (code === 8 ? 0.22 : 0.14) * (1 - d)) * 620);
+    return antic + Math.ceil((d + clearBreakFrac(code) * (1 - d)) * CLEAR_WAVE_DUR);
   };
-  addFx({ type: 'flash', turn: turnId, retired: new Set(), cells: res.cleared, groups: res.groups, antic, staticOnly: red, dur: red ? 160 : (620 + antic), delayOf });
+  addFx({ type: 'flash', turn: turnId, retired: new Set(), cells: res.cleared, groups: res.groups, antic, staticOnly: red, dur: red ? 160 : (CLEAR_WAVE_DUR + antic), delayOf });
   if (WATER.on) for (const g of res.groups) { const [gc, gr] = groupCenter(g); WATER.ripple((gc + 0.5) / 9, (gr + 0.5) / 9, red ? 0.4 : (res.G >= 4 || res.bonus ? 1 : res.G >= 2 ? 0.75 : 0.45)); }
   if (red) return;
   for (const g of res.groups) {
@@ -7792,7 +7845,13 @@ function drawFx(now) {
         if (f.groups && f.groups.length) {
           ctx.save();
           if (excl) clipExcludingCells(b, cell, excl);
+          // Single fill per unique cleared union seat (zero double-wash on intersections, W4-S1-05 / W6-S5-19)
           ctx.fillStyle = 'rgba(247,207,98,' + (0.16 * (1 - Q)) + ')';
+          for (let ci = 0; ci < f.cells.length; ci++) {
+            const idx = f.cells[ci].i;
+            if (cellClaimed(f, idx)) continue;
+            ctx.fillRect(b.gx + (idx % 9) * cell, b.gy + Math.floor(idx / 9) * cell, cell, cell);
+          }
           ctx.strokeStyle = 'rgba(247,207,98,' + (0.90 * (1 - Q)) + ')';
           ctx.lineWidth = 2.5;
           for (const g of f.groups) {
@@ -7800,16 +7859,26 @@ function drawFx(now) {
             let x0 = 9, y0 = 9, x1 = 0, y1 = 0;
             for (const i of cells) { x0 = Math.min(x0, i % 9); x1 = Math.max(x1, i % 9 + 1); y0 = Math.min(y0, Math.floor(i / 9)); y1 = Math.max(y1, Math.floor(i / 9) + 1); }
             rr(ctx, b.gx + x0 * cell + 2, b.gy + y0 * cell + 2, (x1 - x0) * cell - 4, (y1 - y0) * cell - 4, cell * 0.16);
-            ctx.fill(); ctx.stroke();
+            ctx.stroke();
           }
           ctx.restore();
         }
         continue;
       }
+      const clipBasinClear = () => {
+        ctx.beginPath();
+        ctx.rect(b.gx, b.gy, cell * 9, cell * 9);
+        for (let oi = 0; oi < 81; oi++) {
+          if (S.board[oi]) ctx.rect(b.gx + (oi % 9) * cell, b.gy + Math.floor(oi / 9) * cell, cell, cell);
+        }
+        ctx.clip('evenodd');
+      };
       const elapsed = Math.max(0, t - f.t0), antic = f.antic || 0;
       if (antic > 0 && elapsed < antic) {
-        // Purely visual 42 ms ceramic-gold lock-in anticipation beat for G>=2 / Clear Spring! (CD-WF4-01)
+        // Purely visual 42 ms lock-in anticipation beat for G>=2 / Clear Spring! clipped strictly to basin & open cells (CD-WF4-01 / W4-S1-05)
         const aq = easeOut(clamp01(elapsed / antic)), asc = 1 + 0.03 * aq;
+        ctx.save();
+        clipBasinClear();
         for (let ci = 0; ci < f.cells.length; ci++) {
           const { i, code } = f.cells[ci];
           if (cellClaimed(f, i)) continue;
@@ -7824,29 +7893,38 @@ function drawFx(now) {
             ctx.fillStyle = 'rgba(175,255,244,' + (0.45 * aq).toFixed(3) + ')';
             ctx.beginPath(); ctx.arc(cx, cy, cell * 0.24, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
+          } else if (code === 7) {
+            // Keep broad matte tufa cavities registered without stretching through anticipation glint (W4-S1-05 / W6-S5-19)
+            drawTile(7, gx, gy, cell, 1, v);
           } else {
             ctx.save(); ctx.translate(cx, cy); ctx.scale(asc, asc); ctx.translate(-cx, -cy);
-            drawTile(code, gx, gy, cell, 1, v);
+            drawTile(code, gx, gy, cell, 1, 0);
             ctx.restore();
           }
         }
+        ctx.restore();
         ctx.save();
+        ctx.beginPath(); ctx.rect(b.gx, b.gy, cell * 9, cell * 9); ctx.clip();
         if (excl) clipExcludingCells(b, cell, excl);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = 'rgba(255,240,185,' + (0.48 * aq) + ')';
         for (let ci = 0; ci < f.cells.length; ci++) {
-          const { i } = f.cells[ci];
-          if (cellClaimed(f, i)) continue;
+          const { i, code } = f.cells[ci];
+          if (code === 8 || cellClaimed(f, i)) continue;
           const gx = b.gx + (i % 9) * cell, gy = b.gy + Math.floor(i / 9) * cell;
+          ctx.fillStyle = code === 7 ? 'rgba(232,218,186,' + (0.34 * aq).toFixed(3) + ')' : 'rgba(255,240,185,' + (0.48 * aq).toFixed(3) + ')';
           rr(ctx, gx + 2, gy + 2, cell - 4, cell - 4, cell * 0.14); ctx.fill();
         }
         ctx.restore();
         continue;
       }
       const waveDur = Math.max(1, f.dur - antic), Qw = clamp01((elapsed - antic) / waveDur);
-      // Pass 1 (source-over): per-actor clear motion over canonical LAY.board.cell sprites, clipped to basin so edge swells never cross the brass bezel (0 offscreen allocations, CD-WF3-03)
+      // Grouped +140ms material voice contact glint so distant stones/vents register visually with their voice before local yield (W6-S5-19 / wf-4 §4)
+      const matGlint = elapsed >= CLEAR_MAT_VOICE_MS
+        ? easeOut(clamp01((elapsed - CLEAR_MAT_VOICE_MS) / 55)) * Math.max(0.40, 1 - clamp01((elapsed - CLEAR_MAT_VOICE_MS - 55) / 110))
+        : 0;
+      // Pass 1 (source-over): continuous anticipation-to-break per-actor motion clipped to basin & non-occupied cells (0 offscreen allocs, W4-S1-05 / CD-WF3-03)
       ctx.save();
-      ctx.beginPath(); ctx.rect(b.gx, b.gy, cell * 9, cell * 9); ctx.clip();
+      clipBasinClear();
       for (let ci = 0; ci < f.cells.length; ci++) {
         const { i, code } = f.cells[ci];
         if (cellClaimed(f, i)) continue;
@@ -7854,36 +7932,56 @@ function drawFx(now) {
         const gx = b.gx + cc * cell, gy = b.gy + cr * cell, cx = gx + cell / 2, cy = gy + cell / 2;
         const v = code === 7 ? tufaVariant(cr, cc) : 0;
         const d = f.delayOf ? f.delayOf(i) : 0;
+        const holdEnd = antic > 0 ? (d > 1e-4 ? 0.75 : 1.0) : 0;
         if (Qw < d) {
+          const hw = d > 1e-4 ? clamp01(Qw / d) : 1;
+          const hold = antic > 0 ? (1 - 0.25 * easeInOut(hw)) : 0;
           if (code === 8) {
             ctx.save(); ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
             drawTile(8, gx, gy, cell, 1, 0);
+            const apA = Math.min(0.75, 0.45 * hold + 0.32 * matGlint);
+            if (apA > 0.01) {
+              ctx.fillStyle = 'rgba(175,255,244,' + apA.toFixed(3) + ')';
+              ctx.beginPath(); ctx.arc(cx, cy, cell * 0.24, 0, Math.PI * 2); ctx.fill();
+            }
             ctx.restore();
-          } else drawTile(code, gx, gy, cell, 1, v);
+          } else if (code === 7) {
+            drawTile(7, gx, gy, cell, 1, v);
+            if (matGlint > 0.02) drawTufaFracture(gx, gy, cell, v, 0.28 * matGlint);
+          } else {
+            const sc = 1 + 0.03 * hold;
+            if (sc > 1.0005) {
+              ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+              drawTile(code, gx, gy, cell, 1, 0);
+              ctx.restore();
+            } else drawTile(code, gx, gy, cell, 1, 0);
+          }
           continue;
         }
         const QQ = clamp01((Qw - d) / Math.max(0.01, 1 - d));
         if (code === 7) {
-          // Tufa Stone: ~60 ms limestone micro-rumble jitter -> heavier crumble-drop settle (wf-4 §1D)
+          // Tufa Stone: broad matte cavities stay registered through local fracture cue (QQ < 0.14), then crumble inward after yield (W4-S1-05 / W6-S5-19)
           if (QQ < 0.46) {
-            let jx = 0, jy = 0, sc = 1, al = 1;
             if (QQ < 0.14) {
-              jx = Math.sin(QQ * 120 + i * 3.1) * 1.5;
-              jy = Math.cos(QQ * 145 + i * 2.3) * 1.5;
+              drawTile(7, gx, gy, cell, 1, v);
+              drawTufaFracture(gx, gy, cell, v, Math.max(0.28 * matGlint, QQ / 0.14));
             } else {
               const u = easeIn(clamp01((QQ - 0.14) / 0.32));
-              sc = 1 - u * 0.65; jy = u * cell * 0.28; al = 1 - u;
-            }
-            if (sc > 0.02 && al > 0.02) {
-              ctx.save(); ctx.translate(cx + jx, cy + jy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
-              drawTile(7, gx, gy, cell, al, v);
-              ctx.restore();
+              const sc = 1 - u * 0.65, jy = u * cell * 0.28, al = 1 - u;
+              if (sc > 0.02 && al > 0.02) {
+                ctx.save();
+                ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
+                ctx.translate(cx, cy + jy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+                drawTile(7, gx, gy, cell, al, v);
+                drawTufaFracture(gx, gy, cell, v, al);
+                ctx.restore();
+              }
             }
           }
         } else if (code === 8) {
-          // Spring Vent opening (W3-S1-03 / W4-S1-02 / CD-WF3-01 / CD-WF4-10):
+          // Spring Vent opening (W3-S1-03 / W4-S1-02 / W4-S1-05 / CD-WF3-01 / CD-WF4-10):
           // Keep stone seat, brass collar & 4 cardinal lugs anchored inside [gx,gy,cell,cell] and retire them in place;
-          // lift ONLY buoyant aperture liquid & reflected light separately inside the cell seat.
+          // lift ONLY buoyant aperture liquid & reflected light continuously out of hold/glint inside the cell seat.
           if (QQ < 0.56) {
             ctx.save();
             ctx.beginPath(); ctx.rect(gx, gy, cell, cell); ctx.clip();
@@ -7891,7 +7989,8 @@ function drawFx(now) {
               const baseA = QQ <= 0.22 ? 1 : 1 - easeIn(clamp01((QQ - 0.22) / 0.26));
               if (baseA > 0.02) drawTile(8, gx, gy, cell, baseA, 0);
             }
-            const surge = QQ < 0.22 ? easeOut(QQ / 0.22) : Math.max(0, 1 - easeIn(clamp01((QQ - 0.22) / 0.34)));
+            const ap0 = Math.min(0.75, 0.45 * holdEnd + 0.32 * matGlint);
+            const surge = QQ < 0.22 ? ap0 + (1 - ap0) * easeOut(QQ / 0.22) : Math.max(0, 1 - easeIn(clamp01((QQ - 0.22) / 0.34)));
             if (surge > 0.01) {
               const rIn = cell * 0.245;
               // 1. Aperture-masked luminous spring surge filling the inner bore
@@ -7928,9 +8027,10 @@ function drawFx(now) {
             ctx.restore();
           }
         } else {
-          // Glazed Ceramic (1..6): 1.08x porcelain flash swell -> fast easeIn inward snap-shrink (wf-4 §1D)
+          // Glazed Ceramic (1..6): continuous blend from anticipation hold -> 1.08x local break swell -> fast easeIn inward snap-shrink (W4-S1-05 / wf-4 §1D)
           if (QQ < 0.42) {
-            const sc = QQ < 0.14 ? 1 + 0.08 * easeOut(QQ / 0.14) : 1.08 * (1 - easeIn(clamp01((QQ - 0.14) / 0.28)));
+            const sc0 = 1 + 0.03 * holdEnd;
+            const sc = QQ < 0.14 ? sc0 + (1.08 - sc0) * easeOut(QQ / 0.14) : 1.08 * (1 - easeIn(clamp01((QQ - 0.14) / 0.28)));
             if (sc > 0.02) {
               ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
               drawTile(code, gx, gy, cell, 1, 0);
@@ -7940,7 +8040,7 @@ function drawFx(now) {
         }
       }
       ctx.restore();
-      // Pass 2 (lighter): single composite-op switch for flash highlights, seated vent coronas & pow(1-u, 2.2) cell glows (clipped to basin)
+      // Pass 2 (lighter): single composite-op switch for continuous hold/break highlights, seated vent coronas & pow(1-u, 2.2) cell glows (clipped to basin)
       const glowSp = getGlowSprite();
       const staticVentRing = liteFx() || !WATER.on || !ART.on;
       ctx.save();
@@ -7952,7 +8052,35 @@ function drawFx(now) {
         if (cellClaimed(f, i)) continue;
         const x = b.gx + (i % 9) * cell, y = b.gy + Math.floor(i / 9) * cell;
         const d = f.delayOf ? f.delayOf(i) : 0;
-        if (Qw < d) continue;
+        const holdEnd = antic > 0 ? (d > 1e-4 ? 0.75 : 1.0) : 0;
+        if (Qw < d) {
+          const hw = d > 1e-4 ? clamp01(Qw / d) : 1;
+          const hold = antic > 0 ? (1 - 0.25 * easeInOut(hw)) : 0;
+          if (code === 8) {
+            if (matGlint > 0.02) {
+              ctx.save();
+              ctx.beginPath(); ctx.rect(x, y, cell, cell); ctx.clip();
+              ctx.globalAlpha = matGlint * 0.34;
+              ctx.drawImage(glowSp, x + cell * 0.18, y + cell * 0.18, cell * 0.64, cell * 0.64);
+              ctx.restore();
+            }
+          } else if (code === 7) {
+            const wa = Math.min(0.42, 0.34 * hold + 0.18 * matGlint);
+            if (wa > 0.01) {
+              ctx.globalAlpha = 1;
+              ctx.fillStyle = 'rgba(232,218,186,' + wa.toFixed(3) + ')';
+              rr(ctx, x + 2, y + 2, cell - 4, cell - 4, cell * 0.14); ctx.fill();
+            }
+          } else if (hold > 0.01) {
+            const sc = 1 + 0.03 * hold, off = cell * (1 - sc) / 2, fw = cell * sc - 4;
+            if (fw > 2) {
+              ctx.globalAlpha = 1;
+              ctx.fillStyle = 'rgba(255,240,185,' + (0.48 * hold).toFixed(3) + ')';
+              rr(ctx, x + off + 2, y + off + 2, fw, fw, Math.min(fw / 2, cell * 0.14 * sc)); ctx.fill();
+            }
+          }
+          continue;
+        }
         const QQ = clamp01((Qw - d) / Math.max(0.01, 1 - d));
         if (code === 8) {
           ctx.save();
@@ -7964,23 +8092,27 @@ function drawFx(now) {
             const vRad = staticVentRing ? cell * 0.42 : cell * (0.18 + 0.14 * easeOut(clamp01(QQ / 0.56)));
             ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, vRad, 0, Math.PI * 2); ctx.stroke();
           }
-          const a = QQ < 0.14 ? QQ / 0.14 : Math.pow(clamp01(1 - (QQ - 0.14) / 0.86), 2.2);
+          const a = QQ < 0.14 ? Math.max(matGlint * 0.65, QQ / 0.14) : Math.pow(clamp01(1 - (QQ - 0.14) / 0.86), 2.2);
           if (a > 0.01) { ctx.globalAlpha = a * 0.52; ctx.drawImage(glowSp, x + cell * 0.18, y + cell * 0.18, cell * 0.64, cell * 0.64); }
           ctx.restore();
           continue;
         } else if (QQ < 0.42) {
+          const sc0 = 1 + 0.03 * holdEnd;
           const sc = code === 7 ? (QQ < 0.14 ? 1 : 1 - easeIn(clamp01((QQ - 0.14) / 0.28)) * 0.65)
-            : (QQ < 0.14 ? 1 + 0.08 * easeOut(QQ / 0.14) : 1.08 * (1 - easeIn(clamp01((QQ - 0.14) / 0.28))));
+            : (QQ < 0.14 ? sc0 + (1.08 - sc0) * easeOut(QQ / 0.14) : 1.08 * (1 - easeIn(clamp01((QQ - 0.14) / 0.28))));
           const off = cell * (1 - sc) / 2;
-          const wa = QQ < 0.14 ? QQ / 0.14 : Math.max(0, 1 - (QQ - 0.14) / 0.20);
+          const fl0 = code === 7 ? Math.min(0.42, 0.34 * holdEnd + 0.18 * matGlint) : (0.48 * holdEnd);
+          const peakA = code === 7 ? 0.42 : 0.75;
+          const wa = QQ < 0.14 ? fl0 + (peakA - fl0) * (QQ / 0.14) : Math.max(0, peakA * (1 - (QQ - 0.14) / 0.20));
           const fw = cell * sc - 4;
-          if (wa > 0 && fw > 2) {
+          if (wa > 0.005 && fw > 2) {
             ctx.globalAlpha = 1;
-            ctx.fillStyle = code === 7 ? 'rgba(232,220,194,' + (0.55 * wa) + ')' : 'rgba(255,252,235,' + (0.75 * wa) + ')';
+            ctx.fillStyle = code === 7 ? 'rgba(226,212,184,' + wa.toFixed(3) + ')' : 'rgba(255,250,224,' + wa.toFixed(3) + ')';
             rr(ctx, x + off + 2, y + off + 2, fw, fw, Math.min(fw / 2, cell * 0.14 * sc)); ctx.fill();
           }
         }
-        const a = QQ < 0.14 ? QQ / 0.14 : Math.pow(clamp01(1 - (QQ - 0.14) / 0.86), 2.2);
+        const glowBase = 0.18 * holdEnd;
+        const a = QQ < 0.14 ? glowBase + (1 - glowBase) * (QQ / 0.14) : Math.pow(clamp01(1 - (QQ - 0.14) / 0.86), 2.2);
         if (a > 0.01) { ctx.globalAlpha = a * 0.8; ctx.drawImage(glowSp, x - cell * 0.2, y - cell * 0.2, cell * 1.4, cell * 1.4); }
       }
       ctx.restore();
@@ -9578,21 +9710,22 @@ function doPlace(slot, r, c) {
   if (res.newRound && S.mode !== 'trail' && S.round > (S.refilledRound || 1)) { S.undoLeft = S.mode === 'daily' ? 1 : SAVE.settings.undo; S.refilledRound = S.round; S.undoSpent = false; }
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.cur = null; UI.inviteSlot = -1; UI.touchTapCount = 0; clearModePulse();
   const b = LAY.board, cell = b.cell;
-  const cx = b.gx + (c + PIECES[res.id].wd / 2) * cell, cy = b.gy + (r + PIECES[res.id].h / 2) * cell;
-  res.at = [r + (PIECES[res.id].h - 1) / 2, c + (PIECES[res.id].wd - 1) / 2];
   const pn = PIECES[res.id];
+  const [occX, occY] = pieceCentroid(pn);
+  const cx = b.gx + (c + occX) * cell, cy = b.gy + (r + occY) * cell;
+  res.at = [r + occY - 0.5, c + occX - 0.5]; // occupied-cell centroid in 0-based index space for delayOf (W4-S1-05 / W6-S5-19)
   const turnId = ++UI.turnSeq;
   snap._turnId = turnId;
   retireClearCells(pn.cells.map(([dr, dc]) => (r + dr) * 9 + (c + dc)), turnId, false);
-  const pan = (c + pn.wd / 2 - 4.5) / 4.5 * 0.6;
+  const pan = Math.max(-0.7, Math.min(0.7, (c + occX - 4.5) / 4.5 * 0.6));
   // Sample-accurate turn cue choreography via WebAudio o.at offsets (W6-S5-02 / wf-4 §4C) + unified clearing haptic (OQ-WF4-01 / OQ-WF6-03):
   // place 0 -> clear 0 (G=1) / +40 ms (G>=2 or Clear Spring) -> vent/tufa/ventSpawn +140 -> heat/boil/bonus +280 -> era/ach +480 ms
   sfx('place', { n: pn.n, pan, clearingG: res.G });
   CLEAR_RUN.set(S, S.clearRun || 0);
   S.bestG = Math.max(S.bestG || 0, res.G);
   landFx(res.id, r, c, res.cleared, turnId);
-  if (!res.G && WATER.on && !reducedMotion()) { // mass-scaled basin water ripple on non-clearing drop (wf-4 §1C)
-    WATER.ripple((c + pn.wd / 2) / 9, (r + pn.h / 2) / 9, 0.14 + 0.02 * pn.n);
+  if (!res.G && WATER.on && !reducedMotion()) { // mass-scaled basin water ripple at occupied-cell centroid (W4-S1-05 / W6-S5-19 / wf-4 §1C)
+    WATER.ripple((c + occX) / 9, (r + occY) / 9, 0.14 + 0.02 * pn.n);
   }
   const nextEra = S.mode === 'classic' ? Math.max(S.era, eraFor(S.score)) : S.era;
   let eraAudioScheduled = false;
@@ -9607,8 +9740,15 @@ function doPlace(slot, r, c) {
     const clearAt = (res.G >= 2 || res.bonus) ? 0.04 : 0;
     sfx('clear', { G: res.G, heat: S.mode === 'trail' ? 0 : S.heat, pan, run: CLEAR_RUN.get(S), at: clearAt, skipHaptic: true });
     clearFeedback(res, cx, cy, snap.heat, turnId);
-    if (res.vents) sfx('vent', { pan, at: 0.14 });
-    if (res.stones) sfx('tufa', { pan, at: 0.14 });
+    const matPan = (code) => {
+      let sum = 0, cnt = 0;
+      for (let i = 0; i < res.cleared.length; i++) {
+        if (res.cleared[i].code === code) { sum += (res.cleared[i].i % 9) + 0.5; cnt++; }
+      }
+      return cnt ? Math.max(-0.7, Math.min(0.7, (sum / cnt - 4.5) / 4.5 * 0.6)) : pan;
+    };
+    if (res.vents) sfx('vent', { pan: matPan(8), at: 0.14 });
+    if (res.stones) sfx('tufa', { pan: matPan(7), at: 0.14 });
     if (!S.over && S.mode !== 'trail' && heatTier(S.heat) > heatTier(snap.heat)) {
       sfx('heat', { tier: heatTier(S.heat), at: 0.28, turnGroup: turnId });
     }
