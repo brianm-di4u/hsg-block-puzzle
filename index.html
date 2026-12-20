@@ -2595,7 +2595,7 @@ function eraId() {
 const AU = {
   ctx: null, master: null, sum: null, smooth: null, duck: null, noise: null, kit: null, limiter: null,
   reverb: null, reverbSend: null, reverbHP: null,
-  endCues: [], turnCues: [], warnCues: [], runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
+  endCues: [], turnCues: [], warnCues: [], uiCues: [], runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
   lastClearLock: -Infinity, lastStep: -Infinity,
 };
 // The master gain is Volume x MASTER_SCALE (1.25: default master is 0.875, so cues peak 0.2 to 0.45 and music 0.06 to 0.16).
@@ -3143,10 +3143,14 @@ function fadeGainNodes(list) {
       if (futureOnly) {
         g.gain.setValueAtTime(0.0001, t);
         g.disconnect();
+        if (g._outNode && g._outNode !== g) { try { g._outNode.disconnect(); } catch (_) {} }
       } else {
         g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
         g.gain.linearRampToValueAtTime(0.0001, t + 0.025);
-        setTimeout(() => { try { g.disconnect(); } catch (_) {} }, 50);
+        setTimeout(() => {
+          try { g.disconnect(); } catch (_) {}
+          if (g._outNode && g._outNode !== g) { try { g._outNode.disconnect(); } catch (_) {} }
+        }, 50);
       }
       if (Array.isArray(g._sources)) {
         for (const item of g._sources) {
@@ -3171,6 +3175,7 @@ function cancelEndCues() {
       g.linearRampToValueAtTime(1, t + 0.03);
     } catch (_) {}
   }
+  if (AU.kit && AU.kit.music && typeof AU.kit.music.clearDuck === 'function') AU.kit.music.clearDuck(0.03);
 }
 function cancelWarn() {
   if (UI.warnTimer) { clearTimeout(UI.warnTimer); UI.warnTimer = 0; }
@@ -3196,7 +3201,9 @@ function cancelTurnTimers() {
   for (let i = 0; i < UI.turnTimers.length; i++) clearTimeout(UI.turnTimers[i]);
   UI.turnTimers.length = 0;
   fadeGainNodes(AU.turnCues);
+  if (AU.kit && AU.kit.music && typeof AU.kit.music.clearDuck === 'function') AU.kit.music.clearDuck(0.03);
 }
+const UI_CUES = new Set(['click', 'pause', 'resume', 'undo', 'motif']);
 function makeCueBus(c, name, pan, out, revSend, startAt = null) {
   const g = c.createGain(); g.gain.value = 1;
   g._sources = [];
@@ -3205,6 +3212,7 @@ function makeCueBus(c, name, pan, out, revSend, startAt = null) {
   if (pan && c.createStereoPanner) {
     const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); busOut = p;
   }
+  g._outNode = busOut;
   busOut.connect(out);
   if (!DRY_CUES.has(name) && revSend && revSend.context === c) busOut.connect(revSend);
   return { inNode: g, outNode: busOut };
@@ -3238,12 +3246,12 @@ function sfx(name, o = {}) {
     const isEnd = name === 'over' || name === 'win' || name === 'trailStar' || name === 'best' || name === 'card' || (name === 'ach' && S.over);
     if ((name === 'over' || name === 'win') && delaySec > 0 && AU.duck) duckTails(baseStart, start);
     const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend, start);
-    const trackList = isEnd ? AU.endCues : name === 'warn' ? AU.warnCues : delaySec > 0 ? AU.turnCues : null;
+    const trackList = isEnd ? AU.endCues : name === 'warn' ? AU.warnCues : UI_CUES.has(name) ? AU.uiCues : AU.turnCues;
     if (trackList) trackList.push(bus.inNode);
     const prevBus = CUE_BUS;
     CUE_BUS = bus.inNode;
     try { playCue(name, o, start); } finally { CUE_BUS = prevBus; }
-    const cleanMs = Math.round((delaySec + (isEnd ? 4.5 : name === 'motif' ? 5.5 : 2.6)) * 1000);
+    const cleanMs = Math.round((Math.max(0, start - now) + (isEnd ? 4.5 : name === 'motif' ? 5.5 : 2.6)) * 1000);
     setTimeout(() => {
       if (trackList) {
         const idx = trackList.indexOf(bus.inNode);
@@ -3253,10 +3261,11 @@ function sfx(name, o = {}) {
       if (bus.outNode !== bus.inNode) { try { bus.outNode.disconnect(); } catch (_) {} }
     }, cleanMs);
     if (AU.kit && !AU.kit.held) {
-      if (name === 'clear') AU.kit.music.duck(3, 350, delaySec);
-      else if (name === 'era') AU.kit.music.duck(6, 500, delaySec);
-      else if (name === 'win' || name === 'over') AU.kit.music.duck(6, 500, delaySec); // starts after AU.duck returns, zero -12 dB double-duck
-      else if (name === 'ach' || name === 'best' || name === 'card' || name === 'boil') AU.kit.music.duck(3, 400, delaySec);
+      const duckDelay = Math.max(0, start - now);
+      if (name === 'clear') AU.kit.music.duck(3, 350, duckDelay);
+      else if (name === 'era') AU.kit.music.duck(6, 500, duckDelay);
+      else if (name === 'win' || name === 'over') AU.kit.music.duck(6, 500, duckDelay); // starts after AU.duck returns, zero -12 dB double-duck
+      else if (name === 'ach' || name === 'best' || name === 'card' || name === 'boil') AU.kit.music.duck(3, 400, duckDelay);
     }
   } catch (e) { /* audio is optional */ }
 }
@@ -3281,9 +3290,27 @@ function makeAudioKit(ctx, out, opt = {}) {
   let mLevel = opt.music ?? 0.5, aLevel = opt.ambience ?? 0.5, inten = 0, held = false, timer = 0, started = false;
   let duckUntil = 0, duckDb = 0;
   // Lean bus EQ (CD-WF4-06 / W6-S5-07): -2.5 dB 300 Hz peaking carve on musicBus for ceramic SFX clarity + 110 Hz HPF on ambBus
+  // Separate persistent user preference gain (musicBus) from transient duck multiplier (musicDuck) so latest user level always wins (W4-S5-02 / CD-WF4-13).
   const musicEq = ctx.createBiquadFilter(); musicEq.type = 'peaking'; musicEq.frequency.value = 300; musicEq.Q.value = 1.1; musicEq.gain.value = -2.5; musicEq.connect(out);
   const ambHp = lowpass(110, out, 'highpass', 0.7);
-  const musicBus = gain(mLevel, musicEq), ambBus = gain(aLevel, ambHp);
+  const musicBus = gain(mLevel, musicEq), musicDuck = gain(1, musicBus), ambBus = gain(aLevel, ambHp);
+  function cancelNow(param, t) {
+    try {
+      if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(t);
+      else { param.cancelScheduledValues(t); param.setValueAtTime(param.value, t); }
+    } catch (_) {
+      param.cancelScheduledValues(t);
+      param.setValueAtTime(param.value, t);
+    }
+  }
+  function clearDuck(tc = 0.03) {
+    duckUntil = 0;
+    duckDb = 0;
+    const t = ctx.currentTime;
+    cancelNow(musicDuck.gain, t);
+    if (tc <= 0) musicDuck.gain.setValueAtTime(1, t);
+    else musicDuck.gain.setTargetAtTime(1, t, tc);
+  }
   const dead = [];   // { at, nodes }: sub-buses to disconnect once their fade-out has finished
   function flushDead(now) {
     for (let i = dead.length - 1; i >= 0; i--) {
@@ -3365,7 +3392,7 @@ function makeAudioKit(ctx, out, opt = {}) {
     return bars;
   }
   function mStart(score, at, fade) {
-    const bus = gain(0.0001, musicBus), lp = lowpass(score.lp || 4200, bus), inp = gain(1, lp), nodes = [bus, lp, inp];
+    const bus = gain(0.0001, musicDuck), lp = lowpass(score.lp || 4200, bus), inp = gain(1, lp), nodes = [bus, lp, inp];
     if (score.delay !== 0) {
       const d = ctx.createDelay(1.5); d.delayTime.value = Math.min(1.4, (60 / score.bpm) * (score.delayBeats || 0.75));
       const fb = gain(0.3, d), wet = gain(score.delay ?? 0.18, lp); inp.connect(d); d.connect(fb); d.connect(wet); nodes.push(d, fb, wet);
@@ -3460,17 +3487,26 @@ function makeAudioKit(ctx, out, opt = {}) {
       cur = score ? mStart(score, at, fade) : null;
     },
     stop(fade = 1) { music.play(null, { fade }); },
-    level(v) { mLevel = v; if (!held) musicBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05); syncTimer(); },
+    level(v) {
+      mLevel = v;
+      if (!held) {
+        const t = ctx.currentTime;
+        cancelNow(musicBus.gain, t);
+        musicBus.gain.setTargetAtTime(v, t, 0.05);
+      }
+      syncTimer();
+    },
     duck(db = 6, ms = 400, delaySec = 0) {
       if (held) return;
       const t = ctx.currentTime + Math.max(0, delaySec), until = t + ms / 1000;
       if (t < duckUntil && db < duckDb) return;   // 3 dB never overrides active 6 dB duck (wf-4 §4C)
       duckDb = db; duckUntil = Math.max(duckUntil, until);
-      musicBus.gain.cancelScheduledValues(t);
-      if (delaySec <= 0) musicBus.gain.setValueAtTime(musicBus.gain.value, t);
-      musicBus.gain.setTargetAtTime(mLevel * 10 ** (-db / 20), t, 0.02);
-      musicBus.gain.setTargetAtTime(mLevel, duckUntil, 0.25);
+      if (delaySec <= 0) cancelNow(musicDuck.gain, t);
+      else musicDuck.gain.cancelScheduledValues(t);
+      musicDuck.gain.setTargetAtTime(10 ** (-db / 20), t, 0.02);
+      musicDuck.gain.setTargetAtTime(1, duckUntil, 0.25);
     },
+    clearDuck,
     intensity(x) { inten = Math.max(0, Math.min(1, x)); },
     get inten() { return inten; },
     get score() { return cur && cur.score; },
@@ -3516,7 +3552,15 @@ function makeAudioKit(ctx, out, opt = {}) {
       scene = def ? aStart(def, at, fade) : null;
     },
     stop(fade = 1.5) { amb.play(null, { fade }); },
-    level(v) { aLevel = v; if (!held) ambBus.gain.setTargetAtTime(v, ctx.currentTime, 0.05); syncTimer(); },
+    level(v) {
+      aLevel = v;
+      if (!held) {
+        const t = ctx.currentTime;
+        cancelNow(ambBus.gain, t);
+        ambBus.gain.setTargetAtTime(v, t, 0.05);
+      }
+      syncTimer();
+    },
     set(name, v, tc = 0.5) { params[name] = v; if (scene && typeof v === 'number') applyParam(scene, name, v, ctx.currentTime, tc); },
     param(name) { return params[name]; },
     get scene() { return scene && scene.def; },
@@ -3547,13 +3591,14 @@ function makeAudioKit(ctx, out, opt = {}) {
     jit(cents = 25, db = 1.5) { return { f: 2 ** (rr(-cents, cents) / 1200), g: 10 ** (rr(-db, 0) / 20), o: rr(0, 1.5) }; },
     start() { started = true; syncTimer(); },
     stop() { if (timer) { clearInterval(timer); timer = 0; } },
-    // Pause card or hidden tab: cancelScheduledValues on BOTH buses, fade out, flush expired nodes, and stop the 40 Hz scheduler (W6-S6-03).
+    // Pause card or hidden tab: cancelScheduledValues on BOTH buses, clear stale duck schedules, fade out, flush expired nodes, and stop the 40 Hz scheduler (W6-S6-03 / W4-S5-02).
     hold(tc = 0.08) {
       held = true;
+      duckUntil = 0; duckDb = 0;
       const t = ctx.currentTime;
+      cancelNow(musicDuck.gain, t);
       for (const b of [musicBus, ambBus]) {
-        b.gain.cancelScheduledValues(t);
-        b.gain.setValueAtTime(b.gain.value, t);
+        cancelNow(b.gain, t);
         b.gain.setTargetAtTime(0, t, tc);
       }
       flushDead(t);
@@ -3561,18 +3606,19 @@ function makeAudioKit(ctx, out, opt = {}) {
     },
     release(tc = 0.3) {
       held = false;
+      duckUntil = 0; duckDb = 0;
       const t = ctx.currentTime;
-      musicBus.gain.cancelScheduledValues(t);
-      musicBus.gain.setValueAtTime(musicBus.gain.value, t);
+      cancelNow(musicDuck.gain, t);
+      musicDuck.gain.setTargetAtTime(1, t, Math.min(tc, 0.05));
+      cancelNow(musicBus.gain, t);
       musicBus.gain.setTargetAtTime(mLevel, t, tc);
-      ambBus.gain.cancelScheduledValues(t);
-      ambBus.gain.setValueAtTime(ambBus.gain.value, t);
+      cancelNow(ambBus.gain, t);
       ambBus.gain.setTargetAtTime(aLevel, t, tc);
       syncTimer();
     },
     get held() { return held; },
     get running() { return !!timer; },
-    get buses() { return { music: musicBus, amb: ambBus }; },
+    get buses() { return { music: musicBus, duck: musicDuck, amb: ambBus }; },
   };
 }
 
@@ -11138,28 +11184,30 @@ function fillGoals() {
 function syncAudioControlDim() {
   const s = SAVE.settings;
   const dimSound = !s.sound, dimMusic = !s.sound || !s.music, dimAmb = !s.sound || !s.ambience;
+  const soundWhy = 'Muted while Sound is off';
+  const musicWhy = !s.sound ? soundWhy : 'Muted while Music is off';
+  const ambWhy = !s.sound ? soundWhy : 'Muted while Ambience is off';
   const pairs = [
-    ['s-volume', dimSound, Math.round(s.volume * 100), 's-volume-val'],
-    ['s-sfx', dimSound],
-    ['s-music', dimSound],
-    ['s-musicvol', dimMusic, Math.round(s.musicVol * 100), 's-musicvol-val'],
-    ['s-ambience', dimSound],
-    ['s-ambvol', dimAmb, Math.round(s.ambVol * 100), 's-ambvol-val'],
+    ['s-volume', dimSound, Math.round(s.volume * 100), 's-volume-val', soundWhy],
+    ['s-sfx', dimSound, undefined, null, soundWhy],
+    ['s-music', dimSound, undefined, null, soundWhy],
+    ['s-musicvol', dimMusic, Math.round(s.musicVol * 100), 's-musicvol-val', musicWhy],
+    ['s-ambience', dimSound, undefined, null, soundWhy],
+    ['s-ambvol', dimAmb, Math.round(s.ambVol * 100), 's-ambvol-val', ambWhy],
   ];
-  for (const [id, dim, pct, valId] of pairs) {
+  for (const [id, dim, pct, valId, why] of pairs) {
     const el = $(id);
     if (!el) continue;
     el.classList.toggle('dim', dim);
     el.removeAttribute('aria-disabled');
     const row = el.closest('.set');
     if (row) row.classList.toggle('dim', dim);
+    if (dim) { el.setAttribute('aria-description', why); el.title = why; }
+    else { el.removeAttribute('aria-description'); el.removeAttribute('title'); }
     if (valId && pct !== undefined) {
-      el.setAttribute('aria-valuetext', dim ? pct + '%, muted' : pct + '%');
+      el.setAttribute('aria-valuetext', dim ? pct + '%, ' + why.toLowerCase() : pct + '%');
       const out = $(valId);
       if (out) out.textContent = dim ? pct + '% (Off)' : pct + '%';
-    } else {
-      if (dim) { el.setAttribute('aria-description', 'Muted while Sound is off'); el.title = 'Muted while Sound is off'; }
-      else { el.removeAttribute('aria-description'); el.removeAttribute('title'); }
     }
   }
 }
@@ -11324,6 +11372,16 @@ function applySettings(changedKey = null) {
       fadeGainNodes(AU.endCues);
       fadeGainNodes(AU.turnCues);
       fadeGainNodes(AU.warnCues);
+      fadeGainNodes(AU.uiCues);
+      if (AU.ctx && AU.duck) {
+        try {
+          const t = AU.ctx.currentTime, g = AU.duck.gain;
+          g.cancelScheduledValues(t);
+          g.setValueAtTime(Math.max(0.0001, g.value), t);
+          g.linearRampToValueAtTime(1, t + 0.03);
+        } catch (_) {}
+      }
+      if (AU.kit && AU.kit.music && typeof AU.kit.music.clearDuck === 'function') AU.kit.music.clearDuck(0.03);
     }
     syncAudioControlDim();
     applyVolume();
@@ -11500,12 +11558,12 @@ function wireDom() {
   });
   $('s-volume').addEventListener('change', () => { audioInit(); sfx('click'); });
   $('s-sfx').addEventListener('change', e => { audioInit(); setSetting('sfx', e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
-  const auditionPauseAudio = () => { if (S.scene === 'settings' && UI.returnTo === 'pause' && !UI.auditionAudio) { UI.auditionAudio = true; audioMood(); } };
-  $('s-music').addEventListener('change', e => { audioInit(); setSetting('music', e.target.checked); auditionPauseAudio(); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
-  $('s-musicvol').addEventListener('input', e => { audioInit(); setSetting('musicVol', e.target.value / 100); auditionPauseAudio(); });
+  const auditionPauseAudio = (canHear = true) => { if (canHear && SAVE.settings.sound && S.scene === 'settings' && UI.returnTo === 'pause' && !UI.auditionAudio) { UI.auditionAudio = true; audioMood(); } };
+  $('s-music').addEventListener('change', e => { audioInit(); setSetting('music', e.target.checked); auditionPauseAudio(e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
+  $('s-musicvol').addEventListener('input', e => { audioInit(); setSetting('musicVol', e.target.value / 100); auditionPauseAudio(SAVE.settings.music); });
   $('s-musicvol').addEventListener('change', () => { audioInit(); sfx('click'); });
-  $('s-ambience').addEventListener('change', e => { audioInit(); setSetting('ambience', e.target.checked); auditionPauseAudio(); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
-  $('s-ambvol').addEventListener('input', e => { audioInit(); setSetting('ambVol', e.target.value / 100); auditionPauseAudio(); if (AU.kit && !AU.kit.held) AU.kit.music.duck(6, 600); });
+  $('s-ambience').addEventListener('change', e => { audioInit(); setSetting('ambience', e.target.checked); auditionPauseAudio(e.target.checked); sfx('click', { dir: e.target.checked ? 1 : -1 }); });
+  $('s-ambvol').addEventListener('input', e => { audioInit(); setSetting('ambVol', e.target.value / 100); auditionPauseAudio(SAVE.settings.ambience); if (AU.kit && !AU.kit.held && SAVE.settings.sound && SAVE.settings.ambience && SAVE.settings.music && musicLevel() > 0) AU.kit.music.duck(6, 600); });
   $('s-ambvol').addEventListener('change', () => { audioInit(); sfx('click'); });
   $('s-motion').addEventListener('change', e => { audioInit(); setSetting('motion', e.target.value); sfx('click', { dir: 1 }); });
   $('s-patterns').addEventListener('change', e => { audioInit(); setSetting('patterns', e.target.value); sfx('click', { dir: e.target.value === 'off' ? -1 : 1 }); });
@@ -12745,7 +12803,7 @@ window.__game = {
       case 'clearCues': CUE_LOG.length = 0; HEARD_LOG.length = 0; return true;
       case 'audioState': {
         const k = AU.kit; if (!k) return { kit: false };
-        return { kit: true, lead: AU.lead || 0, state: AU.ctx.state, held: k.held, timerOn: !!k.running, reverb: !!(AU.reverb && AU.reverb.context === AU.ctx), smooth: AU.smooth ? AU.smooth.gain.value : 1, music: Object.keys(SCORES).find(n => SCORES[n] === k.music.score) || null, amb: Object.keys(SCENES).find(n => SCENES[n] === k.amb.scene) || null, season: k.amb.param ? (k.amb.param('season') || 'default') : 'default', heat: k.amb.param ? (k.amb.param('heat') ?? 0) : 0, inten: k.music.inten ?? 0, musicGain: k.buses.music.gain.value, ambGain: k.buses.amb.gain.value, musicLevel: musicLevel(), ambLevel: ambienceLevel(), master: AU.master.gain.value, bars: k.music.info() ? k.music.info().bars : -1 };
+        return { kit: true, lead: AU.lead || 0, state: AU.ctx.state, held: k.held, timerOn: !!k.running, reverb: !!(AU.reverb && AU.reverb.context === AU.ctx), smooth: AU.smooth ? AU.smooth.gain.value : 1, music: Object.keys(SCORES).find(n => SCORES[n] === k.music.score) || null, amb: Object.keys(SCENES).find(n => SCENES[n] === k.amb.scene) || null, season: k.amb.param ? (k.amb.param('season') || 'default') : 'default', heat: k.amb.param ? (k.amb.param('heat') ?? 0) : 0, inten: k.music.inten ?? 0, musicGain: k.buses.music.gain.value * (k.buses.duck ? k.buses.duck.gain.value : 1), musicPrefGain: k.buses.music.gain.value, musicDuckGain: k.buses.duck ? k.buses.duck.gain.value : 1, ambGain: k.buses.amb.gain.value, musicLevel: musicLevel(), ambLevel: ambienceLevel(), master: AU.master.gain.value, bars: k.music.info() ? k.music.info().bars : -1 };
       }
     }
     throw new Error('unknown act ' + name);
