@@ -3020,7 +3020,7 @@ function tone(f, t, dur, type = 'sine', vol = 0.25, f2 = null, att = 0.005) {
   if (f2) o.frequency.exponentialRampToValueAtTime(f2 * JIT.f, t + dur);
   const endT = applyEnv(g.gain, t, dur, vol * JIT.g, att);
   o.connect(g); g.connect(cueDest()); o.start(t); o.stop(endT + 0.02);
-  if (CUE_BUS && Array.isArray(CUE_BUS._sources)) CUE_BUS._sources.push({ node: o, startAt: t });
+  if (CUE_BUS && Array.isArray(CUE_BUS._sources)) CUE_BUS._sources.push({ node: o, gain: g, startAt: t });
 }
 function hiss(t, dur, vol, f1, f2, q = 1.2, type = 'bandpass', att = null) {
   const c = AU.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
@@ -3029,7 +3029,7 @@ function hiss(t, dur, vol, f1, f2, q = 1.2, type = 'bandpass', att = null) {
   const envAtt = att === null ? Math.min(0.03, dur / 3) : att;
   const endT = applyEnv(g.gain, t, dur, vol * JIT.g, envAtt);
   s.connect(f); f.connect(g); g.connect(cueDest()); s.start(t, JIT.o); s.stop(endT + 0.05);
-  if (CUE_BUS && Array.isArray(CUE_BUS._sources)) CUE_BUS._sources.push({ node: s, startAt: t });
+  if (CUE_BUS && Array.isArray(CUE_BUS._sources)) CUE_BUS._sources.push({ node: s, gain: g, startAt: t });
 }
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 const CUES = ['motif', 'click', 'pick', 'place', 'invalid', 'deal', 'undo', 'clear', 'vent', 'era', 'over', 'win', 'bonus', 'ach', 'heat', 'warn', 'best', 'card', 'pause', 'resume'];
@@ -3046,11 +3046,13 @@ function motif(t, base, vol) {   // three soft sine notes through a short feedba
   dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(dest);
   const prevBus = CUE_BUS;
   if (prevBus && Array.isArray(prevBus._sources)) dry._sources = prevBus._sources;
+  if (prevBus && Array.isArray(prevBus._extraNodes)) prevBus._extraNodes.push(dry, dl, fb, wet);
   CUE_BUS = dry;   // tone() sends to the dry bus for these three notes, and the dry bus also feeds the echo
   try { MOTIF.forEach((st, k) => tone(semi(base, st), t + k * 0.22, 0.7, 'sine', vol)); } finally { CUE_BUS = prevBus; }
   dry.connect(dl);
   if (!(c instanceof (window.OfflineAudioContext || window.webkitOfflineAudioContext || Function))) {
-    setTimeout(() => { try { dry.disconnect(); dl.disconnect(); fb.disconnect(); wet.disconnect(); } catch (e) { /* already gone */ } }, 6000);
+    const tid = setTimeout(() => { try { dry.disconnect(); dl.disconnect(); fb.disconnect(); wet.disconnect(); } catch (e) { /* already gone */ } }, 6000);
+    if (prevBus && Array.isArray(prevBus._extraTimers)) prevBus._extraTimers.push(tid);
   }
 }
 const DEAL_BASE = 196;  // Hz of the first tick of the deal (was 392)
@@ -3296,29 +3298,59 @@ function duckTails(t0, t1) {
 const INVALID_GAP = 250, STEP_GAP = 70, CLEAR_LOCK_GAP = 110;
 const lastInvalidBySrc = {};
 const HEARD_LOG = [];      // the cues that really started, for the test hook (CUE_LOG also holds the ones held back)
-function fadeGainNodes(list) {
+function fadeGainNodes(list, immediate = false) {
   if (!list || !list.length) return;
-  const t = AU.ctx ? AU.ctx.currentTime : 0;
+  const c = AU.ctx, t = c ? c.currentTime : 0;
+  const isOffline = !!(c && typeof (window.OfflineAudioContext || window.webkitOfflineAudioContext) === 'function'
+    && c instanceof (window.OfflineAudioContext || window.webkitOfflineAudioContext));
   const nodes = list.splice(0);
   for (const g of nodes) {
     try {
-      const futureOnly = typeof g._startAt === 'number' && g._startAt > t;
-      g.gain.cancelScheduledValues(t);
+      if (g._cleanTimer) { clearTimeout(g._cleanTimer); g._cleanTimer = 0; }
+      if (Array.isArray(g._extraTimers)) {
+        for (let i = 0; i < g._extraTimers.length; i++) clearTimeout(g._extraTimers[i]);
+        g._extraTimers.length = 0;
+      }
+      const extras = Array.isArray(g._extraNodes) ? g._extraNodes.splice(0) : [];
+      const futureOnly = immediate || (typeof g._startAt === 'number' && g._startAt > t);
       if (futureOnly) {
-        g.gain.setValueAtTime(0.0001, t);
+        g.gain.cancelScheduledValues(t);
+        g.gain.setValueAtTime(0, t);
         g.disconnect();
         if (g._outNode && g._outNode !== g) { try { g._outNode.disconnect(); } catch (_) {} }
+        for (let i = 0; i < extras.length; i++) { try { extras[i].disconnect(); } catch (_) {} }
       } else {
-        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+        try {
+          if (typeof g.gain.cancelAndHoldAtTime === 'function') g.gain.cancelAndHoldAtTime(t);
+          else { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t); }
+        } catch (_) {
+          g.gain.cancelScheduledValues(t);
+          g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+        }
         g.gain.linearRampToValueAtTime(0.0001, t + 0.025);
-        setTimeout(() => {
-          try { g.disconnect(); } catch (_) {}
-          if (g._outNode && g._outNode !== g) { try { g._outNode.disconnect(); } catch (_) {} }
-        }, 50);
+        g.gain.setValueAtTime(0, t + 0.026);
+        if (!isOffline) {
+          setTimeout(() => {
+            try { g.disconnect(); } catch (_) {}
+            if (g._outNode && g._outNode !== g) { try { g._outNode.disconnect(); } catch (_) {} }
+            for (let i = 0; i < extras.length; i++) { try { extras[i].disconnect(); } catch (_) {} }
+          }, 40);
+        }
       }
       if (Array.isArray(g._sources)) {
         for (const item of g._sources) {
-          try { item.node.stop(item.startAt > t ? t : t + 0.028); } catch (_) {}
+          if (immediate || item.startAt > t) {
+            if (item.gain) {
+              try {
+                item.gain.gain.cancelScheduledValues(t);
+                item.gain.gain.setValueAtTime(0, t);
+                item.gain.disconnect();
+              } catch (_) {}
+            }
+            try { item.node.stop(t); } catch (_) {}
+          } else {
+            try { item.node.stop(t + 0.028); } catch (_) {}
+          }
         }
         g._sources.length = 0;
       }
@@ -3396,12 +3428,18 @@ function cancelTurnTimers() {
   AU.turnCueKeys.clear();
   fadeGainNodes(AU.turnCues);
   fadeGainNodes(AU.eraCues);
+  cancelOwnedVibration('turn');
   if (AU.kit && AU.kit.music && typeof AU.kit.music.clearDuck === 'function') AU.kit.music.clearDuck(0.03);
 }
 const UI_CUES = new Set(['click', 'pause', 'resume', 'undo', 'motif']);
 function makeCueBus(c, name, pan, out, revSend, startAt = null) {
   const g = c.createGain(); g.gain.value = 1;
   g._sources = [];
+  g._extraNodes = [];
+  g._extraTimers = [];
+  g._cleanTimer = 0;
+  g._turnId = 0;
+  g._cue = name;
   g._startAt = startAt;
   let busOut = g;
   if (pan && c.createStereoPanner) {
@@ -3450,6 +3488,7 @@ function sfx(name, o = {}) {
     const bus = makeCueBus(AU.ctx, name, JIT.pan, dryOutput(), AU.reverbSend, start);
     const owner = isEnd ? 'end' : name === 'warn' ? 'warn' : name === 'era' ? 'era' : UI_CUES.has(name) ? 'ui' : 'turn';
     bus.inNode._owner = owner;
+    bus.inNode._turnId = owner === 'turn' ? UI.turnSeq : 0;
     bus.inNode._resultId = isEnd ? (UI.resultId || 0) : 0;
     const trackList = isEnd ? AU.endCues : name === 'warn' ? AU.warnCues : name === 'era' ? AU.eraCues : UI_CUES.has(name) ? AU.uiCues : AU.turnCues;
     if (trackList) trackList.push(bus.inNode);
@@ -3457,14 +3496,19 @@ function sfx(name, o = {}) {
     CUE_BUS = bus.inNode;
     try { playCue(name, o, start); } finally { CUE_BUS = prevBus; }
     const cleanMs = Math.round((Math.max(0, start - now) + (isEnd ? 4.5 : name === 'motif' ? 5.5 : 2.6)) * 1000);
-    setTimeout(() => {
-      if (trackList) {
-        const idx = trackList.indexOf(bus.inNode);
-        if (idx >= 0) trackList.splice(idx, 1);
-      }
-      try { bus.inNode.disconnect(); } catch (_) {}
-      if (bus.outNode !== bus.inNode) { try { bus.outNode.disconnect(); } catch (_) {} }
-    }, cleanMs);
+    const isOfflineCtx = typeof (window.OfflineAudioContext || window.webkitOfflineAudioContext) === 'function'
+      && AU.ctx instanceof (window.OfflineAudioContext || window.webkitOfflineAudioContext);
+    if (!isOfflineCtx) {
+      bus.inNode._cleanTimer = setTimeout(() => {
+        bus.inNode._cleanTimer = 0;
+        if (trackList) {
+          const idx = trackList.indexOf(bus.inNode);
+          if (idx >= 0) trackList.splice(idx, 1);
+        }
+        try { bus.inNode.disconnect(); } catch (_) {}
+        if (bus.outNode !== bus.inNode) { try { bus.outNode.disconnect(); } catch (_) {} }
+      }, cleanMs);
+    }
     if (AU.kit && !AU.kit.held) {
       const duckDelay = Math.max(0, start - now);
       if (name === 'clear') AU.kit.music.duck(3, 350, duckDelay);
@@ -11169,6 +11213,9 @@ function showScene(name, restoreEl = null) {
       UI.pausedAt = null;
       syncGauges(true);
       if (name === 'title') { cancelTurnTimers(); AU.runToken++; }
+    } else if (prev === 'game') {
+      cancelTurnTimers();
+      AU.runToken++;
     }
   }
   const redScene = reducedMotion();
@@ -13720,13 +13767,19 @@ function suspendAudioCleanly(immediate = false) {
   rampSmooth(0.0001, 0.035);
   if (AU.kit) { AU.kit.hold(0.025); AU.kit.stop(); }
   if (immediate) {
-    fadeGainNodes(AU.uiCues);
+    fadeGainNodes(AU.turnCues, true);
+    fadeGainNodes(AU.eraCues, true);
+    fadeGainNodes(AU.warnCues, true);
+    fadeGainNodes(AU.uiCues, true);
     if (AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
   } else {
     AU.suspendTimer = setTimeout(() => {
       AU.suspendTimer = 0;
       if (document.hidden && AU.ctx && AU.ctx.state === 'running') {
-        fadeGainNodes(AU.uiCues);
+        fadeGainNodes(AU.turnCues, true);
+        fadeGainNodes(AU.eraCues, true);
+        fadeGainNodes(AU.warnCues, true);
+        fadeGainNodes(AU.uiCues, true);
         AU.ctx.suspend().catch(() => {});
       }
     }, 45);
@@ -13755,7 +13808,7 @@ document.addEventListener('visibilitychange', () => {
     if (UI.sel >= 0 || UI.ghost) { UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true; if (UI.reader) renderBoardReader(); }
     settleCountUp();
     if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
-    cancelWarn();
+    cancelTurnTimers();
     suspendNotices(false);
     if (S.scene === 'game') saveResume();
     suspendAudioCleanly(false);
@@ -13773,6 +13826,7 @@ window.addEventListener('pagehide', () => {
   clearTimeout(dayTimer);
   if (tickerInterval) { clearInterval(tickerInterval); tickerInterval = 0; }
   if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
+  cancelTurnTimers();
   if (S.scene === 'game') saveResume();
   suspendAudioCleanly(true);
 });
