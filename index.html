@@ -314,7 +314,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .modes span{font-size:.74em;color:var(--color-muted);line-height:1.25}
 .modes .mtag{display:none}
 .modes [data-mode="daily"].unplayed{border-color:var(--brass-ink)}
-.modes [data-mode="daily"].unplayed::after{content:"New";position:absolute;top:3px;right:3px;padding:1px 5px;border-radius:999px;font-family:var(--font-sans);font-size:10px;font-weight:800;line-height:1.1;letter-spacing:.02em;background:var(--brass-ink);color:var(--color-on-primary);box-shadow:0 0 0 2px var(--panel)}
+.modes [data-mode="daily"].unplayed::after{content:"New";position:absolute;top:-6px;right:4px;padding:1px 5px;border-radius:999px;font-family:var(--font-sans);font-size:10px;font-weight:800;line-height:1.1;letter-spacing:.02em;background:var(--brass-ink);color:var(--color-on-primary);box-shadow:0 0 0 2px var(--panel)}
 .modes [data-mode="springs"] svg{color:var(--color-highlight)}
 .links{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .links button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:.82em;padding:5px 4px;min-width:0;overflow-wrap:anywhere}
@@ -356,9 +356,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   :root:not(.lay-land) .logo small{margin-top:.55em}
   :root:not(.lay-land) #sc-title .panel{padding:12px 14px}
   html.android:not(.lay-land) #sc-title .panel{padding-left:16px;padding-right:16px}
-  :root:not(.lay-land) #sc-title .panel>*+*{margin-top:7px}
+  :root:not(.lay-land) #sc-title .panel>*+*{margin-top:8px}
   :root:not(.lay-land) #sc-title .play{padding:9px 14px}
-  :root:not(.lay-land) #sc-title .modes button{padding:7px 5px}
+  :root:not(.lay-land) #sc-title .modes button{padding:11px 5px 7px}
   :root:not(.lay-land) .ticker{flex-wrap:wrap;gap:4px 8px;padding:6px 8px;line-height:1.28}
   :root:not(.lay-land) .ticker-text{flex:1 1 180px}
   :root:not(.lay-land) .ticker-cue{margin-left:auto}
@@ -370,11 +370,11 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   :root.big .logo small{letter-spacing:.18em;padding:.4em .85em;margin-top:.45em}
   :root.big:not(.lay-land) #sc-title .panel{padding:10px 14px}
   html.android.big:not(.lay-land) #sc-title .panel{padding-left:16px;padding-right:16px}
-  :root.big:not(.lay-land) #sc-title .panel>*+*{margin-top:5px}
+  :root.big:not(.lay-land) #sc-title .panel>*+*{margin-top:7px}
   :root.big:not(.lay-land) #sc-title .play{padding:7px 12px;gap:10px}
   :root.big:not(.lay-land) #sc-title .play b{font-size:1.16em}
   :root.big:not(.lay-land) #sc-title .play .t span{font-size:.74em}
-  :root.big .modes button{padding:6px 4px}
+  :root.big .modes button{padding:11px 4px 6px}
   :root.big .modes b{font-size:.76em}
   :root.big .modes .mtag{font-size:.62em}
   :root.big:not(.lay-land) #sc-title .links button{padding:4px 4px;font-size:.76em}
@@ -390,23 +390,25 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 }
 @media (max-height:430px){
   :root.lay-land #sc-title{padding:max(10px,env(safe-area-inset-top)) max(clamp(16px,4vw,48px),env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(clamp(16px,4vw,48px),env(safe-area-inset-left))}
-  :root.lay-land #sc-title .panel{padding:10px}
-  :root.lay-land #sc-title .panel>*+*{margin-top:6px}
-  :root.lay-land #sc-title .panel>[hidden]+*{margin-top:6px}
+  :root.lay-land #sc-title .panel{padding:12px 13px;background-size:7px 7px;background-position:3px 3px,calc(100% - 3px) 3px,3px calc(100% - 3px),calc(100% - 3px) calc(100% - 3px)}
+  :root.lay-land #sc-title .panel>*+*{margin-top:9px}
+  :root.lay-land #sc-title .panel>[hidden]+*{margin-top:9px}
   :root.lay-land .play-cont,:root.lay-land .play-other{padding:7px 10px;gap:8px}
   :root.lay-land .play-cont b,:root.lay-land .play-other b{font-size:.96em;line-height:1.12}
-  :root.lay-land .modes button{padding:7px 6px}
+  :root.lay-land .modes button{padding:11px 6px 6px}
+  :root.lay-land .links button{padding:9px 4px 3px}
+  :root.lay-land .links button.unread::after{top:-8px;right:3px;font-size:9px;padding:1px 4px}
   :root.lay-land #sc-title .ticker{display:none}
   :root.lay-land.big #sc-title{padding:max(6px,env(safe-area-inset-top)) max(clamp(12px,3vw,36px),env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(clamp(12px,3vw,36px),env(safe-area-inset-left))}
   :root.lay-land.big .logo{font-size:clamp(1.75em,5.4vw,2.5em)}
-  :root.lay-land.big #sc-title .panel{padding:8px 10px}
-  :root.lay-land.big #sc-title .panel>*+*{margin-top:4px}
+  :root.lay-land.big #sc-title .panel{padding:12px 13px}
+  :root.lay-land.big #sc-title .panel>*+*{margin-top:8px}
   :root.lay-land.big .play,:root.lay-land.big .play-cont,:root.lay-land.big .play-other{padding:8px 12px}
   :root.lay-land.big .play b,:root.lay-land.big .play-cont b,:root.lay-land.big .play-other b{font-size:1.02em}
   :root.lay-land.big .play .t span,:root.lay-land.big .modes span,:root.lay-land.big .links .lcnt{display:none}
-  :root.lay-land.big .modes button{padding:6px 4px;font-size:.82em}
-  :root.lay-land.big .links button{padding:5px 4px;font-size:.74em}
-  :root.lay-land.big .links button.unread::after{top:1px;right:2px;font-size:9px;padding:1px 4px}
+  :root.lay-land.big .modes button{padding:10px 4px 6px;font-size:.82em}
+  :root.lay-land.big .links button{padding:6px 4px;font-size:.74em}
+  :root.lay-land.big .links button.unread::after{top:-6px;right:3px;font-size:9px;padding:1px 4px}
 }
 
 /* Summary & modal widths */
