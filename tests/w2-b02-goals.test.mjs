@@ -294,7 +294,7 @@ export const tests = [
       t.equal(rulesCheck.acts, [1, 2, 2, 3, 3, 3, 3], 'Act boundaries stay at 20 and 36');
       t.equal(rulesCheck.easy, [1.0, 0.9, 0.52], 'SPRINGS_ACT_EASY unchanged');
       t.equal(rulesCheck.hard, [1.0, 1.15, 2.0], 'SPRINGS_ACT_HARD unchanged');
-      t.equal(rulesCheck.fatigue, 36, 'SPRINGS_FATIGUE_ROUND unchanged');
+      t.equal(rulesCheck.fatigue, { relaxed: 30, standard: 30, master: 34 }, 'SPRINGS_FATIGUE_ROUND per-difficulty onset (W6-S3-02 / CD-WF1-03)');
       t.expect(!/Final 10/i.test(rulesCheck.act3Name), 'SPRINGS_ACTS[3].name has no Final 10: ' + rulesCheck.act3Name);
 
       // Start Springs at 35 opened with a 1-move vent clear on row 0 (35 -> 36 -> 37).

@@ -134,7 +134,7 @@ export const tests = [
       t.equal(rulesInfo.acts, [1, 2, 2, 3, 3, 3, 3], 'Act thresholds remain strictly 20 and 36');
       t.equal(rulesInfo.easy, [1.0, 0.9, 0.52], 'SPRINGS_ACT_EASY unchanged');
       t.equal(rulesInfo.hard, [1.0, 1.15, 2.0], 'SPRINGS_ACT_HARD unchanged');
-      t.equal(rulesInfo.fatigue, 36, 'SPRINGS_FATIGUE_ROUND unchanged');
+      t.equal(rulesInfo.fatigue, { relaxed: 30, standard: 30, master: 34 }, 'SPRINGS_FATIGUE_ROUND per-difficulty onset (W6-S3-02 / CD-WF1-03)');
       t.equal([rulesInfo.act3.name, rulesInfo.act3.sub, rulesInfo.act3.range], ['Full Surge', 'Act III · Full Surge', '36–47'],
         'SPRINGS_ACTS[3] uses neutral Full Surge without hardcoded 10 or 11');
       trace.help = help;

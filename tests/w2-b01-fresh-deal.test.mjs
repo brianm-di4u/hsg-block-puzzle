@@ -228,15 +228,16 @@ export const tests = [
         }
       }
       for (const diff of ['relaxed', 'standard', 'master']) {
+        const onset = diff === 'master' ? 34 : 30;
         const draws = (round, activeVents) => {
           const g = Object.assign(R.freshGame('springs'), { diff, springs: 10, round, rng: 12345 });
           for (let i = 0; i < activeVents; i++) g.board[i * 2] = 8;
           return Array.from({ length: 80 }, () => R.pickPiece(g)).join(',');
         };
-        t.equal(draws(34, 2), draws(35, 2), 'Springs ' + diff + ' round 34 === round 35');
-        t.expect(draws(35, 2) !== draws(36, 2), 'Springs ' + diff + ' fatigue begins at round 36');
-        t.equal(draws(35, 2), draws(35, 6), 'Springs ' + diff + ' round 35 independent of active vents');
-        t.equal(draws(36, 2), draws(36, 6), 'Springs ' + diff + ' round 36 independent of active vents');
+        t.equal(draws(onset - 2, 2), draws(onset - 1, 2), 'Springs ' + diff + ' round ' + (onset - 2) + ' === round ' + (onset - 1));
+        t.expect(draws(onset - 1, 2) !== draws(onset, 2), 'Springs ' + diff + ' fatigue begins at round ' + onset);
+        t.equal(draws(onset - 1, 2), draws(onset - 1, 6), 'Springs ' + diff + ' round ' + (onset - 1) + ' independent of active vents');
+        t.equal(draws(onset, 2), draws(onset, 6), 'Springs ' + diff + ' round ' + onset + ' independent of active vents');
       }
 
       // 8. All 24 Spring Trail authored solutions replay unchanged (no Trail rescue)

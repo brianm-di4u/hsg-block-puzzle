@@ -1174,7 +1174,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <ul>
         <li><b>Classic</b>: endless, exclusive home of the 7-era climb (0 to 4,000) and Era Postcards, transforming the backdrop, music and ambience; higher scores also bring trickier pieces up through High Flow (5,500) and Peak Flow (8,000).</li>
         <li><b>Daily Soak</b>: today’s board is made on this device from your clock’s date under a date-seeded Era of the Day, with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), escalating rounds, Bronze (2,500), Silver (5,500) and Gold (9,000) par milestones, and the same dated sequence of pieces for everyone on that day — redrawing a fresh tray only if none of its three pieces can fit on the floor, without shifting later trays. A new board comes at your midnight, and one best score per day counts; finish without Undo or Hint for a Pure Soak badge.</li>
-        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Act I Valley of Vapors 0–19, Act II Rising Vapors 20–35, and Act III Full Surge at 36–47 — starting with 11 springs left). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Later acts bring harder shapes and up to 7 active vents while enough remain; open all 47 to win. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
+        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Act I Valley of Vapors 0–19, Act II Rising Vapors 20–35, and Act III Full Surge at 36–47 — starting with 11 springs left). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Later acts bring harder shapes and up to 7 active vents while enough remain, and a basin surge stiffens the piece pool from Round 30 (Round 34 on Master); open all 47 to win and earn a 47-spring flow bonus (larger when finished in fewer rounds). Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
         <li><b>Difficulty</b> (Settings): Relaxed serves more small pieces and keeps the rescue deal strong; Master serves more big ones and thins it. It applies to Classic and Springs, each difficulty keeps its own best, and Daily Soak and Spring Trail are the same for everyone.</li>
         <li><b>Spring Trail</b>: 12 Bathhouse Row landmarks plus 12 Spring Science mastery boards — pure spatial deduction with a visible Up Next piece queue, zero arcade Score or Heat, and unlimited Undo graded by stars (earn Row Walker on Ring 1 and Trail Master on all 24).</li>
       </ul>
@@ -1478,10 +1478,13 @@ function dailyPressureStep(round) { let e = 0; for (let i = 0; i < DAILY_PRESSUR
 function dailyPar(score) { let best = null; for (const p of DAILY_PAR) if (score >= p.at) best = p; return best; }
 function dailyNextPar(score) { for (const p of DAILY_PAR) if (score < p.at) return p; return null; }
 function dateSeed(s) { return parseInt(String(s || '2026-01-01').replace(/-/g, ''), 10) >>> 0; }
-// Springs 3-Act geothermal surge (W6-S3-02 / CD-WF1-04): Act I (0-19) keeps baseline weights, Act II (20-35) rises mildly, Act III (36-47) surges.
+// Springs 3-Act geothermal surge (W6-S3-02 / CD-WF1-03 / CD-WF6-11): Act I (0-19) keeps baseline weights, Act II (20-35) rises mildly, Act III (36-47) surges;
+// Round-indexed basin surge starts at Round 30 (Relaxed/Standard) and Round 34 (Master) with zero active-vent weight walls and zero tufa.
 const SPRINGS_ACT_EASY = [1.0, 0.9, 0.52];
 const SPRINGS_ACT_HARD = [1.0, 1.15, 2.0];
-const SPRINGS_FATIGUE_ROUND = 36;
+const SPRINGS_FATIGUE_ROUND = { relaxed: 30, standard: 30, master: 34 };
+function springsFatigueRound(g) { return SPRINGS_FATIGUE_ROUND[diffOf(g)] || SPRINGS_FATIGUE_ROUND.standard; }
+function springsSurgeActive(g) { return !!(g && g.mode === 'springs' && !g.won && (g.round || 0) >= springsFatigueRound(g)); }
 const SPRINGS_ACTS = [
   null,
   { id: 1, name: 'Valley of Vapors', sub: 'Act I · Opening Vents', range: '0–19' },
@@ -1510,9 +1513,11 @@ function pieceWeights(g) {
   } else if (g.mode === 'springs') {
     const act = springsAct(g.springs || 0) - 1;
     const rd = g.round || 0;
-    if (rd >= SPRINGS_FATIGUE_ROUND) {
-      const ex = Math.min(1.8, 1 + (rd - SPRINGS_FATIGUE_ROUND + 1) * 0.05);
-      const ee = Math.max(0.4, 1 - (rd - SPRINGS_FATIGUE_ROUND + 1) * 0.035);
+    const fr = springsFatigueRound(g);
+    if (rd >= fr) {
+      const st = rd - fr + 1;
+      const ex = Math.min(3.2, 1 + st * 0.05 + Math.max(0, st - 11) * 0.16);
+      const ee = Math.max(0.22, 1 - st * 0.025 - Math.max(0, st - 11) * 0.04);
       return weightsFor(SPRINGS_ACT_EASY[act] * DIFF_EASY[d] * ee, SPRINGS_ACT_HARD[act] * DIFF_HARD[d] * ex);
     }
     return DIFF_SPRINGS_WEIGHTS[d][act];
@@ -1859,7 +1864,7 @@ function applyMove(g, slot, r, c) {
   const placedCells = p.cells.map(([dr, dc]) => (r + dr) * 9 + (c + dc));
   for (const i of placedCells) g.board[i] = p.color;
   g.placed++;
-  let points = p.n, clearPts = 0, ventPts = 0, stonePts = 0, bonus = 0, tufaSweep = 0;
+  let points = p.n, clearPts = 0, ventPts = 0, stonePts = 0, bonus = 0, tufaSweep = 0, winBonus = 0;
   const groups = findClears(g.board);
   const G = groups.length;
   const cleared = [];
@@ -1918,6 +1923,13 @@ function applyMove(g, slot, r, c) {
   const ventsSpawned = [];
   // Step 2 (W6-S3-02): evaluate goalMet() BEFORE any tray refill or vent spawn so wins never phantom-deal or overshoot.
   if (goalMet(g)) {
+    if (g.mode === 'springs') {
+      // 47/47 completion + efficiency flow bonus (W6-S3-02 / CD-WF6-11) so winning strictly outscores 46/47 stalling.
+      winBonus = 1500 + Math.max(0, 60 - (g.round || 0)) * 50;
+      points += winBonus;
+      g.score += winBonus;
+      g.ptsBonus = (g.ptsBonus | 0) + winBonus;
+    }
     g.won = true; g.over = true;
   } else {
     if (!g.tray.some(Boolean) && (g.mode !== 'trail' || g.queue.length)) {
@@ -1939,7 +1951,7 @@ function applyMove(g, slot, r, c) {
     checkEnd(g);
   }
   return { ok: true, id: t.id, placedCells, groups: groups.map(gr => ({ type: gr.type, i: gr.i })), G, cleared,
-           points, clearPts, ventPts, stonePts, bonus, tufaSweep, vents, stones, mult: heatMult(g.heat), newRound, vent, ventsSpawned, boilHold: g.boilHold | 0 };
+           points, clearPts, ventPts, stonePts, bonus, tufaSweep, winBonus, vents, stones, mult: heatMult(g.heat), newRound, vent, ventsSpawned, boilHold: g.boilHold | 0 };
 }
 
 function freshLedger() { return { games: 0, lines: 0, springs: 0, boiled: 0, recentIdx: -1, recentScore: null }; }
@@ -6593,8 +6605,9 @@ function infoLine() {
   const showModePrefix = VW <= 640;
   if (S.mode === 'springs' && LAY && !LAY.land) {
     const act = springsAct(S.springs || 0), rem = Math.max(0, 47 - Math.min(47, S.springs || 0));
+    const surge = springsSurgeActive(S) ? ' · Surge R' + S.round : '';
     const note = act === 1 ? 'Act I · ' + rem + ' left · Act II at 20' : act === 2 ? 'Act II · ' + rem + ' left · Act III at 36' : 'Act III · ' + (rem > 0 ? rem + ' left' : 'All flowing');
-    return showModePrefix ? 'Springs' + diffSuffix(S) + ' · ' + note : note;
+    return (showModePrefix ? 'Springs' + diffSuffix(S) + ' · ' : '') + note + surge;
   }
   if (S.mode === 'trail' && LAY && !LAY.land) {
     const lv = LEVELS.find(l => l.id === S.level);
@@ -6614,6 +6627,7 @@ function infoLine() {
     const fl = classicFlowLabel(S.score);
     if (fl) return base + ' · ' + fl;
   }
+  if (S.mode === 'springs' && springsSurgeActive(S)) return base + ' · Surge R' + S.round;
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
     const tufa = tufaLeft > 0 ? tufaLeft + ' tufa' : '0 tufa';
@@ -7023,11 +7037,14 @@ function drawInfo(now) {
       const act = springsAct(S.springs || 0), actInfo = SPRINGS_ACTS[act];
       const spOp = Math.min(47, S.springs || 0), rem = Math.max(0, 47 - spOp);
       const roman = ['', 'I', 'II', 'III'][act];
+      const surgeFull = springsSurgeActive(S) ? ' · Basin Surge R' + S.round : '';
+      const surgeShort = springsSurgeActive(S) ? ' · Surge R' + S.round : '';
       const actNote = act === 1 ? ' · ' + rem + ' left · Act II at 20' : act === 2 ? ' · ' + rem + ' left · Act III at 36' : rem > 0 ? ' · ' + rem + ' left' : ' · All flowing';
-      const full = actInfo.name + ' · Act ' + roman + ' · ' + goalText() + actNote;
-      const mid = 'Act ' + roman + ' · ' + goalText() + actNote;
-      const tight = 'Act ' + roman + ' · ' + spOp + '/47 · ' + (rem > 0 ? rem + ' left' : 'All flowing');
-      cands = LAY.short ? [mid, goalText() + actNote, tight, goalText()] : [full, mid, tight, goalText()];
+      const full = actInfo.name + ' · Act ' + roman + ' · ' + goalText() + actNote + surgeFull;
+      const mid = 'Act ' + roman + ' · ' + goalText() + actNote + surgeShort;
+      const tight = 'Act ' + roman + ' · ' + spOp + '/47 · ' + (rem > 0 ? rem + ' left' : 'All flowing') + surgeShort;
+      const tiny = goalText() + surgeShort;
+      cands = LAY.short ? [mid, goalText() + actNote + surgeShort, tight, tiny] : [full, mid, tight, tiny];
     } else if (S.mode === 'daily') {
       const tufaLeft = count(S.board, 7), par = dailyPar(S.score), next = dailyNextPar(S.score);
       const tufaFull = tufaLeft > 0 ? ' · ' + tufaLeft + ' tufa left' : ' · Tufa cleared';
@@ -7234,9 +7251,10 @@ function drawInfo(now) {
         if (S.mode === 'springs') {
           const act = springsAct(S.springs || 0), rem = Math.max(0, 47 - Math.min(47, S.springs || 0));
           const roman = ['', 'I', 'II', 'III'][act];
+          const surge = springsSurgeActive(S) ? ' · Surge R' + S.round : '';
           rowCands.push(line.replace(/^Springs(?:\s*·\s*(?:Relaxed|Master))?\s*·\s*/, ''));
-          rowCands.push('Act ' + roman + ' · ' + (rem > 0 ? rem + ' left' : 'All flowing'));
-          rowCands.push(rem > 0 ? rem + ' left' : 'All flowing');
+          rowCands.push('Act ' + roman + ' · ' + (rem > 0 ? rem + ' left' : 'All flowing') + surge);
+          rowCands.push((rem > 0 ? rem + ' left' : 'All flowing') + surge);
         } else if (S.mode === 'classic') {
           rowCands.push(line.replace(/^Classic(?:\s*·\s*(?:Relaxed|Master))?\s*·\s*/, ''));
           rowCands.push('Lines ' + S.groups);
@@ -8529,7 +8547,8 @@ function popup(textStr, x, y, col = '#FFFFFF', size = 22, opts = {}) {
 }
 function pointParts(res) {
   return [[PIECES[res.id].n, 'placement'], [res.clearPts, 'groups'], [res.ventPts, 'vents'],
-    [res.stonePts, 'tufa'], [res.bonus, 'empty board bonus'], [res.tufaSweep, '8-tufa sweep bonus']].filter(([value]) => value);
+    [res.stonePts, 'tufa'], [res.bonus, 'empty board bonus'], [res.tufaSweep, '8-tufa sweep bonus'],
+    [res.winBonus, '47-spring flow bonus']].filter(([value]) => value);
 }
 // Feedback for a clearing placement: score popup at the clear, a centred combo banner that escalates with
 // groups cleared at once and with the water's heat word (Warm, Hot, Steaming, Scalding, Boiling).
@@ -10818,11 +10837,14 @@ function doPlace(slot, r, c) {
     }
   } else if (S.mode === 'springs' && !S.won) {
     const actNow = springsAct(S.springs), actPrev = springsAct(snap.springs);
+    const fr = springsFatigueRound(S);
     if (actNow > actPrev) {
       const info = SPRINGS_ACTS[actNow], remNow = Math.max(0, 47 - Math.min(47, S.springs));
       toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): harder shapes arrive across the valley.' : 'Valley pressure rises (' + remNow + ' left): up to two vents surface each round.', 4800);
       bgKey = ''; boardKey = '';
       if (!S.over) audioMood();
+    } else if (res.newRound && !S.over && (S.round || 0) === fr && (snap.round || 0) < fr) {
+      toast('Basin Surge · Round ' + S.round, 'Deeper rounds bring stiffer shapes — open vents steadily to stay ahead.', 4600);
     }
   }
   audioPressure();
@@ -11688,7 +11710,7 @@ function fillOver(silent = false) {
     const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
     if (pp + pc + pb === S.score && S.score > 0) {
       rows.splice(1, 0, ['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
-      if (pb) rows.splice(3, 0, [S.mode === 'daily' && S.tufaSwept ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
+      if (pb) rows.splice(3, 0, [(S.mode === 'daily' && S.tufaSwept) || (S.mode === 'springs' && won) ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
     }
     if (S.mode === 'daily') {
       const par = dailyPar(S.score), next = dailyNextPar(S.score);
@@ -14501,7 +14523,8 @@ function goalSentence() {
   }
   if (S.mode === 'springs') {
     const op = Math.min(47, S.springs || 0), rem = Math.max(0, 47 - op), act = springsAct(op);
-    return 'Goal: open all 47 vents (' + op + ' of 47 opened, ' + rem + ' remaining · ' + SPRINGS_ACTS[act].sub + '). Clear the row, column or pool of each vent to open it.';
+    const surgeTxt = springsSurgeActive(S) ? ' Basin surge active (Round ' + S.round + ').' : '';
+    return 'Goal: open all 47 vents (' + op + ' of 47 opened, ' + rem + ' remaining · ' + SPRINGS_ACTS[act].sub + ').' + surgeTxt + ' Clear the row, column or pool of each vent to open it.';
   }
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
@@ -15065,7 +15088,7 @@ cv.addEventListener('pointerdown', e => {
     const spOp = Math.min(47, S.springs || 0), spRem = Math.max(0, 47 - spOp);
     const fullName = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(spOp)].name : ERAS[S.era].name;
     const sub = S.mode === 'springs'
-      ? ('Act ' + ['', 'I', 'II', 'III'][springsAct(spOp)] + ' · ' + goalText() + ' · ' + (spRem > 0 ? spRem + ' left' : 'All flowing'))
+      ? ('Act ' + ['', 'I', 'II', 'III'][springsAct(spOp)] + ' · ' + goalText() + ' · ' + (spRem > 0 ? spRem + ' left' : 'All flowing') + (springsSurgeActive(S) ? ' · Surge R' + S.round : ''))
       : (ERAS[S.era].years + ' · ' + goalText());
     if (teachesHeat()) {
       announce(fullName + ', ' + sub + '.', { replace: true });
@@ -15880,7 +15903,7 @@ window.__game = {
   newGame(opts) { newGame(opts || {}); return this.getState(); },
   act(name, ...a) {
     switch (name) {
-      case 'place': { const r = doPlace(a[0], a[1], a[2]); return { ok: !!r.ok, G: r.G || 0, points: r.points || 0, cleared: (r.cleared || []).length, groups: (r.groups || []).map(g => g.type + g.i), vents: r.vents || 0, stones: r.stones || 0 }; }
+      case 'place': { const r = doPlace(a[0], a[1], a[2]); return { ok: !!r.ok, G: r.G || 0, points: r.points || 0, winBonus: r.winBonus || 0, cleared: (r.cleared || []).length, groups: (r.groups || []).map(g => g.type + g.i), vents: r.vents || 0, stones: r.stones || 0 }; }
       case 'select': selectSlot(a[0]); return { sel: UI.sel, ghost: UI.ghost };
       case 'move': moveCursor(a[0], a[1]); return { sel: UI.sel, ghost: UI.ghost };
       case 'confirm': { const r = confirmPlace(); return { ok: !!r.ok }; }
