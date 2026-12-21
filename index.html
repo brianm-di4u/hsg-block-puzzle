@@ -7356,7 +7356,7 @@ function slotPieceGeom(k, reserveBottom = slotReserve(k)) {
     (sl.h - LAY.trayPad) / rows, (sl.h - maxRes - (maxRes ? Math.min(LAY.trayPad, 12) : LAY.trayPad)) / rows);
   return { s, x: sl.x + (sl.w - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
 }
-let fitSigBoard = '', fitSigTray = '', fitSigOver = false, fitSigMeta = '', fitCache = [true, true, true], doomCache = false, canWinCache = false;
+let fitSigBoard = '', fitSigTray = '', fitSigOver = false, fitSigMeta = '', fitCache = [true, true, true], doomCache = false, unfinishableCache = false, canWinCache = false;
 function boardOccHash(b) {
   let h1 = 2166136261 >>> 0, h2 = 5381 >>> 0;
   if (b) {
@@ -7387,7 +7387,7 @@ function trayFitState() {
   const goal = S.mode === 'trail' ? trailGoalStr(S) : (S.goal || '');
   const meta = (S.mode || '') + '|' + goal + '|' + (S.springs | 0) + '|' + (S.groups | 0) + '|' + (S.won ? 1 : 0);
   if (bKey === fitSigBoard && ts === fitSigTray && ov === fitSigOver && meta === fitSigMeta) {
-    return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
+    return { fits: fitCache, doomed: doomCache, unfinishable: unfinishableCache, canWin: canWinCache };
   }
   fitSigBoard = bKey; fitSigTray = ts; fitSigOver = ov; fitSigMeta = meta;
   const f0 = t0 && b ? fitsAnywhere(b, t0) : true;
@@ -7396,22 +7396,26 @@ function trayFitState() {
   fitCache = [f0, f1, f2];
   canWinCache = false;
   doomCache = false;
+  unfinishableCache = false;
   if (b && !ov) {
     const ids = [];
     if (t0) ids.push(t0);
     if (t1) ids.push(t1);
     if (t2) ids.push(t2);
     const allFit = f0 && f1 && f2;
-    if (ids.length >= 2 && allFit) {
+    if (ids.length >= 2) {
       if (!jointlyPlaceable(b, ids)) {
         canWinCache = trayCanWin(b, ids, S.mode, goal, S.springs | 0, S.groups | 0);
-        doomCache = !canWinCache;
+        unfinishableCache = !canWinCache;
+        doomCache = allFit && !canWinCache;
       }
-    } else if (ids.length >= 1 && !allFit && (S.mode === 'springs' || S.mode === 'trail')) {
-      canWinCache = trayCanWin(b, ids, S.mode, goal, S.springs | 0, S.groups | 0);
+    } else if (ids.length === 1 && !allFit) {
+      canWinCache = (S.mode === 'springs' || S.mode === 'trail')
+        ? trayCanWin(b, ids, S.mode, goal, S.springs | 0, S.groups | 0) : false;
+      unfinishableCache = !canWinCache;
     }
   }
-  return { fits: fitCache, doomed: doomCache, canWin: canWinCache };
+  return { fits: fitCache, doomed: doomCache, unfinishable: unfinishableCache, canWin: canWinCache };
 }
 const TRAY_DEAL = [null, null, null], TRAY_RET = [null, null, null], TRAY_NUD = [null, null, null];
 // Shared 65 ms ease-out well press and 340 ms continuous nudge curves (W4-S1-03 / wf-4 §1)
@@ -10569,9 +10573,13 @@ function modeLabel() {
 // A doomed tray (S1-15): every piece left in the tray fits somewhere, but in no order can they all be placed, so the round cannot be
 // finished. The tray says so while the player can still undo or think. Mutation-memoized via trayFitState().
 function trayDoomed() { return trayFitState().doomed; }
+function trayUnfinishable() { return trayFitState().unfinishable; }
 function trayDesc() {
-  const doomMsg = trayDoomed() ? (undoAvail() ? 'Not all of these pieces will fit — undo to rethink. ' : 'Not all of these pieces will fit. ') : '';
-  return doomMsg + 'Tray: ' + S.tray.map((t, k) => (t ? (k + 1) + ' ' + PIECES[t.id].name + (fitsAnywhere(S.board, t.id) ? '' : ' (no room)') : (k + 1) + ' empty')).join('; ') + '.';
+  const fit = trayFitState();
+  const doomMsg = fit.doomed
+    ? (undoAvail() ? 'Not all of these pieces will fit — undo to rethink. ' : 'Not all of these pieces will fit. ')
+    : (fit.unfinishable && undoAvail() ? 'This tray cannot be finished — undo to rethink. ' : '');
+  return doomMsg + 'Tray: ' + S.tray.map((t, k) => (t ? (k + 1) + ' ' + PIECES[t.id].name + (fit.fits[k] ? '' : ' (no room)') : (k + 1) + ' empty')).join('; ') + '.';
 }
 function clearGroupLabel(gr) {
   return gr.type === 'row' ? 'row ' + (gr.i + 1) : gr.type === 'col' ? 'column ' + (gr.i + 1) : 'pool ' + (gr.i + 1);
@@ -10666,8 +10674,11 @@ function boardSummary() {
   }
   if (near.length) parts.push('Nearly full: ' + near.slice(0, 4).join(', ') + '.');
   if (S.mode === 'trail') {
-    const doomMsg = trayDoomed() ? (undoAvail() ? 'Not all of these pieces will fit — undo to rethink. ' : 'Not all of these pieces will fit. ') : '';
-    parts.push(doomMsg + 'Tray: ' + S.tray.map((t,k) => (k+1) + ' ' + (t ? trailPieceDesc(t.id) + (fitsAnywhere(S.board, t.id) ? '' : ' (no room)') : 'empty')).join('; ') + '.');
+    const fit = trayFitState();
+    const doomMsg = fit.doomed
+      ? (undoAvail() ? 'Not all of these pieces will fit — undo to rethink. ' : 'Not all of these pieces will fit. ')
+      : (fit.unfinishable && undoAvail() ? 'This tray cannot be finished — undo to rethink. ' : '');
+    parts.push(doomMsg + 'Tray: ' + S.tray.map((t,k) => (k+1) + ' ' + (t ? trailPieceDesc(t.id) + (fit.fits[k] ? '' : ' (no room)') : 'empty')).join('; ') + '.');
     if (UI.ghost) parts.push('Piece ' + (UI.ghost.slot + 1) + '. ' + ghostDesc(UI.ghost));
     parts.push('H reads the clue. I opens the board reader. Enter confirms an aim. Escape cancels or pauses.');
   } else {
@@ -10961,7 +10972,7 @@ function useHint() {
   if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce((currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.') + (dailyPureEligible() ? ' Pure Soak still eligible.' : '')); return { ok: false }; }
   const h = findHint(S);
   const fit = trayFitState();
-  if (fit.doomed && !fit.canWin && undoAvail() && !(h && (h.wins || h.canWinAfter))) {
+  if ((fit.doomed || fit.unfinishable || !h || !h.survives) && !fit.canWin && undoAvail() && !(h && (h.wins || h.canWinAfter))) {
     sfx('warn');
     toast('Try Undo', 'These pieces won’t all fit — undo your last move to rethink.', 4200);
     announce('Not all of these pieces will fit. Use Undo to rethink your last move.' + (dailyPureEligible() ? ' Pure Soak is still eligible; using Undo forfeits it.' : ''));
@@ -12411,8 +12422,11 @@ function renderBoardReader() {
     supplyTxt = 'Remaining in this tray: ' + inTray + ' of 3 pieces. Future trays are hidden until refill. ' +
       (noHistory ? 'Undo unavailable: no saved move history (place a piece to start new history).' : 'Undo: ' + undoCount() + ' left this round.');
   }
-  if (trayDoomed()) {
+  const rdFit = trayFitState();
+  if (rdFit.doomed) {
     supplyTxt += undoAvail() ? ' Not all pieces in this tray will fit together — undo to rethink.' : ' Not all pieces in this tray will fit together.';
+  } else if (rdFit.unfinishable && undoAvail()) {
+    supplyTxt += ' This tray cannot be finished — undo to rethink.';
   }
   $('rd-status').textContent = statusTxt;
   $('rd-supply').textContent = supplyTxt;
@@ -13203,7 +13217,7 @@ function updateHud() {
   }
   $('h-undo').textContent = undoCount();
   $('b-undo').disabled = !canUndo();
-  $('b-undo').classList.toggle('coach', S.scene === 'game' && !S.over && trayDoomed() && undoAvail());
+  $('b-undo').classList.toggle('coach', S.scene === 'game' && !S.over && (trayDoomed() || trayUnfinishable()) && undoAvail());
   if (S.scene === 'game' && AU.kit) audioPressure();
   if (dailyMode) {
     if (dailyPure) {
