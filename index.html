@@ -12083,8 +12083,10 @@ function showEnd() {
   else {
     showScene('over'); // single fillOver() invocation inside showScene('over') (W6-S5-01 / CD-WF5-06)
     const ovTitle = $('ov-title').textContent.replace(/[.!]$/, '');
-    if (S.mode === 'trail') announce(ovTitle + '. ' + $('ov-sub').textContent);
-    else announce(ovTitle + '. Score ' + S.score.toLocaleString('en-US') + (UI.newBest ? '. New best!' : '. ' + $('ov-new').textContent));
+    if (S.mode === 'trail') {
+      const ts = trailEndInfo();
+      announce(ovTitle + '. ' + (ts.lv ? ts.lv.name : 'Spring Trail') + ' · ' + ts.objective + ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left. ' : ' pieces left. ') + ts.undoSentence);
+    } else announce(ovTitle + '. Score ' + S.score.toLocaleString('en-US') + (UI.newBest ? '. New best!' : '. ' + $('ov-new').textContent));
   }
 }
 function overResultSig() {

@@ -457,6 +457,7 @@ export const tests = [
               title: $('ov-title').textContent.trim(),
               sub: $('ov-sub').textContent.trim(),
               goal: $('ov-trail-goal').textContent.trim(),
+              rec: !$('ov-recovery').hidden ? $('ov-recovery').textContent.trim() : '',
               scoreHidden: $('ov-score-wrap').hidden,
               newHidden: $('ov-new').hidden,
               eraHidden: $('ov-era').hidden,
@@ -473,7 +474,7 @@ export const tests = [
           trace.cases.push({ kind, undosUsed, snap });
           const tag = `${kind}/undosUsed=${undosUsed}/${mobile ? 'touch' : 'kbd'}`;
           t.equal(snap.title, wantReason, `${tag}: visible title matches "${wantReason}"`);
-          t.expect(snap.sub.includes('1 vent left') && snap.goal.includes('1 vent left'), `${tag}: remaining goal shown`);
+          t.expect(/Display Spring/i.test(snap.sub) && snap.goal.includes('1 vent left'), `${tag}: stop identified & remaining goal shown once`);
           t.equal([snap.scoreHidden, snap.newHidden, snap.eraHidden, snap.shareHidden, snap.undoVisible],
             [true, true, true, true, true], `${tag}: arcade score/best/era/share hidden and legal Undo visible`);
           t.expect(!/\b(Score|Best:|Hottest water|Heat|Points from)\b/i.test(snap.visText),
@@ -486,10 +487,10 @@ export const tests = [
           t.expect(!/\b(Score|Best:|Heat|degrees)\b/i.test(joinedLive),
             `${tag}: spoken transcript omits inert score/heat/best: ${joinedLive}`);
           if (undosUsed === 0) {
-            t.expect(/drops to 2 stars/i.test(snap.sub) && /drops to 2 stars/i.test(joinedLive),
+            t.expect(/drops rating to 2★/i.test(snap.rec) && /drops to 2 stars/i.test(joinedLive),
               `${tag}: 0 prior undos states 2-star drop`);
           } else {
-            t.expect(/stays at 2 stars/i.test(snap.sub) && /stays at 2 stars/i.test(joinedLive),
+            t.expect(/keeps 2★ rating/i.test(snap.rec) && /stays at 2 stars/i.test(joinedLive),
               `${tag}: 1 prior undo states 2-star hold`);
           }
         }
