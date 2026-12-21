@@ -5430,7 +5430,7 @@ function noticeCopy(el,title,body) {
     }
   }
   else if (eraExact) detail = eraExact.years;
-  else if (dailyToast) { detail = 'Clear 8 tufa (rows/cols/pools, +150) · Device daily'; detailShort = 'Clear 8 tufa (+150) · ' + dayLabel(S.daily); }
+  else if (dailyToast) { detail = dayLabel(S.daily) + ' · Clear 8 tufa (rows/cols/pools, +150)'; detailShort = dayLabel(S.daily) + ' · Clear 8 tufa (+150)'; }
   else if (title === 'Pure Soak forfeited') { detail = 'Today’s score still counts'; detailShort = 'Score still counts'; }
   else if (title === 'Springs') detail = 'Open all 47 vents';
   else if (title === 'Drag to place') detail = 'Tap to place in Settings';
@@ -6900,7 +6900,7 @@ function infoLine() {
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
     const tufa = tufaLeft > 0 ? tufaLeft + ' tufa' : '0 tufa';
-    return base + ' · ' + tufa + ' · ' + dailyParShort(S.score);
+    return base + ' · ' + ERAS[S.era].name + ' · ' + tufa + ' · ' + dailyParShort(S.score);
   }
   return base;
 }
@@ -7394,6 +7394,7 @@ function drawInfo(now) {
       const rCands = [
         'Pure Soak (no Hint/Undo) · ' + identity,
         'Pure Soak (no aid) · ' + identity,
+        'Pure (no aid) · ' + identity,
         'Pure Soak · no Hint/Undo',
         'Pure Soak (no aid)',
         'Pure · no aid',
@@ -7445,6 +7446,7 @@ function drawInfo(now) {
       const tufaFull = tufaLeft > 0 ? tufaLeft + ' tufa' : 'Tufa cleared';
       const tufaShort = tufaLeft > 0 ? tufaLeft + ' tufa' : '0 tufa';
       const leftCands = [
+        ...(!rShown.includes(identity) ? [identity + ' · ' + day + ' · ' + tufaShort] : []),
         'Daily Soak · ' + day + ' · ' + tufaFull,
         'Daily Soak · ' + day + ' · ' + tufaShort,
         'Daily · ' + day + ' · ' + tufaShort,
@@ -7472,6 +7474,7 @@ function drawInfo(now) {
           }
         }
       }
+      if (identity && chosenL.includes(identity)) UI.infoAbbrev = false;
       text(chosenL, I.x + 14, row2Y, bestLfs, '#E2DDD0', 'left', 'sans');
       text(chosenC, rx, row2Y, bestCfs, '#F7CF62', 'right', 'sans', '700', false);
     } else {
@@ -11001,7 +11004,8 @@ function newGame(opts = {}) {
     toast('Springs', 'Open all 47 vents: complete a vent’s row, column or pool.', 4500);
     startModePulse('springs');
   } else if (!kept && !UI.tip && mode === 'daily') {
-    toast('Daily Soak · ' + dayLabel(S.daily), 'Clear 8 tufa in rows, columns or pools (+150 when all 8 dissolve). Today’s board on this device, ' + dayLabel(S.daily) + '. A new one comes at midnight here. One best score per day.', 4500);
+    const eraName = ERAS[S.era].name;
+    toast('Daily Soak · ' + eraName, 'Clear 8 tufa in rows, columns or pools (+150 when all 8 dissolve). Era of the Day: ' + eraName + '. Today’s board on this device, ' + dayLabel(S.daily) + '. A new one comes at midnight here. One best score per day.', 4500);
     startModePulse('daily');
   }
   if (droppedBadRun) badResumeToast(false, [mode]);
@@ -11113,7 +11117,7 @@ function boardSummary() {
     const tufaLeft = count(S.board, 7);
     const tufaTxt = tufaLeft > 0 ? tufaLeft + (tufaLeft === 1 ? ' tufa stone left.' : ' tufa stones left.') : 'All 8 tufa stones cleared.';
     const pureTxt = dailyPureEligible() ? 'Pure Soak eligible (Hint or Undo forfeits it).' : 'Pure Soak forfeited.';
-    head = 'Daily Soak, ' + dayLabel(S.daily) + ': score ' + S.score.toLocaleString('en-US') + '. ' + dailyParSentence(S.score) + ' ' + tufaTxt + ' ' + pureTxt + ' Heat ' + tempF(S.heat) + ' degrees.';
+    head = 'Daily Soak, ' + dayLabel(S.daily) + ', Era of the Day: ' + ERAS[S.era].name + ': score ' + S.score.toLocaleString('en-US') + '. ' + dailyParSentence(S.score) + ' ' + tufaTxt + ' ' + pureTxt + ' Heat ' + tempF(S.heat) + ' degrees.';
   } else {
     head = 'Classic, ' + ERAS[S.era].name + ': score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees.';
   }
@@ -13119,7 +13123,7 @@ function renderBoardReader() {
       const tLeft = count(S.board, 7);
       const tTxt = tLeft > 0 ? tLeft + (tLeft === 1 ? ' tufa stone left.' : ' tufa stones left.') : 'All 8 tufa stones cleared.';
       const pTxt = dailyPureEligible() ? 'Pure Soak eligible (Hint or Undo forfeits it).' : 'Pure Soak forfeited.';
-      statusTxt = 'Daily Soak, ' + dayLabel(S.daily) + ': Score ' + S.score.toLocaleString('en-US') + '. ' + dailyParSentence(S.score) + ' ' + tTxt + ' ' + pTxt + ' Heat ' + tempF(S.heat) + '°F. ' + countsTxt;
+      statusTxt = 'Daily Soak, ' + dayLabel(S.daily) + ', Era of the Day: ' + ERAS[S.era].name + ': Score ' + S.score.toLocaleString('en-US') + '. ' + dailyParSentence(S.score) + ' ' + tTxt + ' ' + pTxt + ' Heat ' + tempF(S.heat) + '°F. ' + countsTxt;
     } else {
       statusTxt = 'Classic, ' + ERAS[S.era].name + ': Score ' + S.score.toLocaleString('en-US') + '. Heat ' + tempF(S.heat) + '°F. ' + countsTxt;
     }
@@ -15312,7 +15316,7 @@ function goalSentence() {
     const tufaLeft = count(S.board, 7);
     const tufaTxt = tufaLeft > 0 ? tufaLeft + ' of 8 tufa stones left.' : 'All 8 tufa stones cleared.';
     const pureTxt = dailyPureEligible() ? 'Pure Soak active (Hint or Undo forfeits it).' : 'Pure Soak forfeited (Hint or Undo used).';
-    return 'Daily Soak · ' + dayLabel(S.daily) + '. ' + tufaTxt + ' ' + dailyParSentence(S.score) + ' ' + pureTxt + ' Fill rows, columns and 3×3 pools until no piece fits.';
+    return 'Daily Soak · ' + dayLabel(S.daily) + ' · Era of the Day: ' + ERAS[S.era].name + '. ' + tufaTxt + ' ' + dailyParSentence(S.score) + ' ' + pureTxt + ' Fill rows, columns and 3×3 pools until no piece fits.';
   }
   const era = ERAS[S.era];
   return 'Classic · ' + era.name + ' (' + era.years + '). Goal: fill a row, column or 3×3 pool to clear it, and keep going until no piece fits.';

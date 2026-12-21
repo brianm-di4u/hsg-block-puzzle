@@ -353,10 +353,11 @@ export const tests = [
       const toastOn = () => t.page.evaluate(() => { const e = document.getElementById('toast'); return e.classList.contains('on') ? e.textContent : ''; });
       await t.game('act', 'setting', 'tipsSeen', true);
       await t.game('newGame', { mode: 'daily', date: '2026-11-12' });
+      const eraName = await t.page.evaluate(() => ERAS[S.era].name);
       const dailyVis = await toastOn();
-      if (t.viewport === 'desktop') t.equal(dailyVis, 'Daily Soak · Nov 12Clear 8 tufa in rows, columns or pools (+150 when all 8 dissolve). Today’s board on this device, Nov 12. A new one comes at midnight here. One best score per day.', 'the opening toast');
-      else t.expect(dailyVis.includes('Nov 12') && /8 tufa/i.test(dailyVis), 'visible date and tufa rule: ' + dailyVis);
-      t.equal(await t.page.getAttribute('#toast', 'aria-label'), 'Daily Soak · Nov 12. Clear 8 tufa in rows, columns or pools (+150 when all 8 dissolve). Today’s board on this device, Nov 12. A new one comes at midnight here. One best score per day. Dismiss', 'the opening toast');
+      if (t.viewport === 'desktop') t.equal(dailyVis, 'Daily Soak · ' + eraName + 'Clear 8 tufa in rows, columns or pools (+150 when all 8 dissolve). Era of the Day: ' + eraName + '. Today’s board on this device, Nov 12. A new one comes at midnight here. One best score per day.', 'the opening toast');
+      else t.expect(dailyVis.includes('Nov 12') && dailyVis.includes(eraName) && /8 tufa/i.test(dailyVis), 'visible date, era, and tufa rule: ' + dailyVis);
+      t.equal(await t.page.getAttribute('#toast', 'aria-label'), 'Daily Soak · ' + eraName + '. Clear 8 tufa in rows, columns or pools (+150 when all 8 dissolve). Era of the Day: ' + eraName + '. Today’s board on this device, Nov 12. A new one comes at midnight here. One best score per day. Dismiss', 'the opening toast');
       await t.game('scene', 'over');
       await t.waitFrames(2);
       t.equal((await text(t, '#ov-sub')).split(' · ').slice(0, 2).join(' · '), 'Daily Soak · Nov 12', 'the results card, not 2026-11-12');
