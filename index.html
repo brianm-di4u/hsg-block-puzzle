@@ -591,6 +591,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .cards-tabs button{flex:1 1 auto;min-height:45px;min-width:45px;padding:6px 10px;font-size:.82em;font-weight:700;border-radius:999px;background:var(--color-bg);color:var(--color-text);border:2px solid var(--color-border)}
 .cards-tabs button[aria-pressed="true"]{background:var(--color-primary);color:var(--color-on-primary);border-color:var(--color-primary)}
 .cards-sec[hidden]{display:none}
+#sec-places>h3{margin-top:4px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:12px}
 .card{overflow:hidden;border:2px solid var(--color-border);border-radius:var(--radius-md);padding:12px;background:var(--color-bg)}
 .card:focus-visible,:root.pad-nav .card:focus{outline:3px solid var(--color-highlight);outline-offset:2px}
@@ -621,9 +622,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 /* 0-KB full-bleed Era Postcard Lightbox (CD-WF2-01, W6-S2-03) */
 #sc-lightbox{z-index:25}
 #sc-lightbox .panel{width:min(860px,100%)}
-.lb-frame{background:#0B1A1E;border:1.5px solid #C9A23F;border-radius:10px;overflow:hidden;margin:0 0 10px;display:flex;align-items:center;justify-content:center;min-height:180px}
+.lb-frame{width:fit-content;max-width:100%;background:#0B1A1E;border:1.5px solid #C9A23F;border-radius:10px;overflow:hidden;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;min-height:180px}
 .lb-frame img{display:block;width:auto;max-width:100%;height:auto;max-height:56vh;object-fit:contain}
-.lb-frame .lb-fallback{display:block;width:100%;max-width:100%;height:auto;max-height:56vh;aspect-ratio:16/10}
+.lb-frame .lb-fallback{display:block;width:calc(56vh * 1.6);max-width:100%;height:auto;max-height:56vh;aspect-ratio:16/10}
 .lb-frame .lb-fallback[hidden]{display:none}
 .lb-copy{min-width:0}
 .lb-meta{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 4px}
@@ -633,7 +634,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .lb-pos{font-size:.82em;font-weight:700;color:var(--color-muted);font-variant-numeric:tabular-nums}
 .lb-cap{margin:4px 0 0;line-height:1.45}
 @media (max-height:520px),(max-width:420px){
-  .lb-frame{min-height:0;margin:0 0 6px}
+  .lb-frame{min-height:0;margin:0 auto 6px}
   #sc-lightbox .panel-foot{gap:6px}
   #sc-lightbox .panel-foot button{flex:1 1 auto;min-width:min-content;padding:6px 7px;font-size:.86em;overflow-wrap:normal;word-break:normal}
 }
@@ -641,6 +642,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   #sc-lightbox .panel-body{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:8px 12px;align-items:start}
   #sc-lightbox .lb-frame{margin:0;min-height:0}
   #sc-lightbox .lb-frame img{max-height:calc(100vh - var(--ins-t,0px) - var(--ins-b,0px) - 152px);min-height:76px;width:auto;max-width:100%;height:auto}
+  #sc-lightbox .lb-frame .lb-fallback{width:calc(max(76px,calc(100vh - var(--ins-t,0px) - var(--ins-b,0px) - 152px)) * 1.6);max-width:100%;height:auto;max-height:calc(100vh - var(--ins-t,0px) - var(--ins-b,0px) - 152px);min-height:76px;aspect-ratio:16/10}
   #sc-win .panel-foot #b-next{flex:1 1 auto}
 }
 #sc-fact{z-index:25}
@@ -1056,6 +1058,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
         <button type="button" data-cat="water" aria-pressed="false" id="ctab-water">Water Cards</button>
       </div>
       <div class="cards-sec" id="sec-places">
+        <h3>Bathhouse Row</h3>
         <p class="muted" style="margin-top:0" id="cards-sub"></p>
         <div class="cards" id="cards"></div>
       </div>
