@@ -93,13 +93,14 @@ async function resumeInTab(page, mode, date = '2026-12-12') {
 async function finishTab(page, { score, groups, pushUndo = true }) {
   return page.evaluate(([score, groups, pushUndo]) => {
     if (pushUndo) S.undoStack.push(snapshot());
+    else { S.undoStack = []; S.undoLeft = 0; }
     S.score = score;
     S.groups = groups;
     S.over = true;
     endGame();
     return {
       ledgerId: S.ledger?.id || null,
-      finish: S.provBest?.finish || null,
+      finish: S.provBest?.finish || S.pendingEnd?.op?.finish || null,
       score: S.score,
       groups: S.groups,
       newBest: !!UI.newBest,
@@ -158,8 +159,8 @@ export const tests = [
             t.expect(!!simLoadA.ledgerId, mode + ' sim: run identity is populated');
 
             const [simEndA, simEndB] = await Promise.all([
-              finishTab(a, { score: 620, groups: 7 }),
-              finishTab(simB, { score: 480, groups: 6 }),
+              finishTab(a, { score: 620, groups: 7, pushUndo: false }),
+              finishTab(simB, { score: 480, groups: 6, pushUndo: false }),
             ]);
             const simSaved = await readPersisted(a, mode, date);
             t.equal(simSaved.games, 1, mode + ' sim: duplicated save counts 1 game');
@@ -186,16 +187,16 @@ export const tests = [
           const staleLoadB = await resumeInTab(b, mode, date);
           t.equal(staleLoadA.ledgerId, staleLoadB.ledgerId, mode + ' stale: both tabs share saved run identity');
 
-          // Tab A finishes first: 7 lines (20 -> 27, opens w250), score 620.
-          const endA = await finishTab(a, { score: 620, groups: 7 });
+          // Tab A finishes first irreversibly: 7 lines (20 -> 27, opens w250), score 620.
+          const endA = await finishTab(a, { score: 620, groups: 7, pushUndo: false });
           await b.waitForFunction(() => JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games === 1);
           const afterA = await readPersisted(a, mode, date);
           t.equal([afterA.games, afterA.lines, afterA.best], [1, 27, 620], mode + ' stale: Tab A commits 1 game, 27 lines, 620');
           t.equal(endA.newCards, ['Water’s age: 250 years'], mode + ' stale: Tab A earns w250 Water card');
           t.equal(endA.newBest, true, mode + ' stale: Tab A marks New best');
 
-          // Tab B is stale (in-memory SAVE still at lines=20, games=0, best=0) and finishes the SAME saved run lower (6 lines, 480).
-          const endB = await finishTab(b, { score: 480, groups: 6 });
+          // Tab B is stale (in-memory SAVE still at lines=20, games=0, best=0) and finishes the SAME saved run reversibly lower (6 lines, 480).
+          const endB = await finishTab(b, { score: 480, groups: 6, pushUndo: true });
           const afterB = await readPersisted(b, mode, date);
           t.equal(afterB.games, 1, mode + ' stale: Tab B does not double-count games');
           t.equal(afterB.lines, 27, mode + ' stale: Tab B does not double-count lines');
@@ -204,33 +205,33 @@ export const tests = [
           t.equal(endB.newCards, [], mode + ' stale: Tab B does not falsely re-award w250 Water card');
           t.equal(endB.newBest, false, mode + ' stale: Tab B does not falsely claim New best over 620');
 
-          // Tab B Undoes its 480 finish: Tab A's unretracted 620 MUST survive!
+          // Tab B Undoes its reversible 480 finish: Tab A's unretracted 620 MUST survive!
           const undoB1 = await b.evaluate(() => doUndo().ok);
           t.equal(undoB1, true, mode + ' stale: Tab B can undo its finish');
           const afterUndoB1 = await readPersisted(b, mode, date);
           t.equal([afterUndoB1.games, afterUndoB1.lines, afterUndoB1.best, afterUndoB1.recent],
             [1, 27, 620, [620]], mode + ' stale: Tab B Undo leaves Tab A unretracted 620 and counts intact');
 
-          // Tab B plays further for legitimate additional progress (+3 lines beyond 7 => total 10 lines, score 750) and finishes.
-          const endB2 = await finishTab(b, { score: 750, groups: 10 });
+          // On Classic (undoCap=2), first verify reversible 750 -> Undo cleanly discards 750 without mutating lines/best!
+          let afterUndoB2 = null;
+          if (undoCap >= 2) {
+            await finishTab(b, { score: 750, groups: 10, pushUndo: true });
+            const undoB2 = await b.evaluate(() => doUndo().ok);
+            t.equal(undoB2, true, mode + ' extra: second Undo discards reversible 750 cleanly');
+            afterUndoB2 = await readPersisted(b, mode, date);
+            t.equal([afterUndoB2.games, afterUndoB2.lines, afterUndoB2.best, afterUndoB2.recent],
+              [1, 27, 620, [620]], mode + ' extra: discarding reversible 750 leaves Tab A unretracted 620 and 27 lines intact');
+          }
+
+          // Tab B plays further for legitimate additional progress (+3 lines beyond 7 => total 10 lines, score 750) and finishes irreversibly!
+          const endB2 = await finishTab(b, { score: 750, groups: 10, pushUndo: false });
           const afterB2 = await readPersisted(b, mode, date);
           t.equal(afterB2.games, 1, mode + ' extra: re-finish of same run keeps 1 game');
           t.equal(afterB2.lines, 30, mode + ' extra: credits strictly +3 additional lines (27 -> 30)');
           t.equal(afterB2.best, 750, mode + ' extra: stronger 750 updates best');
           t.equal(afterB2.recent, [750], mode + ' extra: owned recent row updates to 750');
           t.equal(endB2.newCards, [], mode + ' extra: w250 stays already earned (not re-awarded)');
-
-          // On Classic (undoCap=2), Tab B Undoes its 750 finish -> reverts to Tab A's unretracted 620 (not 0!).
-          let afterUndoB2 = null;
-          let expectedBestBeforeSep = 750;
-          if (undoCap >= 2) {
-            const undoB2 = await b.evaluate(() => doUndo().ok);
-            t.equal(undoB2, true, mode + ' extra: second Undo withdraws 750');
-            afterUndoB2 = await readPersisted(b, mode, date);
-            t.equal([afterUndoB2.games, afterUndoB2.lines, afterUndoB2.best, afterUndoB2.recent],
-              [1, 30, 620, [620]], mode + ' extra: withdrawing 750 falls back to Tab A unretracted 620');
-            expectedBestBeforeSep = 620;
-          }
+          const expectedBestBeforeSep = 750;
 
           // Play and finish a distinct separate new run (wait for renderer storage receipt of Tab B's 30 lines first).
           await a.waitForFunction(([m, d, wantLines, wantBest]) => {
@@ -318,9 +319,9 @@ export const tests = [
           t.equal(loadA.ledgerId, loadB.ledgerId, mode + ' legacy: both tabs derive identical deterministic run identity');
           t.expect(/^legacy-[0-9a-f]{8}-[0-9a-f]{8}$/.test(loadA.ledgerId), mode + ' legacy: deterministic id format (' + loadA.ledgerId + ')');
 
-          const endA = await finishTab(a, { score: 550, groups: 6 });
+          const endA = await finishTab(a, { score: 550, groups: 6, pushUndo: false });
           await b.waitForFunction(() => JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games === 1);
-          const endB = await finishTab(b, { score: 450, groups: 6 });
+          const endB = await finishTab(b, { score: 450, groups: 6, pushUndo: false });
           const saved = await readPersisted(a, mode, date);
           t.equal([saved.games, saved.lines, saved.best, saved.recent], [1, 26, 550, [550]],
             mode + ' legacy: duplicated legacy save credits 1 game, 6 lines (20 -> 26), and preserves 550');

@@ -60,7 +60,8 @@ function sample(label){
   return {label,time:performance.now(),scene:S.scene,I,B,slots,tip,pulse,ink,messages,issues,
     focus:document.activeElement.id,tipMs:UI.tip?.pausedRem||UI.tip?.endsAt-performance.now(),
     goalMs:pausedGoal?.rem||goalEndsAt-performance.now(),score:$('h-score').textContent,
-    state:[S.score,S.heat,S.placed,S.groups,S.board.join(''),S.tray,UI.ghost],ach:JSON.parse(localStorage.getItem(STORE_KEY)).ach};
+    state:[S.score,S.heat,S.placed,S.groups,S.board.join(''),S.tray,UI.ghost],ach:JSON.parse(localStorage.getItem(STORE_KEY)).ach,
+    pendingAch:[hasPendingAch('first-soak'),hasPendingAch('clear-spring')]};
 }
 
 export const tests=[{
@@ -91,7 +92,8 @@ export const tests=[{
       else{await p.mouse.move(...from);await p.mouse.down();await p.mouse.move(...mouse);await p.mouse.up()}
       const release=await snap('release');
       t.equal(release.state.slice(0,4),[1117,4,41,13],'real turn');
-      t.expect(release.ach['first-soak']&&release.ach['clear-spring'],'both goals immediately saved');
+      // W6-S1-01: while undoLeft=1, placement goals stage immediately in pendingAch and defer localStorage write until past undo reach.
+      t.expect(!release.ach['first-soak']&&!release.ach['clear-spring']&&release.pendingAch[0]&&release.pendingAch[1],'both goals staged cleanly while undoable');
       await p.waitForFunction(()=>!UI.scoreAnim&&!UI.heatAnim);
       const settled=await snap('settled');
       t.equal(settled.score,'1,117','settled points');
@@ -129,6 +131,8 @@ export const tests=[{
       t.equal(log.filter(([,id,s])=>id==='live'&&s.includes('+637')).length,1,'one committed gain');
       t.equal(log.filter(([,id,s])=>id==='award-live'&&s.includes('First Soak')).length,1,'award read once through pause');
       if(big&&red){
+        await p.evaluate(()=>doPlace(1,4,4)); // advance past 1-undo horizon so era 3 postcard and goals commit monotonically
+        t.expect(await p.evaluate(()=>{const a=JSON.parse(localStorage.getItem(STORE_KEY)).ach;return !!(a['first-soak']&&a['clear-spring']);}),'both goals saved once past undo reach');
         await press('#b-pause');
         await p.evaluate(()=>showScene('cards'));
         t.expect(await p.evaluate(()=>$('cards-era').textContent.includes(ERAS[3].cap)),'exact new postcard in Fact cards');

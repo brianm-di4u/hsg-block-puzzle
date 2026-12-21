@@ -582,6 +582,7 @@ export const tests = [
             toastText,
             goalSentence: goalSentence(),
             earnedIds: scObj.clearAch.filter(id => !!SAVE.ach[id]),
+            pendingIds: scObj.clearAch.filter(id => hasPendingAch(id)),
             uiEarned: (UI.earned || []).slice(),
             shownGoal,
             queuedGoals,
@@ -601,7 +602,8 @@ export const tests = [
         t.equal(snap.achEvs.length, 1, sc.label + ': SINGLE grouped achievement accent for 2 simultaneous goals');
         t.equal(snap.bonusEvs.length, 1, sc.label + ': Clear Spring empty-board bonus accent preserved');
         if (sc.expectAct === 3) t.equal(snap.boilEvs.length, 1, sc.label + ': Boiling bell preserved on 11->12');
-        t.equal(snap.earnedIds.length, 2, sc.label + ': both goals saved in SAVE.ach');
+        // W6-S1-01: with undoLeft=3, both simultaneous placement goals stage in pendingIds while deferring SAVE.ach write until past undo reach.
+        t.equal([snap.earnedIds.length, snap.pendingIds.length], [0, 2], sc.label + ': both goals staged pending while undoable');
         for (const gn of sc.expectGoals) {
           t.expect(snap.uiEarned.includes(gn), sc.label + ': UI.earned preserves "' + gn + '"');
           t.expect(snap.shownGoal.includes(gn) || snap.queuedGoals.includes(gn), sc.label + ': notice queue preserves "' + gn + '"');

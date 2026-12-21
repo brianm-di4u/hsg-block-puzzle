@@ -205,20 +205,23 @@ export const tests = [
       t.expect(r.ok, 'the single is placed');
       let s = await t.state();
       t.expect(s.over && !s.won, 'the puzzle is lost');
+      // W6-P-N01: Trail has unlimited undo so reversible losses defer stats.games until the player starts a new attempt or exits.
       const g1 = (await t.game('act', 'save')).stats;
-      t.equal(g1.games, g0.games + 1, 'the loss counts one game');
+      t.equal(g1.games, g0.games, 'reversible Trail loss defers stats.games while Undo is available');
       t.expect((await t.game('act', 'undo')).ok, 'undo is offered after a Trail loss');
       r = await t.game('act', 'place', 0, 0, 1);
       t.expect((await t.state()).over, 'lost again');
       const g2 = (await t.game('act', 'save')).stats;
-      t.equal(g2.games, g1.games, 'losing again after the undo does not count another game');
-      t.equal(g2.lines, g1.lines, 'nor its groups');
-      t.equal(g2.recent.classic.length, g1.recent.classic.length, 'nor a recent score');
-      // a different run does count
+      t.equal(g2.games, g0.games, 'losing again after the undo still defers until leaving the run');
+      t.equal(g2.lines, g0.lines, 'nor its groups');
+      t.equal(g2.recent.classic.length, g0.recent.classic.length, 'nor a recent score');
+      // Starting a new attempt commits the prior finished Trail run ONCE (not twice), and finishing/exiting the new attempt counts one more.
       await t.game('newGame', { mode: 'trail', level: 'hale-bathhouse' });
+      t.equal((await t.game('act', 'save')).stats.games, g0.games + 1, 'leaving the undone+re-lost Trail run counts one game, not two');
       await t.game('setState', { board, ...setTray(['o1', 'i5h', 'i5h']), queue: [], goal: 'lines:99', undoStack: [] });
       await t.game('act', 'place', 0, 0, 1);
-      t.equal((await t.game('act', 'save')).stats.games, g1.games + 1, 'a new puzzle attempt counts as a game');
+      await t.game('scene', 'title');
+      t.equal((await t.game('act', 'save')).stats.games, g0.games + 2, 'a new puzzle attempt counts as one additional game on exit');
     },
   },
 
@@ -454,7 +457,7 @@ export const tests = [
       const b1 = empty(); for (let c = 1; c < 9; c++) b1[c] = 1;
       await t.game('setState', { board: b1, ...setTray(['o1', 'o1', 'o1']) });
       await t.game('act', 'place', 0, 0, 0);
-      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]) });
+      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]), undoLeft: 0 });
       t.equal((await t.game('act', 'save')).stats.lines, 25, 'finished Classic run advances lifetime lines to 25');
       await t.game('scene', 'cards');
       t.equal((await open())[0], true, '25-group Water card opens after finished Classic run');
@@ -483,7 +486,7 @@ export const tests = [
       await t.game('setState', { board, ...setTray(['o1', 'o1', 'o1']) });
       await t.game('act', 'clearCues');
       await t.game('act', 'place', 0, 0, 0);
-      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]) });
+      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]), undoLeft: 0 });
       t.equal((await t.game('act', 'save')).stats.lines, 25, 'the game counted its group: 25 in all');
       await t.game('scene', 'over');
       await t.waitFrames(2);

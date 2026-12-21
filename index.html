@@ -10660,15 +10660,18 @@ function clearSuspendedNotices() {
 }
 
 function newGame(opts = {}) {
+  const mode = opts.mode || 'classic';
   if (S && S.over) {
     flushUnreachableTurnUnlocks(true);
     if (S.pendingEnd) commitPendingEnd(S.pendingEnd, false);
+  } else if (S && !opts.resume && S.mode === mode) {
+    // Abandoning an in-progress run of the same mode forfeits further Undo on that run; commit any non-undone mid-run unlocks.
+    flushUnreachableTurnUnlocks(true);
   }
   cancelDrag({ animate: false });
   cancelEndCues();
   cancelTurnTimers();
   cancelCountUp();
-  const mode = opts.mode || 'classic';
   const rKey = runKey(mode, opts.level, opts.date || todayStr());
   if (opts.replace && !offerCurrent(opts.replace)) { staleOffer(); return S; }
   const keptEntry = opts.resume && RUN_MODES.includes(mode) ? savedRunEntry(mode, rKey) : null;

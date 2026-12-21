@@ -208,8 +208,12 @@ export const tests = [
       await t.page.evaluate(() => { delete SAVE.ach['gilded-spa']; });
       await t.game('setState', { board: EMPTY(), tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], score: 399, era: 1 });
       await t.game('act', 'place', 0, 4, 4);
+      // W6-S1-01: mid-run gilded-spa stages immediately at Era 2 (400 pts) while undoable and commits monotonically once past undo reach.
+      const pendingGilded = await t.page.evaluate(() => ({ era: S.era, score: S.score, pending: hasPendingAch('gilded-spa'), saved: !!SAVE.ach['gilded-spa'] }));
+      t.equal([pendingGilded.era, pendingGilded.pending, pendingGilded.saved], [2, true, false], 'gilded-spa goal stages at Era 2 (400 pts) while undoable');
+      await t.game('act', 'place', 1, 0, 0);
       const afterGilded = await t.page.evaluate(() => ({ era: S.era, score: S.score, got: !!SAVE.ach['gilded-spa'] }));
-      t.equal([afterGilded.era, afterGilded.got], [2, true], 'gilded-spa goal unlocks immediately at Era 2 (400 pts)');
+      t.equal([afterGilded.era, afterGilded.got], [2, true], 'gilded-spa goal commits monotonically once past undo reach');
 
       // 2. Level 8 Ozark Bathhouse preserves twin-tower 4-group climax with 3-move setup depth and <= 2% random-win rate.
       const ozarkRes = await t.page.evaluate(() => {

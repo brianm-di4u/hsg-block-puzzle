@@ -28,19 +28,21 @@ export const tests = [
       await waitScene(t, 'over');
       t.expect(await t.page.isVisible('#b-ovundo'), 'the results card offers Undo last move');
       await t.shot('S1-02-results-undo');
+      // W6-P-N01: reversible loss defers stats.games & best until Undo is declined or exhausted.
       const mid = await t.game('act', 'save');
-      t.equal([mid.best.classic, mid.stats.games], [481, before.stats.games + 1], 'the ending recorded the game and the best');
+      t.equal([mid.best.classic, mid.stats.games], [0, before.stats.games], 'reversible ending defers best and games while Undo is available');
       await t.page.click('#b-ovundo');
       await waitScene(t, 'game');
       const s = await t.state();
       t.equal([s.over, s.score, s.tray.filter(Boolean).length], [false, 480, 3], 'back in the game, one move earlier');
       const after = await t.game('act', 'save');
-      t.equal(after.stats.games, mid.stats.games, 'the finished game stays counted');
+      t.equal(after.stats.games, before.stats.games, 'undone reversible loss leaves games count clean');
       t.equal(s.undoLeft, 2, 'the undo counts against the round');
       await t.game('act', 'place', 0, 0, 1);
       await waitScene(t, 'over');
+      await t.game('scene', 'title');
       const again = await t.game('act', 'save');
-      t.equal([again.stats.games, again.best.classic], [before.stats.games + 1, 481], 'finishing the same game again counts one game, not two');
+      t.equal([again.stats.games, again.best.classic], [before.stats.games + 1, 481], 'finishing and exiting the same game counts one game, not two');
     },
   },
   {
