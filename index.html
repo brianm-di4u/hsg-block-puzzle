@@ -1306,6 +1306,7 @@ for (const [id, w, color, rows] of PIECE_DEFS) {
   PIECES[id] = { id, w, color, cells, h: rows.length, wd: rows[0].length, n: cells.length, name: PIECE_NAMES[id] || (cells.length + '-tile piece') };
 }
 const PIECE_IDS = PIECE_DEFS.map(d => d[0]);
+const SMALL_PIECE_IDS = PIECE_IDS.filter(id => PIECES[id].n < 5);
 const WEIGHT_SUM = PIECE_DEFS.reduce((a, d) => a + d[1], 0);
 
 // Spring Trail levels. Board rows: '.' empty, 's' tufa stone, 'v' spring vent, '1'-'6' glazed tile.
@@ -1746,9 +1747,18 @@ function dealTray(g) {
       let giants = 0;
       for (let k = 0; k < 3; k++) {
         if (PIECES[g.tray[k].id].n >= 5 && ++giants > 1) {
+          let replaced = false;
           for (let tr = 0; tr < 8; tr++) {
             const nid = pickPiece(g);
-            if (PIECES[nid].n < 5) { g.tray[k] = { id: nid }; break; }
+            if (PIECES[nid].n < 5) { g.tray[k] = { id: nid }; replaced = true; break; }
+          }
+          if (!replaced) {
+            let capSeed = 0x517CC1B7;
+            capSeed = mix32(capSeed, dateSeed(g.daily));
+            capSeed = mix32(capSeed, (g.round || 0) >>> 0);
+            capSeed = mix32(capSeed, g.rng >>> 0);
+            capSeed = mix32(capSeed, k >>> 0);
+            g.tray[k] = { id: pickFittingPiece({ rng: (capSeed || 1) >>> 0 }, pieceWeights(g), SMALL_PIECE_IDS) };
           }
         }
       }
