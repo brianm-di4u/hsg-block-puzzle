@@ -144,7 +144,7 @@ export const tests = [
         await t.game('setState', {
           board: oneRowFinishBoard(),
           tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'o9' }],
-          score: 10, placed: 5, groups: 0, over: false, won: false,
+          score: 10, placed: 5, groups: 0, undoLeft: 0, over: false, won: false,
         });
         const r = await t.game('act', 'place', 0, 0, 0);
         t.equal(r.ok && r.G === 1, true, mode + ': clears 1 qualifying group and finishes');
@@ -184,7 +184,8 @@ export const tests = [
       });
       await t.game('act', 'place', 0, 0, 0);
       await p.waitForSelector('#sc-over.on', { timeout: 6000 });
-      t.equal(await p.evaluate(() => SAVE.stats.lines), 25, 'first Classic finish reaches 25');
+      // W6-P-N01: reversible loss defers stats.lines commit until Undo is declined or exhausted.
+      t.equal(await p.evaluate(() => SAVE.stats.lines), 24, 'reversible Classic finish defers stats.lines at 24 while undoLeft=1');
 
       // Undo the loss and replay the exact same 1-group loss -> must NOT double-count to 26.
       await p.click('#b-ovundo');
@@ -213,7 +214,7 @@ export const tests = [
       });
       await t.game('act', 'place', 0, 0, 0);
       await p.waitForSelector('#sc-over.on', { timeout: 6000 });
-      t.equal(await p.evaluate(() => SAVE.stats.lines), 25, 'initial 1-group finish credits 25');
+      t.equal(await p.evaluate(() => SAVE.stats.lines), 24, 'initial reversible 1-group finish defers stats.lines at 24');
       await p.click('#b-ovundo');
       // Now complete col 0 while keeping rows 2, 7 and box 0 incomplete -> clears strictly row 0 + col 0 (2 groups) and leaves no room for o9.
       const bTwo = oneRowFinishBoard();

@@ -8,11 +8,21 @@ export const tests = [{
       SAVE.daily.played = ['2026-12-10','2026-12-11']; persist();
       newGame({mode:'daily',date:'2026-12-12'});
       S.undoStack.push(snapshot()); S.score=481; S.over=true; endGame();
-      const best = SAVE.best.daily[S.daily];
+      // W6-P-N01: reversible Daily Game Over defers best, played day, and streak award until irreversible commit.
+      const rev = [SAVE.best.daily[S.daily] || 0, SAVE.daily.played.length, !!SAVE.ach['three-days']];
       const undo = doUndo().ok;
-      return [best,undo,SAVE.best.daily[S.daily] || 0, SAVE.daily.played.length, !!SAVE.ach['three-days']];
+      const afterUndo = [SAVE.best.daily[S.daily] || 0, SAVE.daily.played.length, !!SAVE.ach['three-days']];
+      // Irreversible refinish (undoLeft === 0) commits best, played day, and three-days goal once.
+      S.score=481; S.over=true; endGame();
+      const settled = [SAVE.best.daily[S.daily] || 0, SAVE.daily.played.length, !!SAVE.ach['three-days']];
+      return { rev, undo, afterUndo, settled };
     });
-    t.equal(JSON.stringify(trace),JSON.stringify([481,true,0,3,true]), 'best withdrawn, played day and award stay');
+    t.equal(trace, {
+      rev: [0, 2, false],
+      undo: true,
+      afterUndo: [0, 2, false],
+      settled: [481, 3, true],
+    }, 'reversible Daily loss deferred and discarded on Undo; irreversible finish commits best, played day, and streak once');
   },
 }];
 
@@ -29,11 +39,13 @@ tests.push({
         S.placed=6;
       },[mode,diff,day]);
     };
-    const end=(p,score)=>p.evaluate(score=>{
+    const end=(p,score,reversible=true)=>p.evaluate(([score,reversible])=>{
       const start=UI.earned.length;
-      S.undoStack.push(snapshot()); S.score=score; S.over=true; endGame();
-      return {run:S.ledger.id, finish:S.provBest?.finish, award:UI.earned.slice(start), date:S.daily};
-    },score);
+      if (reversible) S.undoStack.push(snapshot());
+      else { S.undoStack=[]; S.undoLeft=0; }
+      S.score=score; S.over=true; endGame();
+      return {run:S.ledger.id, finish:S.provBest?.finish || S.pendingEnd?.op?.finish || null, award:UI.earned.slice(start), date:S.daily};
+    },[score,reversible]);
     const inspect=(p)=>p.evaluate(()=>{
       const sv=JSON.parse(localStorage.getItem(STORE_KEY));
       return {best:readBestFromObj(sv.best,S.mode,S.diff,S.daily), games:sv.stats.games,
@@ -71,17 +83,18 @@ tests.push({
           }
           await setup(a,mode,diff); if (!late) await setup(b,mode,diff);
           for (const page of [a,b]) await page.clock.setFixedTime(new Date(2026,11,13,0,1));
-          const aEnd=await end(a,score);
-          await b.waitForFunction(()=>JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games===1);
+          const aEnd=await end(a,score,true);
+          // W6-P-N01: reversible loss in Tab A defers writing SAVE until irreversible finish or exit.
+          t.equal((await inspect(a)).games, 0, 'reversible loss in Tab A defers stats.games');
           if (late) { await b.evaluate(()=>loadSave()); await setup(b,mode,diff); }
-          const bEnd=rival?await end(b,rival):null;
+          const bEnd=rival?await end(b,rival,false):null;
           if (bEnd) t.expect(aEnd.run!==bEnd.run,'separate private runs');
-          if (aged) for (let i=101;i<=110;i++) { await setup(b,mode,diff); await end(b,i); }
-          if (rival) await a.waitForFunction(n=>JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games===n,aged?12:2);
+          if (aged) for (let i=101;i<=110;i++) { await setup(b,mode,diff); await end(b,i,false); }
+          if (rival) await a.waitForFunction(n=>JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games===n,aged?11:1);
           const before=await inspect(a);
           t.expect((await a.evaluate(()=>doUndo())).ok,'can reverse');
           const undone=await inspect(a);
-          t.equal(undone.best,Math.max(prior,rival),'only owned provisional score withdrawn');
+          t.equal(undone.best,Math.max(prior,rival),'reversible loss never poisoned persisted best');
           const resume=await a.evaluate(()=>({date:S.daily,run:S.ledger.id, tray:S.tray, rng:S.rng}));
           if (mode==='daily') t.equal(resume.date,day,'actual challenge date persists');
           if (!rival) {
@@ -90,17 +103,17 @@ tests.push({
             t.equal(await a.evaluate(()=>({date:S.daily,run:S.ledger.id,tray:S.tray,rng:S.rng})),resume,'continued run retains private identity and sequence');
           }
           const lower=score===481?(aged?482:400):600;
-          const again=await end(a,lower), after=await inspect(a);
+          const again=await end(a,lower,false), after=await inspect(a);
           t.equal(again.run,aEnd.run,'re-finish same private run');
-          t.expect(again.finish!==aEnd.finish,'new provisional contribution');
+          t.expect(again.finish!==aEnd.finish,'new contribution finish id');
           t.equal(after.best,Math.max(prior,rival,lower),'re-finish best');
           t.equal(after.games,1+Number(!!rival)+(aged?10:0),'one game per actual run');
-          t.equal(after.recent,aged?[101,102,103,104,105,106,107,108,109,110]:rival?[lower,rival]:[lower],'only owned row changes');
-          t.equal(after.keys,before.keys,'newest ownership order survives');
+          t.equal(after.recent,aged?[102,103,104,105,106,107,108,109,110,lower]:rival?[rival,lower]:[lower],'irreversible finish records exact recent order');
+          t.equal(after.keys.slice(-1)[0], aEnd.run, 'final committed run owns newest recent slot');
           t.equal([after.control,after.otherDay],[72,22],'other difficulty and date retained');
           if (mode==='daily') {
             t.equal(after.daily.played.filter(d=>d===day).length,1,'date unique');
-            t.expect(!!after.awards['three-days'] && (!bEnd || !bEnd.award.length) && !again.award.length,'single daily unlock');
+            t.expect(!!after.awards['three-days'] && (!bEnd || !again.award.length),'single daily unlock');
             await a.evaluate(()=>restart());
             t.equal((await t.state()).daily,'2026-12-13','fresh restart advances date');
           }
@@ -137,8 +150,11 @@ tests.push({
           return [loss,undo,read(),SAVE.stats.recent.daily];
         } finally { Storage.prototype.setItem=raw; }
       },[denied,count]);
+      const deferred=[0,0,count-1,0];
       const marks=[1,count,count===7?2:count===3?1:0];
-      t.equal(results,[[900,...marks],[0,...marks],[600,...marks],[600]],'day '+count+' denied='+denied);
+      // W6-P-N01: reversible Daily loss and Post-Loss Undo leave best, games, played, and streak goals deferred;
+      // irreversible refinish (undoLeft=0) commits all of them cleanly once (including under storage denial).
+      t.equal(results,[deferred,deferred,[600,...marks],[600]],'day '+count+' denied='+denied);
       if (!denied) {
         await t.reload();
         t.equal((await t.game('act','save')).best.daily['2026-12-12'],600,'only the settled score remains');

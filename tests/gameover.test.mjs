@@ -117,14 +117,15 @@ export const tests = [
       const r1 = await t.game('act', 'place', 0, 0, 0);
       t.expect(r1.ok && r1.G === 0, 'i3h placed without clear');
       await t.page.waitForFunction(() => window.__game.getState().scene === 'over', null, { timeout: 5000 });
-      t.equal((await t.game('act', 'save')).best.classic, 621, 'provisional loss records 621');
+      // W6-P-N01: reversible loss defers persisting 621 until Undo is declined while celebrating New best!
+      t.equal((await t.game('act', 'save')).best.classic, 500, 'reversible loss defers persisting 621 while undoLeft>0');
       t.equal((await t.page.textContent('#ov-new')).trim(), 'New best!', 'first loss shows New best!');
-      // Post-Loss Undo must immediately roll back SAVE.best in memory and localStorage to 500.
+      // Post-Loss Undo keeps SAVE.best cleanly at 500 in memory and localStorage.
       await t.page.click('#b-ovundo');
       await t.page.waitForFunction(() => window.__game.getState().scene === 'game', null, { timeout: 5000 });
       const storedAfterUndo = await t.page.evaluate(k => JSON.parse(localStorage.getItem(k)).best.classic, KEY);
-      t.equal(storedAfterUndo, 500, 'localStorage best rolled back to priorBest 500 after Post-Loss Undo');
-      t.equal((await t.game('act', 'save')).best.classic, 500, 'in-memory SAVE.best rolled back to 500');
+      t.equal(storedAfterUndo, 500, 'localStorage best stays at priorBest 500 after Post-Loss Undo');
+      t.equal((await t.game('act', 'save')).best.classic, 500, 'in-memory SAVE.best stays at 500');
       // Alternative losing timeline: place i2h (+2 => 620), still beating true priorBest 500 by 120.
       const r2 = await t.game('act', 'place', 1, 0, 0);
       t.expect(r2.ok && r2.G === 0, 'i2h placed without clear');
@@ -133,7 +134,7 @@ export const tests = [
       t.expect((await t.page.getAttribute('#ov-new', 'class')).includes('hit'), '#ov-new carries .hit class');
       const statsText = await t.page.textContent('#ov-stats');
       t.expect(/Best beaten by\s*120 points/.test(statsText), 'delta compares against true priorBest 500 (+120): ' + statsText);
-      t.equal((await t.page.evaluate(k => JSON.parse(localStorage.getItem(k)).best.classic, KEY)), 620, 'final stored best is 620');
+      t.equal((await t.page.evaluate(k => JSON.parse(localStorage.getItem(k)).best.classic, KEY)), 500, 'reversible 620 stays deferred while undoLeft>0');
       // Second undo + quit must not leave undone 620 poisoned in localStorage.
       await t.page.click('#b-ovundo');
       await t.page.waitForFunction(() => window.__game.getState().scene === 'game', null, { timeout: 5000 });
@@ -360,12 +361,13 @@ export const tests = [
       await t.game('setState', { board: checker(), tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o9' }], score: 620, heat: 6, bestHeat: 6, groups: 1, placed: 30, undoLeft: 3 });
       t.expect((await t.game('act', 'place', 0, 0, 1)).ok, 'provisional loss move');
       await t.page.waitForFunction(() => window.__game.getState().scene === 'over', null, { timeout: 4000 });
+      // W6-P-N01: reversible loss defers ledger commit until Undo is declined or exhausted.
       const mid = await t.game('act', 'save');
-      t.equal(mid.stats.games, 6, 'provisional loss counted 1 game');
-      t.equal(mid.stats.lines, 24, 'provisional loss credited initial 1 group (23 -> 24)');
-      t.equal(mid.stats.recent.classic, [300, 621], 'provisional loss appended 621 to recent');
+      t.equal(mid.stats.games, 5, 'reversible loss defers incrementing games');
+      t.equal(mid.stats.lines, 23, 'reversible loss defers crediting lines');
+      t.equal(mid.stats.recent.classic, [300], 'reversible loss defers appending to recent');
       t.equal(mid.goals.boiled, 0, 'not Boiling yet');
-      // Click Post-Loss Undo -> rescue the run, clear 2 rows hitting heat=12 (Boiling), then lose at a higher score.
+      // Click Post-Loss Undo -> rescue the run, clear 2 rows hitting heat=12 (Boiling), then lose at a higher score and exit Game Over to commit.
       await t.page.click('#b-ovundo');
       await t.page.waitForFunction(() => window.__game.getState().scene === 'game', null, { timeout: 4000 });
       const b2 = checker();
@@ -378,14 +380,16 @@ export const tests = [
       t.equal(afterClear.heat, 12, 'reached 143F Boiling post-undo');
       t.equal(afterClear.over, true, 'o9 pieces cannot fit on remaining checkerboard -> final loss');
       await t.page.waitForFunction(() => window.__game.getState().scene === 'over', null, { timeout: 4000 });
+      const ovTxt = await t.page.textContent('#ov-stats');
+      t.expect(/Water’s age: 250 years/.test(ovTxt), 'Water Card earned post-undo announced on Game Over: ' + ovTxt);
+      // Leave Game Over to Title (declining further Undo) -> commits rescued run cleanly once!
+      await t.game('scene', 'title');
       const fin = await t.game('act', 'save');
-      t.equal(fin.stats.games, 6, 'rescued run still counts as ONE game total (zero double-counting)');
+      t.equal(fin.stats.games, 6, 'rescued run commits as ONE game total (zero double-counting)');
       t.equal(fin.stats.lines, 23 + afterClear.groups, 'ALL post-undo groups credited to lifetime lines (' + fin.stats.lines + ')');
       t.equal(fin.stats.bestHeat, 12, 'post-undo Boiling bestHeat recorded');
       t.equal(fin.goals.boiled, 1, 'post-undo Boiling game credited to SAVE.goals.boiled');
-      t.equal(fin.stats.recent.classic, [300, afterClear.score], 'recent.classic updated in-place to final rescued score (no duplicate entry)');
-      const ovTxt = await t.page.textContent('#ov-stats');
-      t.expect(/Water’s age: 250 years/.test(ovTxt), 'Water Card earned post-undo announced on Game Over: ' + ovTxt);
+      t.equal(fin.stats.recent.classic, [300, afterClear.score], 'recent.classic records final rescued score once (no duplicate entry)');
       await t.game('act', 'setting', 'undo', 1);
     },
   },

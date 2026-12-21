@@ -212,8 +212,8 @@ export const tests = [
             S.undoStack = [];
           }, [cfg.newerDay, checkerBoard()]);
 
-          // 1) Finish newer day (Dec 12) FIRST in Tab B.
-          const newerRes = await finishDailyAndWait(b, { score: 910 });
+          // 1) Finish newer day (Dec 12) FIRST irreversibly in Tab B.
+          const newerRes = await finishDailyAndWait(b, { score: 910, pushUndo: false });
           await a.waitForFunction(day => JSON.parse(localStorage.getItem(STORE_KEY))?.daily?.played?.includes(day), cfg.newerDay);
           const afterNewer = await readDailyPersisted(b);
           t.equal(afterNewer.bestDaily[cfg.newerDay], 910, cfg.label + ': newer day 910 persisted');
@@ -221,44 +221,47 @@ export const tests = [
           t.expect(!newerRes.earnedNow.includes(cfg.wantGoalName), cfg.label + ': newer day does not prematurely announce goal');
           t.equal(newerRes.achCues, 0, cfg.label + ': newer day fires 0 goal ach cues');
 
-          // 2) Finish older bridging day in stale Tab A (in-memory SAVE still pre-merge without Dec 12).
-          const bridgeRes = await finishDailyAndWait(a, { score: 700 });
-          const afterBridge = await readDailyPersisted(a);
-          t.equal(afterBridge.played, cfg.wantAllDays, cfg.label + ': merged original challenge dates appear once');
-          t.equal(afterBridge.longest, cfg.wantLongest, cfg.label + ': stored daily.longest reaches ' + cfg.wantLongest);
-          t.equal(afterBridge.computedLongest, cfg.wantLongest, cfg.label + ': computed dailyLongest matches stored longest');
-          t.expect(!!afterBridge.ach[cfg.wantGoalId], cfg.label + ': ' + cfg.wantGoalId + ' earned on gap bridge');
-          t.expect(bridgeRes.earnedNow.includes(cfg.wantGoalName), cfg.label + ': bridging tab announces ' + cfg.wantGoalName);
-          t.expect(bridgeRes.newCards.includes(cfg.wantCardTitle), cfg.label + ': bridging tab awards ' + cfg.wantCardTitle);
+          // 2) Finish older bridging day reversibly (undoLeft=1) in stale Tab A (previews bridged streak/goal/card without prematurely committing).
+          const bridgeRes = await finishDailyAndWait(a, { score: 700, pushUndo: true });
+          const atRevBridge = await readDailyPersisted(a);
+          t.expect(bridgeRes.earnedNow.includes(cfg.wantGoalName), cfg.label + ': bridging tab previews ' + cfg.wantGoalName);
+          t.expect(bridgeRes.newCards.includes(cfg.wantCardTitle), cfg.label + ': bridging tab previews ' + cfg.wantCardTitle);
           t.expect(bridgeRes.statsText.includes(cfg.wantLongest + ' days'), cfg.label + ': results card displays bridged ' + cfg.wantLongest + ' days (' + bridgeRes.statsText + ')');
           t.equal(bridgeRes.achCues, 1, cfg.label + ': bridging tab sounds 1 ach cue');
           t.equal(bridgeRes.cardCues, 1, cfg.label + ': bridging tab sounds 1 card cue');
-          t.equal(afterBridge.bestDaily[cfg.newerDay], 910, cfg.label + ': newer day 910 survives bridge');
-          t.equal(afterBridge.bestDaily[cfg.bridgeDay], 700, cfg.label + ': bridging day 700 persisted');
+          t.equal(atRevBridge.bestDaily[cfg.bridgeDay] || 0, 0, cfg.label + ': reversible bridging day 700 deferred until irreversible commit');
+          t.expect(!atRevBridge.played.includes(cfg.bridgeDay), cfg.label + ': reversible bridging day deferred from played');
+          t.expect(!atRevBridge.ach[cfg.wantGoalId], cfg.label + ': reversible bridging goal deferred until irreversible commit');
+          t.equal(atRevBridge.bestDaily[cfg.newerDay], 910, cfg.label + ': newer day 910 survives reversible bridge');
 
           if (cfg.label === 'three-day-bridge') {
             await saveShot(a, 'w6-s3-05-three-day-bridge-over');
           }
 
-          // 3) Undo older game in Tab A -> provisional 700 withdrawn, played dates / longest / goal / newer day stay.
+          // 3) Undo older game in Tab A -> provisional 700, bridge day, longest, and goal cleanly discarded; newer day 910 stays.
           const undoOk = await a.evaluate(() => doUndo().ok);
           t.equal(undoOk, true, cfg.label + ': bridging day Undo succeeds');
           const afterUndo = await readDailyPersisted(a);
-          t.equal(afterUndo.bestDaily[cfg.bridgeDay] || 0, 0, cfg.label + ': provisional 700 withdrawn on Undo');
+          t.equal(afterUndo.bestDaily[cfg.bridgeDay] || 0, 0, cfg.label + ': provisional 700 absent after Undo');
           t.equal(afterUndo.bestDaily[cfg.newerDay], 910, cfg.label + ': newer day 910 untouched by Undo');
-          t.equal(afterUndo.played, cfg.wantAllDays, cfg.label + ': dates kept once after Undo');
-          t.equal(afterUndo.longest, cfg.wantLongest, cfg.label + ': stored longest stays ' + cfg.wantLongest + ' after Undo');
-          t.expect(!!afterUndo.ach[cfg.wantGoalId], cfg.label + ': earned goal stays after Undo');
+          t.expect(!afterUndo.played.includes(cfg.bridgeDay), cfg.label + ': undone bridge day never leaked into played');
+          t.expect(!afterUndo.ach[cfg.wantGoalId], cfg.label + ': undone bridge goal never leaked into SAVE.ach');
 
-          // 4) Parallel higher run (840) on bridgeDay in Tab B, then Tab A re-finishes lower (600) -> 840 survives, no re-award!
-          await b.waitForFunction(day => !(JSON.parse(localStorage.getItem(STORE_KEY))?.best?.daily?.[day]), cfg.bridgeDay);
+          // 4) Parallel irreversible higher run (840) on bridgeDay in Tab B closes the gap cleanly once, then Tab A re-finishes lower (600) irreversibly -> 840 survives, no re-award!
           await b.evaluate(([day, board]) => {
             newGame({ mode: 'daily', date: day, seed: 888 });
             S.board = board.slice();
             S.placed = 9;
           }, [cfg.bridgeDay, checkerBoard()]);
-          const parallelRes = await finishDailyAndWait(b, { score: 840 });
+          const parallelRes = await finishDailyAndWait(b, { score: 840, pushUndo: false });
           await a.waitForFunction(day => JSON.parse(localStorage.getItem(STORE_KEY))?.best?.daily?.[day] === 840, cfg.bridgeDay);
+          const afterBridge = await readDailyPersisted(b);
+          t.equal(afterBridge.played, cfg.wantAllDays, cfg.label + ': merged original challenge dates appear once');
+          t.equal(afterBridge.longest, cfg.wantLongest, cfg.label + ': stored daily.longest reaches ' + cfg.wantLongest);
+          t.equal(afterBridge.computedLongest, cfg.wantLongest, cfg.label + ': computed dailyLongest matches stored longest');
+          t.expect(!!afterBridge.ach[cfg.wantGoalId], cfg.label + ': ' + cfg.wantGoalId + ' earned on irreversible gap bridge');
+          t.expect(parallelRes.earnedNow.includes(cfg.wantGoalName), cfg.label + ': irreversible bridging tab announces ' + cfg.wantGoalName);
+          t.expect(parallelRes.newCards.includes(cfg.wantCardTitle), cfg.label + ': irreversible bridging tab awards ' + cfg.wantCardTitle);
 
           const reFinishRes = await finishDailyAndWait(a, { score: 600, pushUndo: false });
           const afterReFinish = await readDailyPersisted(a);
@@ -266,8 +269,7 @@ export const tests = [
           t.equal(afterReFinish.longest, cfg.wantLongest, cfg.label + ': stored longest stays ' + cfg.wantLongest);
           t.equal(afterReFinish.bestDaily[cfg.bridgeDay], 840, cfg.label + ': higher parallel 840 survives lower re-finish 600');
           t.equal(afterReFinish.bestDaily[cfg.newerDay], 910, cfg.label + ': newer day 910 survives');
-          t.equal(parallelRes.earnedNow, [], cfg.label + ': parallel run does not re-announce goal');
-          t.equal(parallelRes.achCues, 0, cfg.label + ': parallel run fires 0 ach cues');
+          t.equal(parallelRes.achCues, 1, cfg.label + ': irreversible bridging run fires 1 ach cue');
           t.equal(reFinishRes.earnedNow, [], cfg.label + ': re-finish does not re-announce goal');
           t.equal(reFinishRes.newCards, [], cfg.label + ': re-finish does not re-award Water card');
           t.equal([reFinishRes.achCues, reFinishRes.cardCues, reFinishRes.bestCues], [0, 0, 0],
@@ -421,48 +423,48 @@ export const tests = [
             await unlockAndSpyAudio(a);
             await unlockAndSpyAudio(b);
 
-            // Tab A finishes higher (920).
-            const resA = await finishDailyAndWait(a, { score: 920 });
-            await b.waitForFunction(([day, gid]) => {
+            // Tab A finishes reversibly (920) -> deferred; then Tab A exits to Title OR we test irreversible Tab A (920) vs stale Tab B (540):
+            // First verify reversible loss in Tab A stays deferred while Tab B finishes irreversibly (540) owning the streak award cleanly,
+            // then Tab A Undoes 920 and re-finishes lower (480) irreversibly -> Tab B's 540 survives with 0 duplicate awards!
+            const resA = await finishDailyAndWait(a, { score: 920, pushUndo: true });
+            t.equal((await readDailyPersisted(a)).bestDaily[cfg.targetDay] || 0, 0, key + ': reversible 920 stays deferred before commit');
+
+            // Stale Tab B finishes irreversibly (540) -> accepts & persists the threshold, card, and 540 best!
+            const resB = await finishDailyAndWait(b, { score: 540, pushUndo: false });
+            await a.waitForFunction(([day, gid]) => {
               const sv = JSON.parse(localStorage.getItem(STORE_KEY));
-              return sv?.best?.daily?.[day] === 920 && !!sv?.ach?.[gid];
+              return sv?.best?.daily?.[day] === 540 && !!sv?.ach?.[gid];
             }, [cfg.targetDay, cfg.wantGoalId]);
+            const savedAfterB = await readDailyPersisted(b);
 
-            // Stale Tab B finishes lower (540) without having refreshed its in-memory SAVE.
-            const resB = await finishDailyAndWait(b, { score: 540 });
-            const savedAfterBoth = await readDailyPersisted(b);
+            t.equal(savedAfterB.played.filter(d => d === cfg.targetDay).length, 1, key + ': target date appears once');
+            t.equal(savedAfterB.played.length, cfg.priorPlayed.length + 1, key + ': exact distinct date count');
+            t.equal(savedAfterB.longest, cfg.wantLongest, key + ': stored longest is ' + cfg.wantLongest);
+            t.expect(!!savedAfterB.ach[cfg.wantGoalId], key + ': target threshold persisted');
+            t.equal(savedAfterB.bestDaily[cfg.targetDay], 540, key + ': Tab B 540 persisted cleanly');
+            t.equal(savedAfterB.games, 1, key + ': only committed Tab B counted as 1 game');
 
-            const wantGames = dup ? 1 : 2;
-            t.equal(savedAfterBoth.played.filter(d => d === cfg.targetDay).length, 1, key + ': target date appears once');
-            t.equal(savedAfterBoth.played.length, cfg.priorPlayed.length + 1, key + ': exact distinct date count');
-            t.equal(savedAfterBoth.longest, cfg.wantLongest, key + ': stored longest is ' + cfg.wantLongest);
-            t.expect(!!savedAfterBoth.ach[cfg.wantGoalId], key + ': target threshold persisted');
-            t.equal(savedAfterBoth.bestDaily[cfg.targetDay], 920, key + ': stronger 920 survives stale 540');
-            t.equal(savedAfterBoth.games, wantGames, key + ': exact game credit (' + wantGames + ')');
+            // Tab B earned and sounded the committed threshold, card, and best.
+            t.expect(resB.earnedNow.includes(cfg.wantGoalName), key + ': Tab B announces ' + cfg.wantGoalName);
+            t.expect(resB.newCards.includes(cfg.wantCardTitle), key + ': Tab B announces ' + cfg.wantCardTitle);
+            t.equal([resB.achCues, resB.cardCues, resB.bestCues], [1, 1, 1], key + ': Tab B sounds 1 ach, 1 card, 1 best');
 
-            // Only accepting Tab A announces and sounds the threshold, card, and best; stale Tab B stays silent!
-            t.expect(resA.earnedNow.includes(cfg.wantGoalName), key + ': Tab A announces ' + cfg.wantGoalName);
-            t.expect(resA.newCards.includes(cfg.wantCardTitle), key + ': Tab A announces ' + cfg.wantCardTitle);
-            t.equal([resA.achCues, resA.cardCues, resA.bestCues], [1, 1, 1], key + ': Tab A sounds 1 ach, 1 card, 1 best');
-            t.equal(resB.earnedNow, [], key + ': stale Tab B announces 0 duplicate goals');
-            t.equal(resB.newCards, [], key + ': stale Tab B announces 0 duplicate streak cards');
-            t.equal(resB.newBest, false, key + ': stale Tab B does not claim New best');
-            t.equal([resB.achCues, resB.cardCues, resB.bestCues], [0, 0, 0], key + ': stale Tab B fires 0 ach/card/best cues');
-
-            // Tab A Undoes 920 -> Tab B's unretracted 540 survives; Tab A re-finishes lower (480) -> 540 survives, 0 duplicate awards!
-            await a.waitForFunction(g => JSON.parse(localStorage.getItem(STORE_KEY))?.stats?.games === g, wantGames);
+            // Tab A Undoes reversible 920 -> Tab B's unretracted 540 survives untouched; Tab A re-finishes lower (480) irreversibly -> 540 survives, 0 duplicate awards!
             t.equal(await a.evaluate(() => doUndo().ok), true, key + ': Tab A Undo succeeds');
             const afterUndoA = await readDailyPersisted(a);
-            t.equal(afterUndoA.bestDaily[cfg.targetDay], 540, key + ': withdrawing 920 preserves Tab B unretracted 540');
+            t.equal(afterUndoA.bestDaily[cfg.targetDay], 540, key + ': Undo of deferred 920 preserves Tab B 540');
             t.equal(afterUndoA.longest, cfg.wantLongest, key + ': longest stays ' + cfg.wantLongest + ' after Undo');
             t.expect(!!afterUndoA.ach[cfg.wantGoalId], key + ': achievement stays after Undo');
 
+            const wantGames = dup ? 1 : 2;
             const reA = await finishDailyAndWait(a, { score: 480, pushUndo: false });
             const afterReA = await readDailyPersisted(a);
             t.equal(afterReA.bestDaily[cfg.targetDay], 540, key + ': stronger unretracted 540 survives 480 re-finish');
-            t.equal(afterReA.games, wantGames, key + ': game count stays ' + wantGames);
-            t.equal(reA.earnedNow, [], key + ': re-finish announces 0 goals');
-            t.equal([reA.achCues, reA.cardCues, reA.bestCues], [0, 0, 0], key + ': re-finish fires 0 ach/card/best cues');
+            t.equal(afterReA.games, wantGames, key + ': game count is ' + wantGames);
+            t.equal(reA.earnedNow, [], key + ': stale re-finish announces 0 goals');
+            t.equal(reA.newCards, [], key + ': stale re-finish announces 0 duplicate streak cards');
+            t.equal(reA.newBest, false, key + ': stale re-finish does not claim New best');
+            t.equal([reA.achCues, reA.cardCues, reA.bestCues], [0, 0, 0], key + ': stale re-finish fires 0 ach/card/best cues');
 
             // Reload both tabs and verify exact persistence.
             await Promise.all([a.reload(), b.reload()]);
@@ -478,7 +480,7 @@ export const tests = [
               t.equal(r.played.filter(d => d === cfg.targetDay).length, 1, key + ' ' + tag + ': date unique after reload');
               t.expect(!!r.ach[cfg.wantGoalId], key + ' ' + tag + ': goal survives reload');
             }
-            trace.sequential[key] = { runA, runB, resA, resB, savedAfterBoth, afterUndoA, reA, afterReA };
+            trace.sequential[key] = { runA, runB, resA, resB, savedAfterB, afterUndoA, reA, afterReA };
           }
         }
 
@@ -499,8 +501,8 @@ export const tests = [
               await unlockAndSpyAudio(pop);
 
               const [ovA, ovB] = await Promise.all([
-                finishDailyAndWait(a, { score: 920 }),
-                finishDailyAndWait(pop, { score: 540 }),
+                finishDailyAndWait(a, { score: 920, pushUndo: false }),
+                finishDailyAndWait(pop, { score: 540, pushUndo: false }),
               ]);
               const saved = await readDailyPersisted(a);
               const wantGames = dup ? 1 : 2;

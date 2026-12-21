@@ -285,10 +285,13 @@ export const tests = [
       await t.game('setState', { board: b2, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'o9' }], score: 10, placed: 5, groups: 0, over: false, won: false });
       t.equal((await t.game('act', 'place', 0, 0, 0)).ok, true, 'Classic clears 1 row and finishes');
       await p.waitForSelector('#sc-over.on', { timeout: 6000 });
-      t.equal(await p.evaluate(() => SAVE.stats.lines), 25, 'Classic finish increments stats.lines to 25');
+      // W6-P-N01: reversible Classic finish defers stats.lines while still undoable, previews Water card #1 from #sc-over, and commits to 25 on exit.
+      t.equal(await p.evaluate(() => SAVE.stats.lines), 24, 'reversible Classic finish defers stats.lines at 24 while undoLeft=1');
       await t.game('scene', 'cards');
       t.equal(await p.evaluate(() => document.querySelectorAll('#cards-water .card')[0].classList.contains('locked')), false,
-        'Water card #1 unlocks after Classic completion');
+        'Water card #1 previews unlocked from Classic finish');
+      await t.game('scene', 'title');
+      t.equal(await p.evaluate(() => SAVE.stats.lines), 25, 'exiting Classic finish commits stats.lines to 25');
     },
   },
 ];

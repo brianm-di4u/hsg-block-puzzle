@@ -801,7 +801,9 @@ export const tests = [
         t.expect(share3.runId && share3.runId !== share1.runId, 'refinish after Undo gets a fresh runId (' + share3.runId + ' vs ' + share1.runId + ')');
         await host.send('closed');
         await host.settle();
-        t.equal(await f.evaluate(() => SAVE.stats.games), afterClose1.games, 'refinished run still counts as 1 local game credit');
+        // W6-P-N01: reversible first loss defers games (0); irreversible refinish commits exactly 1 local game credit.
+        t.equal([afterClose1.games, afterUndo.games, await f.evaluate(() => SAVE.stats.games)], [0, 0, 1],
+          'reversible loss defers games; irreversible refinish commits exactly 1 local game credit');
 
         t.equal(externalReqs, [], 'zero external network calls');
         trace.hosted = { whileHostedOpen, share1, afterClose1, share2RunId: share2.runId, afterUndo, share3RunId: share3.runId };

@@ -311,8 +311,9 @@ export const tests = [
         t.equal(lossCheck.hitBtn, 'b-ovundo', '#b-ovundo center unobstructed');
         t.equal([lossCheck.scrollTop, lossCheck.leadInView, lossCheck.leadBeforeHero, lossCheck.title, lossCheck.scoreTxt],
           [0, true, true, 'No room left', '481'], 'cause, 481, and recovery cost lead at scrollTop=0 before hero');
+        // W6-P-N01: reversible loss defers SAVE.best.classic and SAVE.stats.games until irreversible finish or exit.
         t.equal([atLoss.scene, atLoss.score, atLoss.placed, atLoss.undoLeft, atLoss.bestClassic, atLoss.games],
-          ['over', 481, 41, 1, 481, 1], 'loss card at 481, 41 placed, 1 Undo, provisional best 481, 1 game');
+          ['over', 481, 41, 1, 0, 0], 'loss card at 481, 41 placed, 1 Undo, SAVE best/games deferred while reversible');
 
         // Clear event log, enable canvas click-through detector, and perform ONE native locator tap on #b-ovundo!
         await p.evaluate(() => {
@@ -349,7 +350,7 @@ export const tests = [
         t.equal(snap2f.board, preBoard, '2-frame diagnostic: all 81 cells identical to pre-loss board');
         t.equal(snap2f.tray, ['o1', 'o4', 'i2h'], '2-frame diagnostic: all 3 tray slots identical');
         t.equal([snap2f.bestClassic, snap2f.games, snap2f.controlSpringsBest, snap2f.controlDailyBest, snap2f.springsRunSaved, snap2f.springsRunScore],
-          [0, 1, 72, 22, true, 195], 'provisional best rolled back to 0; unrelated Springs save & bests untouched');
+          [0, 0, 72, 22, true, 195], 'deferred best/games remain clean at 0 after Undo; unrelated Springs save & bests untouched');
         t.expect(snap2f.cues.includes('undo'), 'undo audio cue fired: ' + JSON.stringify(snap2f.cues));
         t.equal(snap2f.endTimers, 0, 'end-of-game timers cancelled on Undo');
 
@@ -368,7 +369,7 @@ export const tests = [
           t.equal(sn.board, preBoard, `${lbl} settled: board unchanged`);
           t.equal(sn.tray, ['o1', 'o4', 'i2h'], `${lbl} settled: tray unchanged`);
           t.equal(sn.bestClassic, 0, `${lbl} settled: provisional best still rolled back`);
-          t.equal(sn.games, 1, `${lbl} settled: game count still 1`);
+          t.equal(sn.games, 0, `${lbl} settled: game count stays 0 until irreversible finish`);
           t.expect(!sn.cues.some(c => c === 'best' || c === 'card' || c === 'over'),
             `${lbl} settled: zero late end-of-game audio cues: ` + JSON.stringify(sn.cues));
         }
@@ -644,7 +645,7 @@ export const tests = [
       await frames(p, 2);
       const u2f = await readSnap(p);
       t.equal([u2f.scene, u2f.over, u2f.score, u2f.heat, u2f.groups, u2f.placed, u2f.undoLeft, u2f.active, u2f.bestClassic, u2f.games],
-        ['game', false, 480, 3, 12, 40, 0, 'cv', 0, 1], 'desktop U restores 480, 40 placed, 0 undo, cv focus, rolls back provisional best');
+        ['game', false, 480, 3, 12, 40, 0, 'cv', 0, 0], 'desktop U restores 480, 40 placed, 0 undo, cv focus, keeps deferred best/games at 0');
       t.equal(u2f.board, preBoard, 'desktop U restores exact 81-cell board');
       t.equal(u2f.tray, ['o1', 'o4', 'i2h'], 'desktop U restores exact 3-slot tray');
       await p.waitForTimeout(1000);
