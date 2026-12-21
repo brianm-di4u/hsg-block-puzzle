@@ -10,7 +10,7 @@ const inspect = () => {
 };
 async function resume(t,mode,change=false) {
   await t.reload();
-  if (change) await t.page.evaluate(()=>{ setSetting('undo',0); setSetting('difficulty','relaxed'); });
+  if (change) await t.page.evaluate(()=>{ setSetting('undo',0); setSetting('difficulty','master'); });
   await t.page.click(mode==='daily'?'[data-mode="daily"]':'#b-continue');
   t.equal((await t.state()).mode,mode,'resumed '+mode);
 }
@@ -31,7 +31,7 @@ async function start(t,mode,undo=1) {
   await t.page.evaluate(()=>{showScene('title'); localStorage.clear();});
   await t.reload();
   await t.page.evaluate(([mode,undo,day])=>{
-    setSetting('undo',undo); setSetting('tipsSeen',true); setSetting('difficulty',undo===3?'master':'standard');
+    setSetting('undo',undo); setSetting('tipsSeen',true); setSetting('difficulty',undo===3?'relaxed':'standard');
     newGame({mode,date:day,seed:321});
   },[mode,undo,day]);
 }

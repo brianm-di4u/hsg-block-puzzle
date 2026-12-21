@@ -865,7 +865,7 @@ export const tests = [
       await p.evaluate(() => {
         setSetting('tipsSeen', true);
         setSetting('undo', 3);
-        setSetting('difficulty', 'master');
+        setSetting('difficulty', 'relaxed');
         setSetting('motion', 'reduced');
         newGame({ mode: 'classic', seed: 321 });
       });
@@ -879,17 +879,17 @@ export const tests = [
         [4, 2, 2, 3, 3], 'Classic at 4 placements is in Round 2 with stack strictly bounded to 3');
       const clsRawStack = await p.evaluate(k => JSON.parse(localStorage.getItem(k)).resume.undoStack, KEY);
       t.equal(clsRawStack.length, 3, 'stored Classic undoStack is capped at 3 entries');
-      t.equal(clsRawStack.every(e => !Object.hasOwn(e, 'undoStack') && e.mode === 'classic' && e.diff === 'master' && e.daily === null && e.runId === clsAt4.runId),
+      t.equal(clsRawStack.every(e => !Object.hasOwn(e, 'undoStack') && e.mode === 'classic' && e.diff === 'relaxed' && e.daily === null && e.runId === clsAt4.runId),
         true, 'every Classic history entry is nonrecursive and binds mode/diff/daily/runId');
 
       await p.reload();
       await setLocalClock();
-      await p.evaluate(() => { setSetting('undo', 0); setSetting('difficulty', 'relaxed'); });
+      await p.evaluate(() => { setSetting('undo', 0); setSetting('difficulty', 'master'); });
       await p.click('#b-continue');
       await p.waitForFunction(() => S.scene === 'game' && S.mode === 'classic', null, { timeout: 5000 });
       const clsResumed = await p.evaluate(snapState);
       t.equal([clsResumed.placed, clsResumed.round, clsResumed.refilledRound, clsResumed.undoLeft, clsResumed.diff, clsResumed.stackLen],
-        [4, 2, 2, 3, 'master', 3], 'Classic reload keeps bounded 3-entry stack, Master diff, and refill ledger');
+        [4, 2, 2, 3, 'relaxed', 3], 'Classic reload keeps bounded 3-entry stack, Relaxed diff, and refill ledger');
 
       // Reverse all 3 bounded steps (4 -> 3 -> 2 -> 1); cannot reach step 0!
       for (let u = 1; u <= 3; u++) {
@@ -1035,8 +1035,8 @@ export const tests = [
 
       // Test on Classic (resumeSaved), Springs (newGame resume:true), and Daily (newGame resume:true via UI)
       for (const target of [
-        { mode: 'classic', path: 'resumeSaved', diff: 'master', undo: 3 },
-        { mode: 'springs', path: 'newGame', diff: 'master', undo: 3 },
+        { mode: 'classic', path: 'resumeSaved', diff: 'relaxed', undo: 3 },
+        { mode: 'springs', path: 'newGame', diff: 'relaxed', undo: 3 },
         { mode: 'daily', path: 'openDaily', diff: 'standard', undo: 1 },
       ]) {
         await p.evaluate(() => { showScene('title'); localStorage.clear(); });

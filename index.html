@@ -682,7 +682,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .set-note.set-why{color:var(--color-muted)}
 .set-note[hidden]{display:none}
 /* Settings controls in the bathhouse's own materials (S4-10): selects are enamel pills with a brass rim, checkboxes are brass toggles. */
-.set select{-webkit-appearance:none;appearance:none;min-height:45px;border-radius:999px;border:2px solid var(--brass-ink);padding:4px 36px 4px 16px;cursor:pointer;
+.set select{flex:none;-webkit-appearance:none;appearance:none;min-height:45px;border-radius:999px;border:2px solid var(--brass-ink);padding:4px 36px 4px 16px;cursor:pointer;
   background:var(--select-arrow) right 14px center/12px 8px no-repeat,var(--select-sheen),var(--color-surface);box-shadow:inset 0 -2px 0 rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.2);transition:border-color 120ms ease-out,transform var(--dur-tap) var(--ease-press)}
 .set select:hover{border-color:var(--color-primary)}
 .set select:active{transform:none}
@@ -843,6 +843,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 .share-row[hidden]{display:none}
 .score-share{min-height:45px;min-width:140px;padding:8px 18px;border-radius:var(--radius-md);background:var(--color-bg);color:var(--color-primary);border:2px solid var(--color-primary);font-weight:700;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .score-share:hover{background:var(--color-surface)}
+.share-note{margin:2px 0;font-size:.86em;text-align:center}
 .cal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:0 0 6px;padding:6px}
 @media (max-width:499px){.cal{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}}
 .cal button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;min-height:45px;padding:4px 2px;border-radius:6px;border:1.5px solid var(--color-border);background:var(--color-bg);color:var(--color-text);font-size:.78em;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
@@ -1187,7 +1188,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
         <tr><td>Keyboard</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, or <kbd>Tab</kbd> pick a piece · arrows move · <kbd>Enter</kbd>/<kbd>Space</kbd> place · <kbd>V</kbd> next valid spot · <kbd>R</kbd> board summary · <kbd>I</kbd> board reader · <kbd>U</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>H</kbd> hint (written Clue in Spring Trail) · <kbd>M</kbd> mute · <kbd>P</kbd> pause · <kbd>Esc</kbd> cancel or pause</td></tr>
         <tr><td>Gamepad</td><td>D-pad or left stick moves · <kbd>A</kbd> places · <kbd>B</kbd> cancels piece or undoes (back in menus) · <kbd>LB</kbd>/<kbd>RB</kbd> pick a piece · <kbd>Y</kbd> hint (written Clue in Spring Trail) · <kbd>Start</kbd> pauses</td></tr>
       </table>
-      <p class="muted">Undo: one per round by default in Classic and Springs (change it in Settings), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs. In Daily Soak, using Hint or Undo forfeits the Pure Soak badge.</p>
+      <p class="muted">Undo: one per round by default in Classic and Springs (0, 1, or 3 in Settings; Master caps Undo at 1 per round, and 3-undo runs stay solo off High Scores), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs. In Daily Soak, using Hint or Undo forfeits the Pure Soak badge.</p>
       <div class="row"><button id="b-tips-help" type="button">Show tips again</button></div>
       <h3>Sources</h3>
       <p class="muted">The facts in the tickers, cards and Records come from National Park Service (NPS) pages (Maurice Historic Display Spring; History &amp; Culture; Hot Springs &amp; North Mountain Trails; Traditional Baths; Experience the Water; Superior Bathhouse; Ozark Bathhouse; a 1920 brochure), USGS tritium and carbon-14 dating, the Encyclopedia of Arkansas, Wikipedia (Bathhouse Row; Hot Springs National Park; Hot Springs, Arkansas), and the history pages of the Arlington Hotel and the Superior Bathhouse Brewery. Each card keeps its own source in the game files.</p>
@@ -1205,7 +1206,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
     <div class="panel-body">
       <h3 class="set-head">Gameplay</h3>
       <label class="set"><span>Difficulty (Classic, Springs)<small class="set-note" id="s-diff-note" hidden>Applies next game</small></span><select id="s-difficulty"><option value="relaxed">Relaxed</option><option value="standard">Standard</option><option value="master">Master</option></select></label>
-      <label class="set"><span>Undos per round</span><select id="s-undo"><option value="0">0</option><option value="1">1</option><option value="3">3</option></select></label>
+      <label class="set"><span><span id="s-undo-lbl">Undos per round</span><small class="set-note set-why" id="s-undo-note"></small></span><select id="s-undo" aria-labelledby="s-undo-lbl" aria-describedby="s-undo-note"><option value="0">0</option><option value="1">1</option><option value="3">3</option></select></label>
       <div class="set"><span>First-game tips</span><button id="b-tips" type="button">Show tips again</button></div>
       <h3 class="set-head">Controls &amp; Accessibility</h3>
       <label class="set"><span>Tile patterns (colorblind aid)</span><select id="s-patterns"><option value="relief">Glaze relief</option><option value="high">High-contrast marks</option><option value="off">Off</option></select></label>
@@ -1557,6 +1558,15 @@ function eraReached() {
   const top = Math.max(b.classic || 0, ...diff, 0);
   return Math.max(SAVE.eraMax, eraFor(top));
 }
+// Per-round Undo cap (W6-S3-07 / CD-WF1-12 / CD-WF6-14):
+// Relaxed/Standard retain 0/1/3 offline solo comfort; Master and Daily cap at 1 per round; Trail is unlimited.
+function undoCapFor(mode, diff, pref) {
+  if (mode === 'trail') return 999;
+  if (mode === 'daily') return 1;
+  const raw = Math.max(0, Math.min(3, pref | 0));
+  if ((mode === 'classic' || mode === 'springs') && diff === 'master') return Math.min(1, raw);
+  return raw;
+}
 function snapCanBeUndone(idx, g = S) {
   if (!g || !Array.isArray(g.undoStack) || idx < 0 || idx >= g.undoStack.length) return false;
   if (g.over && g.won) return false;
@@ -1565,7 +1575,7 @@ function snapCanBeUndone(idx, g = S) {
   const left = Math.max(0, g.undoLeft | 0);
   if (d <= left) return true;
   if (!g.over) {
-    const refill = g.mode === 'daily' ? 1 : Math.max(0, SAVE.settings.undo | 0);
+    const refill = undoCapFor(g.mode, diffOf(g), SAVE.settings.undo);
     const remTray = Array.isArray(g.tray) ? g.tray.filter(Boolean).length : 0;
     if (remTray > 0 && d + remTray <= Math.min(3, refill)) return true;
   }
@@ -2134,7 +2144,7 @@ function applyMove(g, slot, r, c) {
 function freshLedger() { return { games: 0, lines: 0, springs: 0, boiled: 0, recentIdx: -1, recentScore: null }; }
 function freshGame(mode) {
   return { v: 1, mode, board: new Array(81).fill(0), tray: [null, null, null], queue: [], score: 0, heat: 0, bestHeat: 0,
-    groups: 0, placed: 0, round: 0, refilledRound: 1, undoLeft: 1, undoSpent: false, undosUsed: 0, hintsUsed: 0, undoStack: [], era: 0, springs: 0, level: null, goal: null,
+    groups: 0, placed: 0, round: 0, refilledRound: 1, undoLeft: 1, undoPeak: 1, undoSpent: false, undosUsed: 0, hintsUsed: 0, undoStack: [], era: 0, springs: 0, level: null, goal: null,
     daily: null, over: false, won: false, rng: 1, diff: 'standard', dry: 0, cooled: 0, clearRun: 0, boilHold: 0, tufaSwept: false,
     ptsPlace: 0, ptsClear: 0, ptsBonus: 0,
     priorBest: 0, bestCommitted: false, hintRound: -1, ledger: freshLedger() };
@@ -2706,6 +2716,7 @@ function validResume(r, modes = ['classic', 'springs']) {
   if (!Number.isInteger(r.era) || r.era < 0 || r.era >= ERAS.length) return false;
   if (r.diff !== undefined && !DIFFICULTIES.includes(r.diff)) return false;
   if (r.undosUsed !== undefined && !(Number.isInteger(r.undosUsed) && r.undosUsed >= 0)) return false;
+  if (r.undoPeak !== undefined && !(Number.isInteger(r.undoPeak) && r.undoPeak >= 0 && r.undoPeak <= 3)) return false;
   if (r.undoSpent !== undefined && typeof r.undoSpent !== 'boolean') return false;
   if (r.hintsUsed !== undefined && !(Number.isInteger(r.hintsUsed) && r.hintsUsed >= 0)) return false;
   if (r.clearRun !== undefined && !(Number.isInteger(r.clearRun) && r.clearRun >= 0)) return false;
@@ -3141,7 +3152,7 @@ function todayStr(d = new Date()) {
   const p = n => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
-function undoMax() { return S.mode === 'trail' ? Infinity : S.mode === 'daily' ? 1 : SAVE.settings.undo; }
+function undoMax() { return S.mode === 'trail' ? Infinity : undoCapFor(S.mode, diffOf(S), SAVE.settings.undo); }
 // Classic and Springs keep one best per difficulty: Standard in best.classic / best.springs (as before), the others in best.diff.
 function bestSlot(mode, diff) { return diff && diff !== 'standard' && SAVE.best.diff && SAVE.best.diff[diff] ? SAVE.best.diff[diff] : SAVE.best; }
 function recentSlot(mode, diff) {
@@ -10719,8 +10730,13 @@ function newGame(opts = {}) {
     if (!Number.isInteger(g.boilHold) || g.boilHold < 0) g.boilHold = 0;
     g.tufaSwept = !!g.tufaSwept;
     if (mode !== 'trail') {
-      const maxUndo = mode === 'daily' ? 1 : 3;
-      g.undoLeft = Number.isInteger(g.undoLeft) && g.undoLeft >= 0 ? Math.min(maxUndo, g.undoLeft) : 0;
+      const maxUndo = (mode === 'daily' || diffOf(g) === 'master') ? 1 : 3;
+      const rawLeft = Number.isInteger(g.undoLeft) && g.undoLeft >= 0 ? g.undoLeft : 0;
+      g.undoLeft = Math.min(maxUndo, rawLeft);
+      const rawPeak = Number.isInteger(g.undoPeak) && g.undoPeak >= 0 ? g.undoPeak : rawLeft;
+      g.undoPeak = Math.min(3, Math.max(g.undoLeft, rawPeak));
+    } else {
+      g.undoPeak = 0;
     }
     if (!Number.isInteger(g.hintRound) || g.hintRound < -1) g.hintRound = -1;
     if (!Number.isInteger(g.refilledRound) || g.refilledRound < 1) g.refilledRound = Math.max(1, g.round || 1);
@@ -10757,8 +10773,9 @@ function newGame(opts = {}) {
     else if (opts.seed != null) g.rng = opts.seed >>> 0;
     else if (SEED_PENDING != null) g.rng = SEED_PENDING >>> 0;
     else g.rng = (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
-    g.undoLeft = mode === 'trail' ? 999 : mode === 'daily' ? 1 : SAVE.settings.undo;
     g.diff = (mode === 'classic' || mode === 'springs') && DIFFICULTIES.includes(SAVE.settings.difficulty) ? SAVE.settings.difficulty : 'standard';
+    g.undoLeft = undoCapFor(mode, g.diff, SAVE.settings.undo);
+    g.undoPeak = mode === 'trail' ? 0 : g.undoLeft;
     g.priorBest = bestForState(g);
     g.bestCommitted = false;
     g.provBest = null;
@@ -10960,7 +10977,13 @@ function doPlace(slot, r, c) {
     const dropped = S.undoStack.shift();
     flushTurnUnlocks([dropped]);
   }
-  if (res.newRound && S.mode !== 'trail' && S.round > (S.refilledRound || 1)) { S.undoLeft = S.mode === 'daily' ? 1 : SAVE.settings.undo; S.refilledRound = S.round; S.undoSpent = false; }
+  if (res.newRound && S.mode !== 'trail' && S.round > (S.refilledRound || 1)) {
+    const refillUndo = undoCapFor(S.mode, diffOf(S), SAVE.settings.undo);
+    S.undoLeft = refillUndo;
+    S.refilledRound = S.round;
+    S.undoSpent = false;
+    S.undoPeak = Math.max(S.undoPeak | 0, refillUndo);
+  }
   flushUnreachableTurnUnlocks(false);
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.cur = null; UI.inviteSlot = -1; UI.touchTapCount = 0; clearModePulse();
   const b = LAY.board, cell = b.cell;
@@ -11333,6 +11356,7 @@ function doUndo() {
   delete snap._turnId;
   UI.skipEnd = false;
   const stack = S.undoStack, left = S.undoLeft, used = S.undosUsed || 0, hintsUsed = S.hintsUsed || 0;
+  const undoPeak = S.mode === 'trail' ? 0 : Math.max(S.undoPeak | 0, snap.undoPeak | 0, left | 0, snap.undoLeft | 0);
   const priorBest = Number.isFinite(S.priorBest) ? S.priorBest : bestFor(S.mode);
   const provBest = S.provBest || null;
   const hintRound = Math.max(currentHintRound(), Number.isInteger(snap.hintRound) ? snap.hintRound : -1);
@@ -11340,7 +11364,7 @@ function doUndo() {
   const ledger = normalizeLedger(S.ledger);
   const wasOver = S.scene === 'over' || $('sc-over').classList.contains('on');
   const scene = S.scene === 'over' ? 'game' : S.scene;
-  S = Object.assign(snap, { scene, undoStack: stack, priorBest, bestCommitted: false, provBest: null, pendingEnd: null, hintRound, refilledRound, ledger, hintsUsed });
+  S = Object.assign(snap, { scene, undoStack: stack, undoPeak, priorBest, bestCommitted: false, provBest: null, pendingEnd: null, hintRound, refilledRound, ledger, hintsUsed });
   if (UI.dealCache && UI.dealCache.round === S.round && [0, 1, 2].every(i => !S.tray[i] || UI.dealCache.ids[i] === S.tray[i].id)) {
     UI.dealCache.trayRef = S.tray;
   } else {
@@ -13095,12 +13119,22 @@ function makeScoreRunId() {
   const raw = 'r-' + Date.now().toString(36) + '-' + (++saveRevisionCounter).toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
 }
+function runUndoPeak(g = S) {
+  if (!g || g.mode === 'trail') return 0;
+  if (g.mode === 'daily') return 1;
+  const rawLeft = Number.isInteger(g.undoLeft) && g.undoLeft >= 0 ? g.undoLeft : 0;
+  const rawPeak = Number.isInteger(g.undoPeak) && g.undoPeak >= 0 ? g.undoPeak : rawLeft;
+  return Math.max(rawPeak, rawLeft);
+}
+function shareBlockedByUndo(g = S) {
+  return !!(g && (g.mode === 'classic' || g.mode === 'springs') && runUndoPeak(g) > 1);
+}
 function buildShareSnapshot(resultId) {
   if (!S || !S.over) return null;
   const validPts = v => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= SCORE_MAX_POINTS;
   if (S.mode === 'classic' || S.mode === 'springs') {
     const diff = diffOf(S);
-    if (!DIFFICULTIES.includes(diff) || !validPts(S.score)) return null;
+    if (!DIFFICULTIES.includes(diff) || !validPts(S.score) || shareBlockedByUndo(S)) return null;
     return Object.freeze({
       resultId,
       board: S.mode,
@@ -13163,16 +13197,29 @@ function syncPortalControls() {
   }
   const snap = S && S.over ? UI.shareSnapshot : null;
   const wantOv = !!(PORTAL.ready && snap && S.mode !== 'trail');
+  const undoGatedOv = !!(PORTAL.ready && !wantOv && S && S.over && (S.mode === 'classic' || S.mode === 'springs') &&
+    shareBlockedByUndo(S) && Number.isInteger(S.score) && S.score >= 1 && S.score <= SCORE_MAX_POINTS);
   const ovRow = $('ov-share-row');
   if (ovRow) {
-    ovRow.hidden = !wantOv;
+    ovRow.hidden = !(wantOv || undoGatedOv);
     if (wantOv) {
       if (!$('b-ov-share')) {
+        ovRow.innerHTML = '';
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'score-share'; btn.id = 'b-ov-share'; btn.textContent = 'Share Score';
         btn.addEventListener('click', () => { if (PORTAL.active && PORTAL.ready && !PORTAL.open && S && S.over && UI.shareSnapshot) menuLatch(1); portalShareResult(btn); });
         ovRow.appendChild(btn);
       }
+    } else if (undoGatedOv) {
+      let note = $('ov-share-note');
+      if (!note) {
+        ovRow.innerHTML = '';
+        note = document.createElement('p');
+        note.className = 'muted share-note';
+        note.id = 'ov-share-note';
+        ovRow.appendChild(note);
+      }
+      note.textContent = 'Solo 3-undo run — High Scores boards accept 0 or 1 undo per round.';
     } else if (ovRow.firstChild) {
       ovRow.innerHTML = '';
     }
@@ -14573,6 +14620,23 @@ function syncDiffNote() {
   const activeRun = UI.returnTo === 'pause' && (S.mode === 'classic' || S.mode === 'springs') && !S.over;
   note.hidden = !(activeRun && SAVE.settings.difficulty !== S.diff);
 }
+function syncUndoNote() {
+  const note = $('s-undo-note');
+  if (!note) return;
+  const diff = DIFFICULTIES.includes(SAVE.settings.difficulty) ? SAVE.settings.difficulty : 'standard';
+  const u = Math.max(0, Math.min(3, SAVE.settings.undo | 0));
+  note.hidden = false;
+  note.classList.toggle('set-why', u <= 1);
+  if (diff === 'master' && u > 1) {
+    note.textContent = 'Master caps Undo at 1 per round. 3 undos apply to solo Relaxed & Standard (not posted to High Scores).';
+  } else if (u > 1) {
+    note.textContent = 'Solo comfort on Relaxed & Standard — not posted to High Scores (0–1 undo). Master caps Undo at 1.';
+  } else if (diff === 'master') {
+    note.textContent = 'Master allows up to 1 undo per round.';
+  } else {
+    note.textContent = 'Master and Daily Soak cap Undo at 1 per round.';
+  }
+}
 function fillSettings() {
   const tipsLbl = SAVE.settings.tipsSeen ? 'Show tips again' : 'Tips on for your next game';
   for (const id of ['b-tips', 'b-tips-help']) $(id).textContent = tipsLbl;
@@ -14584,6 +14648,7 @@ function fillSettings() {
   $('s-ambience').checked = s.ambience; $('s-ambvol').value = Math.round(s.ambVol * 100);
   syncAudioControlDim();
   syncDiffNote();
+  syncUndoNote();
 }
 function syncThemeMeta(theme) {
   // Sync PWA <meta name="theme-color"> & inline manifest background_color/theme_color to warm cream (#F2EFE8) / night travertine (#131C1E) (W6-S6-06 / CD-WF2-05).
@@ -14783,8 +14848,8 @@ function applySettings(changedKey = null) {
     return;
   }
   if (changedKey && CONTROL_SETTINGS.has(changedKey)) {
-    if (changedKey === 'undo') updateHud();
-    if (changedKey === 'difficulty') { syncDiffNote(); if (S.scene === 'title') fillTitle(); }
+    if (changedKey === 'undo') { syncUndoNote(); updateHud(); }
+    if (changedKey === 'difficulty') { syncDiffNote(); syncUndoNote(); if (S.scene === 'title') fillTitle(); }
     if (changedKey === 'tapPlace' && UI.tip) tipRender();
     return;
   }
@@ -14824,13 +14889,18 @@ function applySettings(changedKey = null) {
   root.classList.toggle('tray-left', s.traySide === 'left');
   $('s-sound').checked = s.sound;   // M and the speaker button change Sound while the Settings card may be open
   syncAudioControlDim();
+  syncUndoNote();
   if (s.effects === 'full') { PERF.autoLite = false; resetPerfWatch(); }
   applyVolume(); WATER.refresh(); resize(); updateHud();
 }
 function setSetting(k, v) {
   if (k === 'patterns') v = v === true || v === 'relief' ? 'relief' : v === 'high' ? 'high' : (v === false || v === 'off') ? 'off' : 'relief';
   SAVE.settings[k] = v; persist();
-  if (k === 'undo' && S.mode !== 'trail' && S.mode !== 'daily' && !S.undoSpent && S.placed === 0 && S.undoStack.length === 0) S.undoLeft = v;
+  if (k === 'undo' && S.mode !== 'trail' && S.mode !== 'daily' && !S.undoSpent && S.placed === 0 && S.undoStack.length === 0) {
+    const eff = undoCapFor(S.mode, diffOf(S), v);
+    S.undoLeft = eff;
+    S.undoPeak = eff;
+  }
   applySettings(k);
   return SAVE.settings;
 }
@@ -15272,7 +15342,11 @@ function resumeSaved(preferredMode = null) {
   if (!Number.isInteger(S.clearRun) || S.clearRun < 0) S.clearRun = 0;
   if (!Number.isInteger(S.boilHold) || S.boilHold < 0) S.boilHold = 0;
   S.tufaSwept = !!S.tufaSwept;
-  S.undoLeft = Number.isInteger(S.undoLeft) && S.undoLeft >= 0 ? Math.min(3, S.undoLeft) : 0;
+  const maxUndo = (S.mode === 'daily' || diffOf(S) === 'master') ? 1 : 3;
+  const rawLeft = Number.isInteger(S.undoLeft) && S.undoLeft >= 0 ? S.undoLeft : 0;
+  S.undoLeft = Math.min(maxUndo, rawLeft);
+  const rawPeak = Number.isInteger(S.undoPeak) && S.undoPeak >= 0 ? S.undoPeak : rawLeft;
+  S.undoPeak = Math.min(3, Math.max(S.undoLeft, rawPeak));
   if (!Number.isInteger(S.hintRound) || S.hintRound < -1) S.hintRound = -1;
   if (!Number.isInteger(S.refilledRound) || S.refilledRound < 1) S.refilledRound = Math.max(1, S.round || 1);
   if (!hasPriorBest) S.priorBest = bestForState(S);
@@ -16409,6 +16483,11 @@ window.__game = {
     Object.assign(S, JSON.parse(JSON.stringify(s)));
     if (s.board) S.board = s.board.slice();
     if (S.mode === 'classic' && s.score !== undefined && s.era === undefined) S.era = eraFor(S.score);
+    if (s.undoPeak === undefined) {
+      if (S.mode === 'trail') S.undoPeak = 0;
+      else if (S.mode === 'daily') S.undoPeak = 1;
+      else if (s.undoLeft !== undefined) S.undoPeak = Math.max(S.undoPeak | 0, S.undoLeft | 0);
+    }
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;

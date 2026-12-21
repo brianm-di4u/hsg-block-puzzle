@@ -21,7 +21,7 @@ async function seedDualSaves(p, { classicDiff, classicScore, classicAt, springsD
       v: RESUME_VERSION, mode: 'classic', diff: cfg.classicDiff,
       board: cBoard, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], queue: [],
       score: cfg.classicScore, heat: 4, bestHeat: 5, groups: 3, placed: 12,
-      round: 5, undoLeft: 2, undosUsed: 1, undoSpent: true, hintsUsed: 0, hintRound: -1,
+      round: 5, undoLeft: cfg.classicDiff === 'master' ? 1 : 2, undosUsed: 1, undoSpent: true, hintsUsed: 0, hintRound: -1,
       refilledRound: 5, clearRun: 1, boilHold: 0, tufaSwept: false,
       springs: 0, level: null, daily: null, dry: 0, cooled: 0, bestG: 1,
       ptsPlace: 30, ptsClear: cfg.classicScore - 30, ptsBonus: 0,
@@ -38,7 +38,7 @@ async function seedDualSaves(p, { classicDiff, classicScore, classicAt, springsD
       v: RESUME_VERSION, mode: 'springs', diff: cfg.springsDiff,
       board: sBoard, tray: [{ id: 'i3v' }, { id: 'o1' }, { id: 'i2v' }], queue: [],
       score: cfg.springsScore, heat: 3, bestHeat: 4, groups: 2, placed: 9,
-      round: 4, undoLeft: 3, undosUsed: 0, undoSpent: false, hintsUsed: 1, hintRound: 4,
+      round: 4, undoLeft: cfg.springsDiff === 'master' ? 1 : 3, undosUsed: 0, undoSpent: false, hintsUsed: 1, hintRound: 4,
       refilledRound: 4, clearRun: 0, boilHold: 0, tufaSwept: false,
       springs: 7, level: null, daily: null, dry: 0, cooled: 0, bestG: 1,
       ptsPlace: 24, ptsClear: cfg.springsScore - 24, ptsBonus: 0,
@@ -179,8 +179,8 @@ export const tests = [
       await p.waitForFunction(() => S.scene === 'game');
       const clsLive = await t.state();
       t.equal([clsLive.mode, clsLive.diff, clsLive.score, clsLive.placed, clsLive.undoLeft, clsLive.rng],
-        ['classic', 'master', 480, 12, 2, seededA.classicRun.rng],
-        'Order A: Resume restores exact Master Classic state');
+        ['classic', 'master', 480, 12, 1, seededA.classicRun.rng],
+        'Order A: Resume restores exact Master Classic state (W6-S3-07 Master 1-undo cap)');
 
       // ---- ORDER B: Relaxed Springs (310, t=5000) newer than Standard Classic (260, t=3000); preference = Master ----
       const seededB = await seedDualSaves(p, {
@@ -209,8 +209,8 @@ export const tests = [
       await activate('#b-continue-other');
       await p.waitForFunction(() => S.scene === 'game');
       const clsLiveB = await t.state();
-      t.equal([clsLiveB.mode, clsLiveB.diff, clsLiveB.score, clsLiveB.rng], ['classic', 'standard', 260, seededB.classicRun.rng],
-        'Order B: 1-activation Resume restores older Standard Classic with actual Standard difficulty');
+      t.equal([clsLiveB.mode, clsLiveB.diff, clsLiveB.score, clsLiveB.undoLeft, clsLiveB.rng], ['classic', 'standard', 260, 2, seededB.classicRun.rng],
+        'Order B: 1-activation Resume restores older Standard Classic with actual Standard difficulty and undoLeft=2');
       t.equal(await p.evaluate(rk => localStorage.getItem(rk), RUN), springsRawBefore, 'Order B: Springs save untouched');
 
       // Explicit confirmed replacement of Classic replaces ONLY Classic and keeps Springs intact.

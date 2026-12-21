@@ -1126,4 +1126,285 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W6-S3-07 offline solo Undo=3 comfort preserved, Master caps Undo at 1 per round, and >1-undo runs cannot mix into hosted comparison boards',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const baseUrl = p.url();
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+
+      const contrastOf = async (frame, sel) => frame.evaluate(s => {
+        const el = document.querySelector(s);
+        if (!el) return { present: false, contrast: 0, text: '', hidden: true };
+        const cs = getComputedStyle(el);
+        const bgEl = el.closest('.panel') || document.body;
+        const bgCs = getComputedStyle(bgEl);
+        const parse = str => (str.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+        const lum = str => parse(str).map(n => n / 255).map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4).reduce((a, n, i) => a + n * [0.2126, 0.7152, 0.0722][i], 0.05);
+        const ratio = (a, b) => Math.max(lum(a) / lum(b), lum(b) / lum(a));
+        const r = el.getBoundingClientRect();
+        const pb = el.closest('.panel-body');
+        const pr = pb ? pb.getBoundingClientRect() : null;
+        return {
+          present: true,
+          hidden: el.hidden || cs.display === 'none' || r.height === 0,
+          text: el.textContent.trim(),
+          contrast: ratio(cs.color, bgCs.backgroundColor),
+          fitsWidth: !pr || (r.left >= pr.left - 1 && r.right <= pr.right + 1),
+        };
+      }, sel);
+
+      const firstLegalIn = frame => frame.evaluate(() => {
+        for (let k = 0; k < 3; k++) {
+          if (!S.tray[k]) continue;
+          for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+            if (canPlace(S.board, S.tray[k].id, r, c)) {
+              const res = doPlace(k, r, c);
+              if (res.ok) return { k, r, c, round: S.round, undoLeft: S.undoLeft };
+            }
+          }
+        }
+        throw new Error('No legal placement found');
+      });
+
+      try {
+        // 1. Settings upfront disclosure & #sc-help copy across Light/Dark & narrow bigText.
+        await p.evaluate(() => {
+          localStorage.clear();
+          loadSave();
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', false);
+          setSetting('theme', 'light');
+          setSetting('bigText', false);
+          setSetting('difficulty', 'standard');
+          setSetting('undo', 3);
+        });
+        await p.click('[data-go="settings"]');
+        await p.waitForSelector('#sc-settings.on', { timeout: 5000 });
+
+        const undoOpts = await p.evaluate(() => [...$('s-undo').options].map(o => o.value));
+        t.equal(undoOpts, ['0', '1', '3'], 'Settings retains offline solo Undo=3 option (CD-WF6-14)');
+
+        const noteStdLight = await contrastOf(p, '#s-undo-note');
+        t.equal([noteStdLight.present, noteStdLight.hidden, noteStdLight.fitsWidth], [true, false, true],
+          'Settings displays #s-undo-note cleanly for Standard Undo=3');
+        t.expect(/solo/i.test(noteStdLight.text) && /high scores/i.test(noteStdLight.text) && /master/i.test(noteStdLight.text),
+          `Settings Undo=3 Standard disclosure explains solo-only High Scores & Master 1-undo rule (${noteStdLight.text})`);
+        t.expect(noteStdLight.contrast >= 4.5, `Light #s-undo-note contrast >= 4.5 (${noteStdLight.contrast.toFixed(2)})`);
+        const undoPill = await p.evaluate(() => {
+          const s = $('s-undo'), r = s.getBoundingClientRect();
+          return { w: r.width, sw: s.scrollWidth, cw: s.clientWidth };
+        });
+        t.expect(undoPill.w >= 56 && undoPill.sw <= undoPill.cw + 1,
+          `#s-undo select pill stays unshrunk & unclipped (w=${undoPill.w.toFixed(1)}, sw=${undoPill.sw}, cw=${undoPill.cw})`);
+        await t.shot('w5-b03-settings-undo3-std');
+
+        await p.selectOption('#s-difficulty', 'master');
+        const noteMasterLight = await contrastOf(p, '#s-undo-note');
+        t.equal([noteMasterLight.present, noteMasterLight.hidden], [true, false],
+          'Settings displays #s-undo-note for Master Undo=3');
+        t.expect(/master/i.test(noteMasterLight.text) && /1/.test(noteMasterLight.text),
+          `Settings Master disclosure explains 1-undo cap (${noteMasterLight.text})`);
+
+        // Check narrow mobile Dark + bigText visual integrity on Settings.
+        if (mobile) {
+          await p.setViewportSize({ width: 320, height: 568 });
+          await p.evaluate(() => { setSetting('theme', 'dark'); setSetting('bigText', true); });
+          await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+          const noteMasterDark = await contrastOf(p, '#s-undo-note');
+          t.expect(noteMasterDark.contrast >= 4.5 && noteMasterDark.fitsWidth,
+            `320x568 Dark bigText #s-undo-note contrast=${noteMasterDark.contrast.toFixed(2)} fitsWidth=${noteMasterDark.fitsWidth}`);
+          await t.shot('w5-b03-settings-undo3-master-320-dark-big');
+          await p.setViewportSize(origVp);
+          await p.evaluate(() => { setSetting('theme', 'light'); setSetting('bigText', false); });
+        } else {
+          await t.shot('w5-b03-settings-undo3-master');
+        }
+
+        const helpText = await p.textContent('#sc-help');
+        t.expect(/master/i.test(helpText) && /1 per round|1 undo/i.test(helpText) && /3-undo|high scores/i.test(helpText),
+          '#sc-help documents Master 1-undo cap and 3-undo solo rule');
+
+        // 2. Offline solo round-refill undoLeft across all 6 (classic|springs) x (relaxed|standard|master) with undo=3, plus Master undo=0!
+        for (const mode of ['classic', 'springs']) {
+          for (const diff of ['relaxed', 'standard', 'master']) {
+            const expCap = diff === 'master' ? 1 : 3;
+            await p.evaluate(([m, d]) => {
+              setSetting('undo', 3);
+              setSetting('difficulty', d);
+              newGame({ mode: m, seed: 750 });
+            }, [mode, diff]);
+            const init = await p.evaluate(() => ({ diff: S.diff, undoLeft: S.undoLeft, undoPeak: S.undoPeak, round: S.round, max: undoMax() }));
+            t.equal([init.diff, init.undoLeft, init.undoPeak, init.max], [diff, expCap, expCap, expCap],
+              `${mode}/${diff} (undo=3): initial undoLeft/undoPeak/undoMax === ${expCap}`);
+
+            // Place 1 piece, Undo once, then place 3 pieces to cross into Round 2 refill.
+            await firstLegalIn(p);
+            t.equal((await t.game('act', 'undo')).ok, true, `${mode}/${diff}: undo works`);
+            t.equal(await p.evaluate(() => S.undoLeft), expCap - 1, `${mode}/${diff}: undoLeft debited to ${expCap - 1}`);
+            for (let step = 0; step < 3; step++) await firstLegalIn(p);
+            const afterRefill = await p.evaluate(() => ({ round: S.round, undoLeft: S.undoLeft, undoPeak: S.undoPeak }));
+            t.equal([afterRefill.round, afterRefill.undoLeft, afterRefill.undoPeak], [2, expCap, expCap],
+              `${mode}/${diff} (undo=3): Round 2 refill sets undoLeft === ${expCap}`);
+          }
+        }
+
+        // Master with undo=0 stays 0 on start and refill.
+        await p.evaluate(() => { setSetting('undo', 0); setSetting('difficulty', 'master'); newGame({ mode: 'classic', seed: 751 }); });
+        t.equal(await p.evaluate(() => [S.undoLeft, undoMax()]), [0, 0], 'classic/master (undo=0): starts at 0');
+        for (let step = 0; step < 3; step++) await firstLegalIn(p);
+        t.equal(await p.evaluate(() => S.undoLeft), 0, 'classic/master (undo=0): Round 2 refill stays 0');
+
+        // Standalone offline Classic Standard Undo=3 still persists local SAVE.best and hides #ov-share-row completely!
+        await p.evaluate(b => {
+          setSetting('undo', 3);
+          setSetting('difficulty', 'standard');
+          newGame({ mode: 'classic', seed: 752 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 420, ptsPlace: 420, placed: 12, undoLeft: 0, undoPeak: 3, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await p.waitForSelector('#sc-over.on', { timeout: 6000 });
+        const standaloneCheck = await p.evaluate(() => ({
+          best: SAVE.best.classic,
+          shareHidden: $('ov-share-row').hidden,
+          shareBtn: !$('b-ov-share'),
+          shareNote: !$('ov-share-note'),
+        }));
+        t.equal(standaloneCheck, { best: 421, shareHidden: true, shareBtn: true, shareNote: true },
+          'offline standalone Classic Standard Undo=3 saves local best and mounts zero hosted controls/notes');
+
+        // 3. Hosted /play/block-puzzle/: Undo=3 gates Relaxed/Standard Classic & Springs, permits Master (capped at 1), Daily, Trail, and blocks mid-run toggle bypass!
+        if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        const f = host.f;
+        await f.evaluate(() => {
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', false);
+          setSetting('undo', 3);
+        });
+        await host.send('ready');
+        await host.settle();
+
+        for (const mode of ['classic', 'springs']) {
+          for (const diff of ['relaxed', 'standard', 'master']) {
+            await f.evaluate(([m, d, b]) => {
+              setSetting('undo', 3);
+              setSetting('difficulty', d);
+              newGame({ mode: m, seed: 760 });
+              window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 310, ptsPlace: 310, placed: 12, undoLeft: 1, over: false, won: false });
+              window.__game.act('place', 0, 0, 1);
+            }, [mode, diff, doomedBoard()]);
+            await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+            const hostedRes = await f.evaluate(() => ({
+              diff: S.diff,
+              undoPeak: S.undoPeak,
+              hasSnap: !!UI.shareSnapshot,
+              hasBtn: !!$('b-ov-share'),
+              rowHidden: $('ov-share-row').hidden,
+              noteText: $('ov-share-note')?.textContent.trim() || '',
+            }));
+            if (diff === 'master') {
+              t.equal([hostedRes.undoPeak, hostedRes.hasSnap, hostedRes.hasBtn, hostedRes.rowHidden],
+                [1, true, true, false], `hosted ${mode}/master (undo=3 setting): capped at 1 undo and eligible to Share Score`);
+              const before = (await host.msgs()).length;
+              await f.locator('#b-ov-share').scrollIntoViewIfNeeded();
+              if (mobile) await f.tap('#b-ov-share');
+              else await f.click('#b-ov-share');
+              await host.settle();
+              const all = await host.msgs();
+              t.equal(all.length, before + 1, `hosted ${mode}/master: Share Score sends 1 message`);
+              t.equal([all.at(-1).data.board, all.at(-1).data.dimensions.difficulty, all.at(-1).data.value],
+                [mode, 'master', 311], `hosted ${mode}/master: exact share payload`);
+              await host.send('closed');
+              await host.settle();
+            } else {
+              t.equal([hostedRes.undoPeak, hostedRes.hasSnap, hostedRes.hasBtn, hostedRes.rowHidden],
+                [3, false, false, false], `hosted ${mode}/${diff} (undo=3): gated from Share Score with visible disclosure`);
+              t.expect(/3-undo/i.test(hostedRes.noteText) && /0 or 1 undo/i.test(hostedRes.noteText),
+                `hosted ${mode}/${diff}: #ov-share-note explains 0-1 undo High Scores rule (${hostedRes.noteText})`);
+              const noteAudit = await contrastOf(f, '#ov-share-note');
+              t.expect(noteAudit.contrast >= 4.5 && noteAudit.fitsWidth,
+                `hosted ${mode}/${diff}: #ov-share-note contrast=${noteAudit.contrast.toFixed(2)} fitsWidth=${noteAudit.fitsWidth}`);
+              const before = (await host.msgs()).length;
+              const attempted = await f.evaluate(() => portalShareResult());
+              t.equal([attempted, (await host.msgs()).length], [false, before],
+                `hosted ${mode}/${diff}: direct portalShareResult() refuses and sends 0 messages`);
+              if (mode === 'classic' && diff === 'standard') await t.shot('w5-b03-hosted-over-undo3-gated');
+            }
+          }
+        }
+
+        // Anti-bypass A: Start Classic Standard with undo=3, place 1 piece, lower setting to 1 mid-run -> STILL gated!
+        await f.evaluate(b => {
+          setSetting('undo', 3);
+          setSetting('difficulty', 'standard');
+          newGame({ mode: 'classic', seed: 761 });
+          doPlace(0, 0, 0);
+          setSetting('undo', 1);
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 280, ptsPlace: 280, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        t.equal(await f.evaluate(() => [!UI.shareSnapshot, !$('b-ov-share'), S.undoPeak]), [true, true, 3],
+          'anti-bypass A: lowering Undo setting 3->1 mid-run does not unlock hosted Share Score');
+
+        // Anti-bypass B: Start Classic Standard with undo=1, raise setting to 3 mid-run & refill Round 2, lower back to 1 -> STILL gated!
+        await f.evaluate(() => {
+          setSetting('undo', 1);
+          setSetting('difficulty', 'standard');
+          newGame({ mode: 'classic', seed: 762 });
+        });
+        await firstLegalIn(f);
+        await f.evaluate(() => setSetting('undo', 3));
+        await firstLegalIn(f);
+        await firstLegalIn(f); // triggers Round 2 refill with undo=3 -> undoPeak becomes 3
+        await f.evaluate(b => {
+          setSetting('undo', 1);
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 290, ptsPlace: 290, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        t.equal(await f.evaluate(() => [!UI.shareSnapshot, !$('b-ov-share'), S.undoPeak]), [true, true, 3],
+          'anti-bypass B: raising Undo 1->3 for a refill then lowering back to 1 stays gated');
+
+        // Clean switch BEFORE placing any piece (S.placed === 0): 3 -> 1 restores eligibility cleanly!
+        await f.evaluate(b => {
+          setSetting('undo', 3);
+          setSetting('difficulty', 'standard');
+          newGame({ mode: 'classic', seed: 763 });
+          setSetting('undo', 1);
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 295, ptsPlace: 295, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        t.equal(await f.evaluate(() => [!!UI.shareSnapshot, !!$('b-ov-share'), S.undoPeak]), [true, true, 1],
+          'lowering Undo 3->1 before first move cleanly keeps Share Score eligible');
+
+        // Daily Soak & Spring Trail remain Share Score eligible even while SAVE.settings.undo === 3!
+        await f.evaluate(b => {
+          setSetting('undo', 3);
+          newGame({ mode: 'daily', date: '2026-12-12', seed: 764 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 330, ptsPlace: 330, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        t.equal(await f.evaluate(() => [!!UI.shareSnapshot, !!$('b-ov-share'), S.undoPeak]), [true, true, 1],
+          'Daily Soak remains fixed at 1 undo and Share Score eligible while Settings undo=3');
+
+        await f.evaluate(() => {
+          newGame({ mode: 'trail', level: 'display-spring' });
+          window.__game.act('place', 0, 8, 3);
+        });
+        await f.waitForSelector('#sc-win.on', { timeout: 6000 });
+        t.equal(await f.evaluate(() => [!!UI.shareSnapshot, !!$('b-win-share')]), [true, true],
+          'Spring Trail win remains Share Score eligible while Settings undo=3');
+      } finally {
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
 ];
