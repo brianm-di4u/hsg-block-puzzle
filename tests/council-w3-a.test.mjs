@@ -405,6 +405,7 @@ export const tests = [
         theme: document.querySelector('meta[name=theme-color]') && document.querySelector('meta[name=theme-color]').content,
         icon: document.querySelector('link[rel~=icon]') && document.querySelector('link[rel~=icon]').getAttribute('href'),
         manifest: document.querySelector('link[rel=manifest]') && document.querySelector('link[rel=manifest]').getAttribute('href'),
+        osDark: !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches),
       }));
       t.equal(h.theme, '#131C1E', 'theme-color is the warm bathhouse dark ground of the menus');
       t.expect(h.icon && h.icon.startsWith('data:image/svg+xml,'), 'an inline icon, so no /favicon.ico request');
@@ -413,7 +414,9 @@ export const tests = [
       const m = JSON.parse(decodeURIComponent(h.manifest.slice('data:application/manifest+json,'.length)));
       t.equal(m.name, 'Thermal Blocks', 'the manifest names the game');
       t.equal(m.display, 'standalone', 'and opens full screen from a home-screen icon');
-      t.equal(m.theme_color, '#131C1E', 'with the same warm bathhouse theme colour');
+      const expManifestHex = h.osDark ? '#131C1E' : '#F2EFE8';
+      t.equal(m.theme_color, expManifestHex, 'with the warm bathhouse theme colour matching the active OS scheme');
+      t.equal(m.background_color, expManifestHex, 'and matching warm bathhouse background colour');
       t.expect(m.icons.length > 0 && m.icons[0].src.startsWith('data:image/svg+xml,'), 'and carries the icon');
       const cdp = await t.page.context().newCDPSession(t.page);   // the browser itself reads the manifest without complaint
       const parsed = await cdp.send('Page.getAppManifest');

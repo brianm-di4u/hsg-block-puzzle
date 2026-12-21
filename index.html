@@ -5951,9 +5951,28 @@ function fitHud() {
   }
   applyFit(chosen);
 }
+let dprMql = null, dprMqlFn = null, dprWatched = 0, lastRawDpr = 0;
+function watchDpr() {
+  if (!window.matchMedia) return;
+  const cur = window.devicePixelRatio || 1;
+  if (dprMql && dprWatched === cur) return;
+  if (dprMql && dprMqlFn && dprMql.removeEventListener) dprMql.removeEventListener('change', dprMqlFn);
+  dprWatched = cur;
+  const mq = matchMedia(`(resolution: ${cur}dppx)`);
+  if (!mq || !mq.addEventListener) { dprMql = null; dprMqlFn = null; return; }
+  dprMql = mq;
+  dprMqlFn = () => {
+    dprMql = null; dprMqlFn = null; dprWatched = 0;
+    watchDpr();
+    resize();
+  };
+  mq.addEventListener('change', dprMqlFn, { once: true });
+}
 function resize(force = false) {
   // full-screen canvases on phones cost fill rate every frame: cap the game canvas at 1.5× there (tiles stay crisp)
   const dpr = window.devicePixelRatio || 1;
+  lastRawDpr = dpr;
+  watchDpr();
   const nextDpr = Math.min(window.innerWidth * window.innerHeight > 600000 ? 2 : 1.5, dpr);
   const nextW = window.innerWidth, nextH = window.innerHeight;
   DPR = nextDpr; VW = nextW; VH = nextH;
@@ -10003,6 +10022,7 @@ function drawWaterContact(b, cell, landWeights) {
 }
 function draw(now) {
   PERF.draws++;
+  if (lastRawDpr && (window.devicePixelRatio || 1) !== lastRawDpr) resize();
   if (needsSurfaceRewarm && !tileArtPending()) {
     needsSurfaceRewarm = false;
     SURFACE_STATS.rewarms++;
@@ -14981,7 +15001,8 @@ function syncThemeMeta(theme) {
     if (mLight) { mLight.content = LIGHT_HEX; mLight.setAttribute('media', '(prefers-color-scheme: light)'); }
   }
   if (man && man.href && man.href.startsWith('data:application/manifest+json,')) {
-    const col = theme === 'light' ? LIGHT_HEX : DARK_HEX;
+    const sysDark = !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    const col = theme === 'light' ? LIGHT_HEX : theme === 'dark' ? DARK_HEX : (sysDark ? DARK_HEX : LIGHT_HEX);
     if (!man._baseHref) man._baseHref = man.getAttribute('href');
     const nextHref = man._baseHref
       .replace(/(background_color%22%3A%22)%23[0-9A-Fa-f]{6}/, '$1' + encodeURIComponent(col))
@@ -15333,6 +15354,11 @@ function wireDom() {
   if (window.matchMedia) {
     const mqRed = matchMedia('(prefers-reduced-motion: reduce)');
     if (mqRed && mqRed.addEventListener) mqRed.addEventListener('change', () => { syncMotion(); });
+    const mqDark = matchMedia('(prefers-color-scheme: dark)');
+    if (mqDark && mqDark.addEventListener) mqDark.addEventListener('change', () => {
+      if (SAVE.settings.theme === 'system') syncThemeMeta('system');
+    });
+    watchDpr();
   }
   window.addEventListener('storage', e => {
     if (e.key !== STORE_KEY || savesLocked()) return;

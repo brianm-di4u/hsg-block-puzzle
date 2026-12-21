@@ -59,14 +59,17 @@ export const tests = [
         const metas = [...document.querySelectorAll('meta[name=theme-color]')].map(m => ({ id: m.id, content: m.content, media: m.getAttribute('media') }));
         const href = document.querySelector('link[rel=manifest]').getAttribute('href');
         const man = JSON.parse(decodeURIComponent(href.slice('data:application/manifest+json,'.length)));
-        return { metas, bg: man.background_color, tc: man.theme_color, raw: href };
+        const osDark = !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+        return { metas, bg: man.background_color, tc: man.theme_color, raw: href, osDark };
       });
       const sysMeta = await readThemeMeta();
       t.expect(!/14121F/i.test(JSON.stringify(sysMeta)), 'zero legacy cold-indigo #14121F anywhere in PWA head metadata');
       t.equal(sysMeta.metas.length, 2, 'system default provides dark + light prefers-color-scheme theme-color tags');
       t.equal(sysMeta.metas[0].content, '#131C1E', 'dark theme-color is warm night travertine #131C1E');
       t.equal(sysMeta.metas[1].content, '#F2EFE8', 'light theme-color is warm bathhouse cream #F2EFE8');
-      t.equal(sysMeta.bg, '#131C1E', 'manifest background_color matches warm night travertine');
+      const expSysHex = sysMeta.osDark ? '#131C1E' : '#F2EFE8';
+      t.equal(sysMeta.bg, expSysHex, 'system manifest background_color resolves to active OS color scheme (' + expSysHex + ')');
+      t.equal(sysMeta.tc, expSysHex, 'system manifest theme_color resolves to active OS color scheme (' + expSysHex + ')');
 
       await t.game('act', 'setting', 'theme', 'light');
       const lightMeta = await readThemeMeta();
