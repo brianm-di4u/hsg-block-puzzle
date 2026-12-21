@@ -13057,12 +13057,16 @@ function showScene(name, restoreEl = null) {
     }
   };
   applyFocus();
+  syncTickerTimer();
   setTimeout(() => {
     if (UI.confirm || UI.lightbox || UI.factView || UI.reader || S.scene !== name) return;
     const targetRoot = name === 'game' ? cv : (SCREENS[name] ? $(SCREENS[name]) : null);
     const ae = document.activeElement;
     const inGameControl = name === 'game' && ae && (ae === cv || $('hud')?.contains(ae) || $('tip')?.contains(ae) || ae === $('b-reader') || ae === $('toast') || ae === $('achtoast'));
-    if (!ae || ae === document.body || (!inGameControl && targetRoot && ae !== targetRoot && !targetRoot.contains(ae))) applyFocus();
+    if (!ae || ae === document.body || (!inGameControl && targetRoot && ae !== targetRoot && !targetRoot.contains(ae))) {
+      applyFocus();
+      syncTickerTimer();
+    }
   }, 0);
   audioMood({ quantize: false });
   dirty = true;
@@ -13235,6 +13239,19 @@ function classicTopBest() {
   const b = SAVE.best, diff = Object.values(b.diff || {}).map(d => (d && d.classic) || 0);
   return Math.max(b.classic || 0, ...diff, 0);
 }
+function tickerVisible() {
+  const el = $('ticker');
+  return !!(el && el.getClientRects().length > 0);
+}
+function tickerCanDisplay() {
+  return S.scene === 'title' && !document.hidden && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader && !PORTAL.open && tickerVisible();
+}
+function discardTickerSwap() {
+  if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
+  tickerPending = null;
+  const tx = $('ticker-text');
+  if (tx) { tx.textContent = TICKER[tickerI % TICKER.length]; tx.classList.remove('swap'); }
+}
 function commitTickerSwap() {
   const pending = tickerPending;
   tickerPending = null;
@@ -13242,9 +13259,13 @@ function commitTickerSwap() {
   const tx = $('ticker-text');
   if (tx) tx.classList.remove('swap');
   if (!pending) return;
+  if (!tickerCanDisplay()) {
+    if (tx) tx.textContent = TICKER[tickerI % TICKER.length];
+    return;
+  }
   tickerI = pending.nextIdx % TICKER.length;
   if (tx) tx.textContent = TICKER[tickerI];
-  if (pending.manual && S.scene === 'title') announce(TICKER[tickerI], { replace: true });
+  if (pending.manual) announce(TICKER[tickerI], { replace: true });
 }
 function advanceTicker(manual = false) {
   const el = $('ticker'), tx = $('ticker-text');
@@ -13365,8 +13386,7 @@ function fillTitle() {
     else bRecs.removeAttribute('aria-label');
   }
   if (tickerPending && (!tickerPending.manual || !tickerSwapTimer)) {
-    if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
-    tickerPending = null;
+    discardTickerSwap();
   }
   const tkTx = $('ticker-text');
   if (tkTx) {
@@ -13377,10 +13397,10 @@ function fillTitle() {
 let tickerSwapTimer = 0, tickerInterval = 0, tickerPending = null;
 function tickerShouldRun() {
   const el = $('ticker');
-  return S.scene === 'title' && !document.hidden && !UI.tickerPaused && document.activeElement !== el && !UI.confirm && !UI.lightbox && !UI.factView && !UI.reader && !PORTAL.open && !reducedMotion() && !!(el && el.getClientRects().length > 0);
+  return tickerCanDisplay() && !UI.tickerPaused && document.activeElement !== el && !reducedMotion();
 }
 function syncTickerTimer() {
-  // Lifecycle-managed Title ticker (W6-S6-06, CD-WF5-14, W2-S5-04): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered; commit index+text+speech together and clean up interrupted swaps.
+  // Lifecycle-managed Title ticker (W6-S6-06, CD-WF5-14, W2-S5-04, W5-S4-12): zero background interval off-Title, hidden, reducedMotion, hovered/focused, or modal-covered; commit index+text+speech together and clean up interrupted swaps.
   const want = tickerShouldRun();
   if (want && !tickerInterval) {
     tickerInterval = setInterval(() => {
@@ -13393,19 +13413,13 @@ function syncTickerTimer() {
   }
   if (!want && (tickerSwapTimer || tickerPending)) {
     if (tickerPending && tickerPending.manual) {
-      if (S.scene !== 'title' || document.hidden || UI.confirm || UI.lightbox || UI.factView || UI.reader || PORTAL.open) {
-        if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
-        tickerPending = null;
-        const tx = $('ticker-text');
-        if (tx) { tx.textContent = TICKER[tickerI % TICKER.length]; tx.classList.remove('swap'); }
+      if (!tickerCanDisplay()) {
+        discardTickerSwap();
       } else if (reducedMotion()) {
         commitTickerSwap();
       }
     } else {
-      if (tickerSwapTimer) { clearTimeout(tickerSwapTimer); tickerSwapTimer = 0; }
-      tickerPending = null;
-      const tx = $('ticker-text');
-      if (tx) { tx.textContent = TICKER[tickerI % TICKER.length]; tx.classList.remove('swap'); }
+      discardTickerSwap();
     }
   }
 }
@@ -15705,6 +15719,7 @@ window.addEventListener('pagehide', () => {
   if (UI.drag) cancelDrag({ animate: false });
   clearTimeout(dayTimer);
   if (tickerInterval) { clearInterval(tickerInterval); tickerInterval = 0; }
+  discardTickerSwap();
   if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
   cancelTurnTimers();
   if (S.scene === 'game') saveResume();
