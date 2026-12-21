@@ -5416,8 +5416,9 @@ function noticeCopy(el,title,body) {
   const eraExact = !eraArrival && ERAS.find(e=>title===e.name);
   const era = eraArrival || eraExact;
   const goal = el.id === 'achtoast';
-  const shortTitle = era?.name || (goal ? title.slice(6) : title.split(' · ')[0]);
-  let detail = body;
+  const dailyToast = title === 'Daily Soak' || title.startsWith('Daily Soak · ');
+  const shortTitle = era?.name || (goal ? title.slice(6) : dailyToast ? title : title.split(' · ')[0]);
+  let detail = body, detailShort = '';
   if (goal) detail = title === 'Goal: First Soak' ? 'First group cleared' : 'Goal reached';
   else if (eraArrival) {
     const multi = body.match(/Postcards added to Fact cards:\s*([^.]+)/);
@@ -5429,7 +5430,7 @@ function noticeCopy(el,title,body) {
     }
   }
   else if (eraExact) detail = eraExact.years;
-  else if (title === 'Daily Soak') detail = dayLabel(S.daily)+' · One best per day';
+  else if (dailyToast) { detail = 'Clear 8 tufa (rows/cols/pools, +150) · Device daily'; detailShort = 'Clear 8 tufa (+150) · ' + dayLabel(S.daily); }
   else if (title === 'Springs') detail = 'Open all 47 vents';
   else if (title === 'Drag to place') detail = 'Tap to place in Settings';
   else if (title === 'The water cooled') detail = 'Clear to heat it up';
@@ -5438,7 +5439,7 @@ function noticeCopy(el,title,body) {
   else if (title.includes(' · Act III')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Harder shapes' : 'Harder shapes surge'; }
   else if (title.includes(' · Act ')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Two vents/round' : 'Two vents each round'; }
   else if (S.mode === 'trail') detail = 'Open Clue to read';
-  el.notice = { title, body, shortTitle, detail, preserveHead: !!era };
+  el.notice = { title, body, shortTitle, detail, detailShort, preserveHead: !!(era || dailyToast) };
   el.setAttribute('aria-label',title+(body?'. '+body:'')+' Dismiss');
   el.title = title+(body?' — '+body:'');
   el.setAttribute('role','button'); el.tabIndex = 0;
@@ -5466,6 +5467,22 @@ function fitNotices() {
       } else {
         if (head.scrollWidth > head.clientWidth) head.textContent = n.shortTitle;
         if (line.scrollWidth > line.clientWidth) line.textContent = n.detail;
+        if (line.scrollWidth > line.clientWidth) {
+          for (let fs = 13; fs >= 12; fs--) {
+            line.style.fontSize = fs + 'px';
+            if (line.scrollWidth <= line.clientWidth) break;
+          }
+          if (line.scrollWidth > line.clientWidth && n.detailShort) {
+            line.style.fontSize = '';
+            line.textContent = n.detailShort;
+            if (line.scrollWidth > line.clientWidth) {
+              for (let fs = 13; fs >= 12; fs--) {
+                line.style.fontSize = fs + 'px';
+                if (line.scrollWidth <= line.clientWidth) break;
+              }
+            }
+          }
+        }
         if (head.scrollWidth > head.clientWidth && n.preserveHead) {
           for (let fs = 15; fs >= 12; fs--) {
             head.style.fontSize = fs + 'px';
@@ -10983,11 +11000,11 @@ function newGame(opts = {}) {
     toast('Springs', 'Open all 47 vents: complete a vent’s row, column or pool.', 4500);
     startModePulse('springs');
   } else if (!kept && !UI.tip && mode === 'daily') {
-    toast('Daily Soak', 'Today’s board on this device, ' + dayLabel(S.daily) + '. A new one comes at midnight here. One best score per day.', 4500);
+    toast('Daily Soak · ' + dayLabel(S.daily), 'Clear 8 tufa in rows, columns or pools (+150 when all 8 dissolve). Today’s board on this device, ' + dayLabel(S.daily) + '. A new one comes at midnight here. One best score per day.', 4500);
     startModePulse('daily');
   }
   if (droppedBadRun) badResumeToast(false, [mode]);
-  const modeCueSpoken = (!kept && !UI.tip && mode === 'daily') ? 'Clear 8 tufa stones in rows, columns or pools. '
+  const modeCueSpoken = (!kept && !UI.tip && mode === 'daily') ? 'Clear 8 tufa stones in rows, columns or pools (+150 when all 8 dissolve). '
     : (!kept && !UI.tip && mode === 'springs') ? 'Open all 47 vents: complete a vent’s row, column or pool. ' : '';
   const dailyPureSpoken = mode === 'daily'
     ? (dailyPureEligible() ? 'Pure Soak eligible: finish without Hint or Undo. ' : kept ? 'Pure Soak forfeited. ' : '')
@@ -11811,6 +11828,7 @@ function dismissTip() {
   if (!t) return;
   if (t.modeOnly) return tipEnd(false);
   clearTimeout(t.timer); t.timer=0; t.endsAt=0; t.pausedRem=0;
+  if (t.shown.size >= 4 || t.placed >= TIP_END_PLACEMENTS) return tipEnd(false);
   t.cur=null; tipRender();
 }
 function tipShow(k) {
