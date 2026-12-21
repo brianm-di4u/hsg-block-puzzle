@@ -7706,9 +7706,69 @@ function visibleHint() {
   if (!t || t.id !== h.id || !canPlace(S.board, h.id, h.r, h.c)) { UI.hint = null; clearHintExpireTimer(); return null; }
   return h;
 }
+// Compact high-contrast dark-glass keyboard slot chip (W6-S5-03 / CD-WF2-08):
+// Positioned cleanly above/outside piece geometry without altering shared uniform deal tray cell scale,
+// and painted after tray piece tiles so shifted bigText pieces never occlude slot numerals 1-3.
+function slotKbdChip(k, gm = null, dy = 0) {
+  const sl = LAY && LAY.slots && LAY.slots[k];
+  if (!sl) return null;
+  const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
+  const fs = big ? 15 : 13;
+  const cw = big ? 19 : 17, ch = big ? 19 : 17;
+  const wy = sl.y + 3, wh = sl.h - 6;
+  const minY = !LAY.land
+    ? (LAY.board.y + LAY.board.size + 1)
+    : (LAY.trayRow || k === 0)
+      ? (LAY.hud + 1)
+      : (LAY.slots[k - 1].y + LAY.slots[k - 1].h + 1);
+  const rimY = Math.max(minY, Math.min(wy + 2, sl.y - Math.round(ch * 0.48)));
+  const t = S.tray && S.tray[k];
+  const cells = (t && gm && PIECES[t.id])
+    ? PIECES[t.id].cells.map(([dr, dc]) => [
+        gm.x + dc * gm.s, gm.y + dy + dr * gm.s,
+        gm.x + (dc + 1) * gm.s, gm.y + dy + (dr + 1) * gm.s,
+      ])
+    : [];
+  const hits = (x, y) => cells.some(([x0, y0, x1, y1]) =>
+    x < x1 - 0.5 && x + cw > x0 + 0.5 && y < y1 - 0.5 && y + ch > y0 + 0.5
+  );
+  const lx = sl.x + 1, rx = sl.x + sl.w - cw - 1;
+  const botLimit = Math.min(wy + wh - ch - 1, sl.y + sl.h - slotReserve(k) - ch - 2);
+  const cands = [
+    [lx, rimY],
+    [lx, minY],
+    [rx, rimY],
+    [rx, minY],
+    [lx, wy + 2],
+    [rx, wy + 2],
+  ];
+  if (botLimit >= wy + 2) cands.push([lx, botLimit], [rx, botLimit]);
+  let bx = lx, by = rimY;
+  for (let i = 0; i < cands.length; i++) {
+    const [cx0, cy0] = cands[i];
+    if (!hits(cx0, cy0)) { bx = cx0; by = cy0; break; }
+  }
+  return { x: bx, y: by, w: cw, h: ch, cx: bx + cw / 2, cy: by + ch / 2, fs };
+}
+function drawSlotKbdChip(k, gm, dy, isHint, isSel, blocked, collective) {
+  const chip = slotKbdChip(k, gm, dy);
+  if (!chip) return;
+  const r = Math.min(5, chip.h * 0.3);
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,24,28,.94)';
+  rr(ctx, chip.x, chip.y, chip.w, chip.h, r);
+  ctx.fill();
+  ctx.strokeStyle = isHint ? '#E8FFF9' : isSel ? '#F7CF62' : blocked ? 'rgba(255,107,91,.85)' : collective ? '#F2A541' : 'rgba(240,207,117,.65)';
+  ctx.lineWidth = 1.2;
+  rr(ctx, chip.x + 0.6, chip.y + 0.6, chip.w - 1.2, chip.h - 1.2, Math.max(2, r - 0.6));
+  ctx.stroke();
+  text(String(k + 1), chip.cx, chip.cy, chip.fs, isHint ? '#E8FFF9' : isSel ? '#F7CF62' : '#F4F2EC', 'center', 'sans', '700', false);
+  ctx.restore();
+}
 function drawTray(now) {
   const fitState = trayFitState(), doomed = fitState.doomed; UI.doomed = doomed;
   const vh = visibleHint(), aiming = isAiming();
+  const kbdChips = [null, null, null];
   TRAY_DEAL[0] = TRAY_DEAL[1] = TRAY_DEAL[2] = null;
   TRAY_RET[0] = TRAY_RET[1] = TRAY_RET[2] = null;
   TRAY_NUD[0] = TRAY_NUD[1] = TRAY_NUD[2] = null;
@@ -7781,7 +7841,7 @@ function drawTray(now) {
     }
     ctx.restore();
     const big = !!SAVE.settings.bigText;
-    if (UI.kbd) text(String(k + 1), wx + 13, wy + 14, big ? 15 : 13, isHint ? '#E8FFF9' : isSel ? '#F7CF62' : 'rgba(233,226,207,.78)', 'center', 'sans', '700', false);
+    if (UI.kbd) kbdChips[k] = { gm: null, dy: 0, isHint, isSel, blocked, collective };
     if (!t) {
       if (UI.tip && !UI.tip.modeOnly && !S.over && S.mode !== 'trail') {
         const leftCnt = S.tray.filter(Boolean).length;
@@ -7795,9 +7855,10 @@ function drawTray(now) {
     const pillH = sl.h < 65 ? 18 : big ? 23 : 20;
     const p = PIECES[t.id], gm = slotPieceGeom(k, slotReserve(k));
     if (UI.drag && UI.drag.slot === k && UI.drag.moved) {
-      if (isReturn) drawPiece(t.id, gm.x, gm.y, gm.s, 0.24);
+      if (isReturn) { drawPiece(t.id, gm.x, gm.y, gm.s, 0.24); if (kbdChips[k]) kbdChips[k].gm = gm; }
       continue;
     }
+    if (kbdChips[k]) kbdChips[k].gm = gm;
     const pcx = gm.x + p.wd * gm.s / 2, pcy = gm.y + p.h * gm.s / 2; // piece visual center pivot (wf-4 §1E)
     const rt = TRAY_RET[k];
     if (rt) {
@@ -7850,6 +7911,7 @@ function drawTray(now) {
       const np = nudgePose((tNow - nu.t0) / nu.dur, sl.h);
       sx *= np.sx; sy *= np.sy; dy += np.dy;
     }
+    if (kbdChips[k]) kbdChips[k].dy = dy;
     ctx.save();
     if (sx !== 1 || sy !== 1 || dy) { ctx.translate(pcx, pcy + dy); ctx.scale(sx, sy); ctx.translate(-pcx, -pcy); }
     drawPiece(t.id, gm.x, gm.y, gm.s, (fits ? 1 : 0.3) * dealAlpha);
@@ -7861,6 +7923,12 @@ function drawTray(now) {
         ctx.strokeStyle = 'rgba(255,107,91,.85)'; ctx.lineWidth = 1.2; rr(ctx, w.px + 0.6, w.py + 0.6, w.pw - 1.2, w.pillH - 1.2, w.pillH / 2 - 0.6); ctx.stroke();
         text(w.label, w.px + w.pw / 2, w.py + w.pillH / 2, w.pillFs, '#FFD9D4', 'center', 'sans', '700', false);
       }
+    }
+  }
+  if (UI.kbd) {
+    for (let k = 0; k < 3; k++) {
+      const c = kbdChips[k];
+      if (c) drawSlotKbdChip(k, c.gm, c.dy, c.isHint, c.isSel, c.blocked, c.collective);
     }
   }
   // Collective tray risk (W2-P-N01 / CD-WF2-11): ONE shared solid grouping bracket + ONE complete warning keeping "all"
