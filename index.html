@@ -13197,6 +13197,7 @@ function syncPortalControls() {
 function beginPortalDialog(triggerEl, payload) {
   if (!PORTAL.active || !PORTAL.ready || PORTAL.open) return false;
   PORTAL.open = true;
+  PORTAL.heldKeys.clear();
   if (PAD.connected) suspendPad();
   if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
@@ -13219,6 +13220,7 @@ function beginPortalDialog(triggerEl, payload) {
     return true;
   } catch (_) {
     PORTAL.open = false; PORTAL.from = null; PORTAL.scrollEl = null; PORTAL.scrollTop = 0;
+    PORTAL.heldKeys.clear();
     if (PORTAL.pausedBefore == null && S.scene !== 'pause') UI.pausedAt = null;
     PORTAL.pausedBefore = null;
     syncInertness();
@@ -13262,6 +13264,7 @@ function onPortalMessage(e) {
     if (!PORTAL.open) return;
     const from = PORTAL.from, scrollEl = PORTAL.scrollEl, scrollTop = PORTAL.scrollTop, hadPause = PORTAL.pausedBefore;
     PORTAL.open = false; PORTAL.from = null; PORTAL.scrollEl = null; PORTAL.scrollTop = 0; PORTAL.pausedBefore = null;
+    PORTAL.heldKeys.clear();
     suspendPad();
     PORTAL.blockRepeatUntil = performance.now() + 350;
     if (hadPause == null && S.scene !== 'pause') UI.pausedAt = null;
@@ -15798,10 +15801,11 @@ window.addEventListener('keydown', e => {
     e.stopPropagation();
     return;
   }
-  if (PORTAL.heldKeys.has(e.code || e.key) || (e.repeat && performance.now() < PORTAL.blockRepeatUntil)) {
+  if (e.repeat && (PORTAL.heldKeys.has(e.code || e.key) || performance.now() < PORTAL.blockRepeatUntil)) {
     e.preventDefault();
     return;
   }
+  if (!e.repeat) PORTAL.heldKeys.delete(e.code || e.key);
   const ae = document.activeElement;
   const k = e.key, tag = (ae && ae.tagName) || '';
   const hasMod = e.ctrlKey || e.metaKey || e.altKey;
@@ -16211,6 +16215,7 @@ function pollPad(now) {
 }
 window.addEventListener('resize', () => { resize(); });
 window.addEventListener('blur', () => {
+  PORTAL.heldKeys.clear();
   if (PAD.connected) suspendPad();
   if (UI.boardPress) cancelBoardPress();
   if (UI.drag) cancelDrag({ animate: false });
@@ -16275,6 +16280,7 @@ function restoreAudioOnVisible() {
 document.addEventListener('visibilitychange', () => {
   syncTickerTimer();
   if (document.hidden) {
+    PORTAL.heldKeys.clear();
     cancelScheduledLoop();
     clearOverTimer();
     if (PAD.connected) suspendPad();
@@ -16298,6 +16304,7 @@ document.addEventListener('visibilitychange', () => {
   if (needsLoop()) wakeLoop();
 });
 window.addEventListener('pagehide', () => {
+  PORTAL.heldKeys.clear();
   cancelScheduledLoop();
   clearOverTimer();
   if (PAD.connected) suspendPad();

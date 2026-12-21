@@ -985,4 +985,145 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W6-P-N02 hosted PORTAL.heldKeys clears on open, close, error, blur & hide so first fresh Escape/Enter works while carried repeats stay blocked',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const baseUrl = p.url();
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+      let f = null;
+
+      try {
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        f = host.f;
+        await f.evaluate(() => {
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', false);
+        });
+        await host.send('ready');
+        await host.settle();
+
+        // 1. #sc-records: open High Scores, dispatch Escape & Enter keydowns without keyup, close, verify heldKeys empty, repeat blocked, and FIRST fresh Escape returns to Title!
+        await f.click('#b-records');
+        await f.waitForSelector('#sc-records.on', { timeout: 5000 });
+        await f.waitForSelector('#b-rec-scores', { state: 'visible', timeout: 5000 });
+        if (mobile) await f.tap('#b-rec-scores');
+        else await f.click('#b-rec-scores');
+        await f.waitForFunction(() => PORTAL.open === true, null, { timeout: 4000 });
+
+        await f.evaluate(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        });
+        t.equal(await f.evaluate(() => PORTAL.heldKeys.size), 2, 'records: keys dispatched while PORTAL.open recorded in heldKeys');
+
+        await host.send('closed');
+        await f.waitForFunction(() => !PORTAL.open, null, { timeout: 4000 });
+        const afterRecClose = await f.evaluate(() => {
+          const size = PORTAL.heldKeys.size;
+          // Carried-over repeat inside 350 ms window must still be suppressed.
+          const repEv = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', repeat: true, bubbles: true, cancelable: true });
+          window.dispatchEvent(repEv);
+          const sceneAfterRep = S.scene;
+          // Fresh non-repeat Enter must NOT be swallowed by heldKeys.
+          const enterEv = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', repeat: false, bubbles: true, cancelable: true });
+          window.dispatchEvent(enterEv);
+          // Single fresh non-repeat Escape must close #sc-records back to #sc-title on the VERY FIRST press!
+          const freshEsc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', repeat: false, bubbles: true, cancelable: true });
+          window.dispatchEvent(freshEsc);
+          return {
+            size,
+            repPrevented: repEv.defaultPrevented,
+            sceneAfterRep,
+            enterSwallowed: enterEv.defaultPrevented,
+            sceneAfterFreshEsc: S.scene,
+          };
+        });
+        t.equal(afterRecClose.size, 0, 'records: PORTAL.heldKeys cleared on valid closed');
+        t.equal([afterRecClose.repPrevented, afterRecClose.sceneAfterRep], [true, 'records'],
+          'records: carried-over repeat Escape within guard window stays blocked');
+        t.equal(afterRecClose.enterSwallowed, false, 'records: fresh non-repeat Enter is not swallowed after closed');
+        t.equal(afterRecClose.sceneAfterFreshEsc, 'title', 'records: first fresh Escape immediately returns to #sc-title');
+
+        // 2. #sc-over: open Share Score, dispatch Escape & Enter keydowns without keyup, close, verify heldKeys empty and FIRST fresh Escape returns to #sc-title!
+        await f.evaluate(b => {
+          newGame({ mode: 'classic', seed: 742 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 260, ptsPlace: 260, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        await f.waitForSelector('#b-ov-share', { state: 'visible', timeout: 5000 });
+        if (mobile) await f.tap('#b-ov-share');
+        else await f.click('#b-ov-share');
+        await f.waitForFunction(() => PORTAL.open === true, null, { timeout: 4000 });
+
+        await f.evaluate(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        });
+        await host.send('closed');
+        await f.waitForFunction(() => !PORTAL.open, null, { timeout: 4000 });
+        const afterOvClose = await f.evaluate(() => {
+          const size = PORTAL.heldKeys.size;
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', repeat: false, bubbles: true, cancelable: true }));
+          return { size, scene: S.scene };
+        });
+        t.equal([afterOvClose.size, afterOvClose.scene], [0, 'title'],
+          'over: PORTAL.heldKeys empty on close and first fresh Escape immediately closes #sc-over to #sc-title');
+
+        // 3. window.blur, visibilitychange hidden, open & postMessage error all clear PORTAL.heldKeys!
+        await f.click('#b-records');
+        await f.waitForSelector('#sc-records.on', { timeout: 5000 });
+        await f.waitForSelector('#b-rec-scores', { state: 'visible', timeout: 5000 });
+        if (mobile) await f.tap('#b-rec-scores');
+        else await f.click('#b-rec-scores');
+        await f.waitForFunction(() => PORTAL.open === true, null, { timeout: 4000 });
+
+        const lifecycleClears = await f.evaluate(() => {
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+          const beforeBlur = PORTAL.heldKeys.size;
+          window.dispatchEvent(new Event('blur'));
+          const afterBlur = PORTAL.heldKeys.size;
+
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+          const beforeHide = PORTAL.heldKeys.size;
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+          document.dispatchEvent(new Event('visibilitychange'));
+          const afterHide = PORTAL.heldKeys.size;
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+          document.dispatchEvent(new Event('visibilitychange'));
+          return { beforeBlur, afterBlur, beforeHide, afterHide };
+        });
+        t.equal(lifecycleClears, { beforeBlur: 1, afterBlur: 0, beforeHide: 1, afterHide: 0 },
+          'window.blur and visibilitychange(hidden) both clear PORTAL.heldKeys');
+        await host.send('closed');
+        await f.waitForFunction(() => !PORTAL.open, null, { timeout: 4000 });
+
+        // postMessage error catch clears stale heldKeys and keeps fresh Escape working.
+        const afterErr = await f.evaluate(() => {
+          PORTAL.heldKeys.add('Escape');
+          const origPM = window.parent.postMessage;
+          window.parent.postMessage = () => {
+            window.parent.postMessage = origPM;
+            throw new Error('simulated postMessage failure');
+          };
+          portalOpenScores($('b-rec-scores'));
+          const size = PORTAL.heldKeys.size;
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', repeat: false, bubbles: true, cancelable: true }));
+          return { portalOpen: PORTAL.open, size, scene: S.scene };
+        });
+        t.equal(afterErr, { portalOpen: false, size: 0, scene: 'title' },
+          'postMessage error clears PORTAL.heldKeys and leaves first fresh Escape working');
+      } finally {
+        if (f) await f.evaluate(() => {
+          try { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); } catch (_) {}
+        }).catch(() => {});
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
 ];
