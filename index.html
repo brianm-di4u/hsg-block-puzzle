@@ -13022,7 +13022,7 @@ function ensureReaderDom() {
       btn.className = 'rd-slot';
       btn.dataset.slot = String(k);
       btn.addEventListener('click', () => {
-        if (!UI.reader || S.scene !== 'game' || S.over || !S.tray[k]) return;
+        if (!readerCanAct() || !S.tray[k]) return;
         audioInit();
         if (UI.sel === k) {
           cancelCurrentAim({ animate: false, sound: true, announce: 'Selection cleared.' });
@@ -13088,7 +13088,7 @@ function stepReaderRow(delta) {
   selectReaderRow(nr, true);
 }
 function aimReaderCell(r, c) {
-  if (!UI.reader || S.scene !== 'game' || S.over) return;
+  if (!readerCanAct()) return;
   if (UI.sel < 0 || !S.tray[UI.sel]) {
     const kind = cellKindLabel(S.board[r * 9 + c]);
     announce('Row ' + (r + 1) + ', column ' + (c + 1) + ': ' + kind + '. Select a tray piece first to aim.', { replace: true });
@@ -13188,9 +13188,11 @@ function renderBoardReader() {
   $('rd-confirm').disabled = S.over || !(gh && gh.valid);
   $('rd-cancel').disabled = UI.sel < 0 && !UI.ghost;
   const undoBtn = $('rd-undo');
-  undoBtn.disabled = !canUndo();
+  undoBtn.disabled = !(canUndo() || (UI.reader && UI.reader.fromPause && undoAvail()));
   undoBtn.textContent = S.mode === 'trail' ? 'Undo (' + trailStars(S.undosUsed || 0) + '★)' : 'Undo (' + undoCount() + ')';
   undoBtn.setAttribute('aria-label', $('b-undo').getAttribute('aria-label') || 'Undo');
+  const doneBtn = $('reader-done');
+  if (doneBtn) doneBtn.textContent = (UI.reader && UI.reader.fromPause) ? 'Back to pause' : 'Back to board';
   // Tray slots (oriented silhouettes)
   for (let k = 0; k < 3; k++) {
     const btn = $('rd-slot-' + k);
@@ -13285,14 +13287,31 @@ function renderBoardReader() {
   const pb = $('reader-body');
   if (pb) syncScrollCue(pb);
 }
+function readerCanAct() {
+  return !!(UI.reader && (S.scene === 'game' || (S.scene === 'pause' && UI.reader.fromPause)) && !S.over && S.tray);
+}
+function leavePauseForReaderAction() {
+  if (!(UI.reader && UI.reader.fromPause && S.scene === 'pause')) return;
+  UI.reader.fromPause = false;
+  UI.reader.from = cv;
+  S.scene = 'game';
+  $('sc-pause').classList.remove('on');
+  resumePauseClocks();
+  if (UI.hint) scheduleHintConnectorExpire();
+  syncInertness();
+  audioMood({ quantize: false });
+  updateHud();
+  dirty = true;
+}
 function openBoardReader(fromEl = null) {
-  if (S.scene !== 'game' || S.over || UI.drag || UI.boardPress || UI.confirm || UI.lightbox || UI.factView || PORTAL.open) return false;
+  if ((S.scene !== 'game' && S.scene !== 'pause') || !S.tray || S.over || UI.drag || UI.boardPress || UI.confirm || UI.lightbox || UI.factView || PORTAL.open) return false;
   if ($('clue-sheet').open) closeClue();
   if (UI.tabAim) { Object.assign(UI, UI.tabAim); UI.tabAim = null; dirty = true; }
-  const opener = fromEl || (document.activeElement && document.activeElement !== document.body ? document.activeElement : cv);
+  const fromPause = S.scene === 'pause';
+  const opener = fromEl || (document.activeElement && document.activeElement !== document.body ? document.activeElement : (fromPause ? $('b-pause-reader') : cv));
   const startRow = UI.ghost ? UI.ghost.r : (UI.cur ? UI.cur.r : 0);
-  UI.reader = { row: startRow, from: opener };
-  suspendNotices(true);
+  UI.reader = { row: startRow, from: opener, fromPause };
+  if (!fromPause) suspendNotices(true);
   renderBoardReader();
   const sc = $('sc-reader');
   sc.classList.toggle('settled', reducedMotion());
@@ -13310,6 +13329,9 @@ function closeBoardReader(restore = true) {
   const rd = UI.reader; if (!rd) return;
   if (restore) menuLatch(-1);
   UI.reader = null; overlayClosedAt = performance.now();
+  if (rd.fromPause && S.scene === 'pause') {
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; dirty = true;
+  }
   $('sc-reader').classList.remove('on');
   syncInertness();
   syncTickerTimer();
@@ -15232,16 +15254,23 @@ function wireDom() {
   $('b-reader').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openBoardReader($('b-reader')); });
   $('b-pause-reader').addEventListener('click', () => {
     audioInit(); sfx('click', { dir: 1 });
-    if (S.scene === 'pause') showScene('game');
-    openBoardReader(cv);
+    openBoardReader($('b-pause-reader'));
   });
   bindScrimClose($('sc-reader'), () => closeBoardReader(true));
   $('reader-close').addEventListener('click', () => closeBoardReader(true));
   $('reader-done').addEventListener('click', () => closeBoardReader(true));
   $('rd-next-valid').addEventListener('click', () => { audioInit(); nextValidSpot(); renderBoardReader(); });
-  $('rd-confirm').addEventListener('click', () => { audioInit(); confirmPlace(); });
+  $('rd-confirm').addEventListener('click', () => {
+    audioInit();
+    if (UI.reader && UI.reader.fromPause && UI.sel >= 0 && UI.ghost && UI.ghost.slot === UI.sel && UI.ghost.valid) leavePauseForReaderAction();
+    confirmPlace();
+  });
   $('rd-cancel').addEventListener('click', () => { cancelCurrentAim({ animate: false, sound: true, announce: 'Selection cleared.' }); renderBoardReader(); });
-  $('rd-undo').addEventListener('click', () => { audioInit(); doUndo(); });
+  $('rd-undo').addEventListener('click', () => {
+    audioInit();
+    if (UI.reader && UI.reader.fromPause && undoAvail()) leavePauseForReaderAction();
+    doUndo();
+  });
   $('rd-row-prev').addEventListener('click', () => { audioInit(); stepReaderRow(-1); });
   $('rd-row-next').addEventListener('click', () => { audioInit(); stepReaderRow(1); });
   $('ov-hero').addEventListener('click', () => { const h = $('ov-hero'); if (S.mode === 'trail' || h.disabled || h.dataset.static === '1') return; audioInit(); sfx('click', { dir: 1 }); openLightbox(Number(h.dataset.era) || 0, h); });
@@ -15816,7 +15845,7 @@ function selectSlot(k, withCursor = true, inputKind = null) {
   cancelDrag({ animate: false });
   clearSlotFx(k); // Reclaiming a slot mid-flight or during delayed deal owns the next paint while preserving other deals (W4-S2-01 / wf-4 §2D)
   UI.inviteSlot = -1;
-  UI.sel = k; sfx('pick', { k, pan: (k - 1) * 0.25 }); tipPicked();
+  UI.sel = k; sfx('pick', { k, pan: (k - 1) * 0.25 }); if (!UI.reader || !UI.reader.fromPause) tipPicked();
   const p = PIECES[S.tray[k].id];
   const fit = fitsAnywhere(S.board, p.id) ? '' : ', no room on the board';
   if (!withCursor) {
@@ -16240,7 +16269,12 @@ window.addEventListener('keydown', e => {
   }
   if (UI.reader) {
     if (hasMod) {
-      if (isCtrlZ && !e.repeat && !typing) { audioInit(); doUndo(); e.preventDefault(); }
+      if (isCtrlZ && !e.repeat && !typing) {
+        audioInit();
+        if (UI.reader.fromPause && undoAvail()) leavePauseForReaderAction();
+        doUndo();
+        e.preventDefault();
+      }
       return;
     }
     if ((k === 'Escape' || k === 'i' || k === 'I') && !e.repeat) {
@@ -16275,9 +16309,9 @@ window.addEventListener('keydown', e => {
       if (k === 'q' || k === 'Q') { e.preventDefault(); audioInit(); cycleSel(-1); renderBoardReader(); return; }
       if (k === 'e' || k === 'E') { e.preventDefault(); audioInit(); cycleSel(1); renderBoardReader(); return; }
       if (k === 'v' || k === 'V') { e.preventDefault(); audioInit(); nextValidSpot(); renderBoardReader(); return; }
-      if (k === 'u' || k === 'U') { e.preventDefault(); audioInit(); doUndo(); return; }
+      if (k === 'u' || k === 'U') { e.preventDefault(); audioInit(); if (UI.reader.fromPause && undoAvail()) leavePauseForReaderAction(); doUndo(); return; }
       if (k === 'r' || k === 'R') { e.preventDefault(); audioInit(); announce(boardSummary(), { replace: true }); return; }
-      if ((k === 'h' || k === 'H') && S.mode === 'trail') { e.preventDefault(); closeBoardReader(false); readClue(); return; }
+      if ((k === 'h' || k === 'H') && S.mode === 'trail' && S.scene === 'game') { e.preventDefault(); closeBoardReader(false); readClue(); return; }
     }
     if (!modalFieldOwnsScrollKey(document.activeElement) && scrollModalBody($('sc-reader'), k)) {
       e.preventDefault();
@@ -16778,7 +16812,7 @@ window.__game = {
     if (s.scene) showScene(s.scene);
     syncPortalControls();
     updateHud();
-    if (UI.reader) { if (S.scene === 'game' && !S.over) renderBoardReader(); else closeBoardReader(false); }
+    if (UI.reader) { if (readerCanAct()) renderBoardReader(); else closeBoardReader(false); }
     dirty = true; return true;
   },
   isIdle() { const visDirty = dirty && !document.hidden; return (UI.fxFrozen != null && (UI.fxFreezeAllowPending || (ART.loading === 0 && !visDirty && ART.paintedState !== 'pending'))) || (FX.length === 0 && !UI.drag && !UI.boardPress && !UI.overAt && !UI.scoreAnim && !UI.heatAnim && ART.loading === 0 && !visDirty && !(performance.now() < (UI.countUntil || 0)) && !(performance.now() < (UI.uiSettleUntil || 0))); },
@@ -16879,7 +16913,7 @@ window.__game = {
       }
       case 'canvasHash': { if (dirty) { draw(performance.now()); dirty = false; } const d = cv.toDataURL(); let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d.charCodeAt(i)) >>> 0; return h; }
       case 'pause': pauseGame(); return S.scene;
-      case 'resume': showScene('game'); return S.scene;
+      case 'resume': resumeGame(); return S.scene;
       case 'toast': toast(a[0], a[1], a[2], a[3]); return true;
       case 'hideToast': hideToast(true); return true;
       case 'save': return JSON.parse(JSON.stringify(SAVE));
