@@ -389,21 +389,23 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   :root.big .ticker-cue{margin-left:auto;padding:2px 7px}
 }
 @media (max-height:430px){
-  :root.lay-land #sc-title{padding:max(10px,env(safe-area-inset-top)) max(clamp(16px,4vw,48px),env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(clamp(16px,4vw,48px),env(safe-area-inset-left))}
-  :root.lay-land #sc-title .panel{padding:12px 13px;background-size:7px 7px;background-position:3px 3px,calc(100% - 3px) 3px,3px calc(100% - 3px),calc(100% - 3px) calc(100% - 3px)}
-  :root.lay-land #sc-title .panel>*+*{margin-top:9px}
-  :root.lay-land #sc-title .panel>[hidden]+*{margin-top:9px}
-  :root.lay-land .play-cont,:root.lay-land .play-other{padding:7px 10px;gap:8px}
+  :root.lay-land #sc-title{padding:max(6px,env(safe-area-inset-top)) max(clamp(16px,4vw,48px),env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(clamp(16px,4vw,48px),env(safe-area-inset-left))}
+  :root.lay-land #sc-title .panel{padding:10px 12px;background-size:7px 7px;background-position:2px 2px,calc(100% - 2px) 2px,2px calc(100% - 2px),calc(100% - 2px) calc(100% - 2px)}
+  :root.lay-land #sc-title .panel>*+*{margin-top:8px}
+  :root.lay-land #sc-title .panel>[hidden]+*{margin-top:8px}
+  :root.lay-land #sc-title .panel>.saved-other{margin-top:5px}
+  :root.lay-land .play-cont,:root.lay-land .play-other{padding:5px 10px;gap:8px}
   :root.lay-land .play-cont b,:root.lay-land .play-other b{font-size:.96em;line-height:1.12}
-  :root.lay-land .modes button{padding:11px 6px 6px}
+  :root.lay-land .modes button{padding:9px 6px 5px}
   :root.lay-land .links button{padding:9px 4px 3px}
   :root.lay-land .links button.unread::after{top:-8px;right:3px;font-size:9px;padding:1px 4px}
   :root.lay-land #sc-title .ticker{display:none}
   :root.lay-land.big #sc-title{padding:max(6px,env(safe-area-inset-top)) max(clamp(12px,3vw,36px),env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(clamp(12px,3vw,36px),env(safe-area-inset-left))}
   :root.lay-land.big .logo{font-size:clamp(1.75em,5.4vw,2.5em)}
-  :root.lay-land.big #sc-title .panel{padding:12px 13px}
+  :root.lay-land.big #sc-title .panel{padding:10px 12px}
   :root.lay-land.big #sc-title .panel>*+*{margin-top:8px}
-  :root.lay-land.big .play,:root.lay-land.big .play-cont,:root.lay-land.big .play-other{padding:8px 12px}
+  :root.lay-land.big #sc-title .panel>.saved-other{margin-top:5px}
+  :root.lay-land.big .play,:root.lay-land.big .play-cont,:root.lay-land.big .play-other{padding:7px 12px}
   :root.lay-land.big .play b,:root.lay-land.big .play-cont b,:root.lay-land.big .play-other b{font-size:1.02em}
   :root.lay-land.big .play .t span,:root.lay-land.big .modes span,:root.lay-land.big .links .lcnt{display:none}
   :root.lay-land.big .modes button{padding:10px 4px 6px;font-size:.82em}
