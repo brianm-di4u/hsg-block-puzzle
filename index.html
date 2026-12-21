@@ -877,6 +877,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 .recent-list li span{font-size:.88em;color:var(--color-text);font-variant-numeric:tabular-nums}
 .recent-list li.empty span{color:var(--color-muted)}
 #toast.above{z-index:40;top:max(12px,env(safe-area-inset-top));bottom:auto;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:min(460px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));background:rgba(8,24,28,.95);color:#F4F2EC;border:2px solid #F7CF62;text-align:center}
+:root.on-title #toast.above{top:var(--title-above-y,max(12px,env(safe-area-inset-top)));left:var(--title-above-x,50%);max-width:var(--title-above-w,min(460px,calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))))}
 #toast.on.above{animation:aboveIn var(--dur-toast) var(--ease-settle) both}
 
 /* Reduced motion, settled non-replaying reveals & explicit :root.motion-full CSS override (CD-WF5-05, CD-WF5-06, W3-P-N01) */
@@ -2378,7 +2379,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (out.resume !== null && !object(out.resume)) out.resume = null;
     return out;
   }
-  let value = defaults(), base = copy(value), pending = null, dirty = false, warned = false, newer = false;
+  let value = defaults(), base = copy(value), pending = null, dirty = false, warned = false, newer = false, blocked = false;
   // A save that carries a higher version number than this build knows came from a newer build. It is never written over:
   // this visit plays from defaults in memory and persist() writes nothing, so the newer build finds it as it left it.
   const isNewer = data => object(data) && (
@@ -2498,8 +2499,8 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
   }
   function load() {
     if (dirty) return value; // Failed writes still have pending local changes.
-    try { value = read(); base = copy(value); acknowledged = copy(slot(value)); }
-    catch { /* Storage unavailable: retain the in-memory fallback. */ }
+    try { value = read(); base = copy(value); acknowledged = copy(slot(value)); blocked = false; }
+    catch { blocked = true; /* Storage unavailable: retain the in-memory fallback. */ }
     return value;
   }
   function readResume() {
@@ -2519,7 +2520,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (intent !== 'none') pending = { kind: intent, resume: copy(value.resume), admitted: intent !== 'replace', newGeneration: intent === 'replace' || intent === 'clear' || !!pending?.newGeneration };
     let latest;
     try { latest = read(); }
-    catch { if (pending) pending.admitted = true; dirty = true; return { ok: false, conflict: false }; }
+    catch { blocked = true; if (pending) pending.admitted = true; dirty = true; return { ok: false, conflict: false }; }
     if (newer) { pending = null; return { ok: false, conflict: false, newer: true }; }
     if (pending?.kind === 'replace' && !pending.admitted) {
       // This new game is allowed to replace only the position the player approved.
@@ -2629,9 +2630,9 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
       reconciledAch: mergeCtx.reconciledAch.filter(id => acceptedAch.includes(id)),
     };
     try { storage.setItem(JSON.stringify(merged)); }
-    catch { dirty = true; return { ok: false, conflict }; }
+    catch { blocked = true; dirty = true; return { ok: false, conflict }; }
     pendingResults.length = 0;
-    value = normalize(merged); base = copy(value); dirty = false;
+    value = normalize(merged); base = copy(value); dirty = false; blocked = false;
     if (wroteResume) { acknowledged = copy(slot(value)); pending = null; warned = false; }
     return { ok: true, conflict, wroteResume, prevBest, delta };
   }
@@ -2653,7 +2654,7 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     }
     return changed;
   }
-  return { get value() { return value; }, get newer() { return newer; }, isNewer, load, readResume, persist, stageResult, refreshAwards, syncExternalSettings,
+  return { get value() { return value; }, get newer() { return newer; }, get blocked() { return blocked; }, isNewer, load, readResume, persist, stageResult, refreshAwards, syncExternalSettings,
     discardPendingResume() {
       // Leaving unsaved also cancels a failed write queued for a future settings flush.
       pending = null;
@@ -5919,7 +5920,7 @@ function resize(force = false) {
   const laySig = [VW, VH, DPR, INS.l, INS.r, INS.b, nextLay.hud, nextLay.land ? 1 : 0, nextLay.board.x, nextLay.board.y, nextLay.board.size,
     nextLay.slots[0].x, nextLay.slots[0].y, nextLay.slots[0].w, nextLay.slots[0].h, nextLay.info.x, nextLay.info.y, nextLay.info.w, nextLay.info.h,
     nextLay.cap ? nextLay.cap.h : 0, nextLay.trayRow ? 1 : 0, nextLay.trayScale.toFixed(2), SAVE.settings.bigText ? 1 : 0, SAVE.settings.traySide === 'left' ? 1 : 0, edgeGuard()].join('|');
-  if (!force && laySig === lastLaySig && LAY) return;
+  if (!force && laySig === lastLaySig && LAY) { if (S.scene === 'title') syncTitleToastBounds(); return; }
   lastLaySig = laySig;
   if (LAY && (LAY.board.size !== nextLay.board.size || LAY.board.x !== nextLay.board.x || LAY.board.y !== nextLay.board.y || LAY.board.gx !== nextLay.board.gx || LAY.board.gy !== nextLay.board.gy || LAY.land !== nextLay.land)) {
     if (UI.boardPress) cancelBoardPress();
@@ -5960,6 +5961,7 @@ function resize(force = false) {
   if (spriteCache.size < 19 && !tileArtPending()) scheduleWarmSprites();
   if (typeof syncTickerTimer === 'function') syncTickerTimer();
   syncShortPanels();
+  syncTitleToastBounds();
   if (S.scene === 'over') fitOverScore();
   if (typeof syncAllScrollCues === 'function') { syncAllScrollCues(); requestAnimationFrame(syncAllScrollCues); }
 }
@@ -10653,6 +10655,75 @@ function closeClue(user = false) {
   UI.clueReturn = null;
   resumeNotices();
 }
+function syncTitleToastBounds() {
+  const root = document.documentElement;
+  const rs = root.style;
+  if (S.scene !== 'title') {
+    rs.removeProperty('--title-above-y');
+    rs.removeProperty('--title-above-x');
+    rs.removeProperty('--title-above-w');
+    return;
+  }
+  const brand = document.querySelector('#sc-title .brand');
+  const panel = document.querySelector('#sc-title .panel');
+  const el = $('toast');
+  if (!brand || !panel) return;
+  const br = brand.getBoundingClientRect();
+  const pr = panel.getBoundingClientRect();
+  if (!br.width && !br.height) return;
+  const vw = VW || window.innerWidth;
+  const vh = VH || window.innerHeight;
+  const safeTop = Math.max(12, INS.t || 0);
+  const safeL = Math.max(12, INS.l || 0);
+  const safeR = Math.max(12, INS.r || 0);
+  const safeB = Math.max(12, INS.b || 0);
+  const isLand = root.classList.contains('lay-land');
+  const fullMaxW = Math.min(460, Math.max(180, Math.floor(vw - safeL - safeR)));
+  const measureH = (maxW) => {
+    rs.setProperty('--title-above-w', maxW + 'px');
+    return (el && el.classList.contains('on') && el.classList.contains('above') && el.offsetHeight > 0) ? el.offsetHeight : 68;
+  };
+  let x = '50%', y = safeTop, maxW = fullMaxW;
+  if (!isLand) {
+    const th = measureH(fullMaxW);
+    const gap = pr.top - br.bottom;
+    y = gap >= th + 12
+      ? Math.round(br.bottom + Math.min(18, Math.max(6, (gap - th) / 2)))
+      : Math.max(Math.round(br.bottom + 6), Math.round(vh - safeB - th));
+  } else {
+    const rightLeft = br.right + 12;
+    const rightAvailW = Math.floor((vw - safeR) - rightLeft);
+    const leftAvailW = Math.floor((pr.left - 12) - safeL);
+    if (rightAvailW >= 240) {
+      const w = Math.min(460, rightAvailW);
+      const th = measureH(w);
+      if (pr.top >= safeTop + th + 8) {
+        maxW = w;
+        x = Math.round(rightLeft + rightAvailW / 2) + 'px';
+        y = Math.round(safeTop);
+      } else if (leftAvailW >= 220) {
+        maxW = Math.min(460, leftAvailW);
+        const thL = measureH(maxW);
+        x = Math.round(safeL + leftAvailW / 2) + 'px';
+        y = Math.round(Math.min(br.bottom + 8, Math.max(br.bottom + 4, vh - safeB - thL)));
+      } else {
+        measureH(fullMaxW);
+        y = Math.round(br.bottom + 8);
+      }
+    } else if (leftAvailW >= 220) {
+      maxW = Math.min(460, leftAvailW);
+      const thL = measureH(maxW);
+      x = Math.round(safeL + leftAvailW / 2) + 'px';
+      y = Math.round(Math.min(br.bottom + 8, Math.max(br.bottom + 4, vh - safeB - thL)));
+    } else {
+      measureH(fullMaxW);
+      y = Math.round(br.bottom + 8);
+    }
+  }
+  rs.setProperty('--title-above-w', maxW + 'px');
+  rs.setProperty('--title-above-x', x);
+  rs.setProperty('--title-above-y', y + 'px');
+}
 function toast(title, body, ms = 4500, opts = null) {
   if ($('clue-sheet').open) closeClue();
   const el = $('toast');
@@ -10672,7 +10743,8 @@ function toast(title, body, ms = 4500, opts = null) {
   void el.offsetWidth;
   el.classList.add('on');
   if (reducedMotion()) el.classList.add('settled');
-  if (!above) fitNotices();
+  if (above) syncTitleToastBounds();
+  else fitNotices();
   bumpUiSettle(240);
   if (above) {
     if (chan1Active === 'toast') chan1Active = 'none';
@@ -13640,6 +13712,7 @@ function showScene(name, restoreEl = null) {
     if (name === 'game') UI.returnFocus = { title: null, pause: null, trail: null, over: null, win: null };
   }
   S.scene = name;
+  document.documentElement.classList.toggle('on-title', name === 'title');
   const pauseChain = name === 'pause' || (UI.pausedAt != null && subScenes.includes(name));
   if (name === 'game') {
     resumePauseClocks();
@@ -13702,6 +13775,7 @@ function showScene(name, restoreEl = null) {
   syncInertness();
   syncTickerTimer();
   resize();
+  syncTitleToastBounds();
   updateHud();
   if (returningFromCards && pb) pb.scrollTop = UI.overScrollTop || 0;
   else if (returningWinFromCards && pb) pb.scrollTop = UI.winScrollTop || 0;
@@ -16800,6 +16874,7 @@ if (discardedResume || discardedRuns.length) {
   badResumeToast(dropClassic, dropModes);
 }
 if (bootLocked) saveNotice('newer');
+else if (SAVE_STORE.blocked) saveNotice('blocked');
 loopBooted = true;
 wakeLoop(true);
 </script>
