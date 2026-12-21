@@ -590,8 +590,8 @@ export const tests = [
         `4-vent clear over 181-popup flood preserves all 4 vent plumes, 4 arms, and single gain (vents=${burstCheck.ventPlumes4v}, drops=${burstCheck.drops4v})`);
       t.expect(burstCheck.drops4v > 0 && burstCheck.drops4v <= 18, `4-vent drops survive in 1..18 (${burstCheck.drops4v})`);
       t.equal([burstCheck.rMixPts, burstCheck.tufaShardsMix, burstCheck.ventPlumesMix, burstCheck.gainsMixCount, burstCheck.gainsMixText, burstCheck.o9Aim],
-        [2837, 4, 1, 1, '+2837', true],
-        `overlapping mixed clear preserves all 4 stones, vent plume, single +2837 gain, and o9 aim (tufa=${burstCheck.tufaShardsMix}, vent=${burstCheck.ventPlumesMix})`);
+        [2837, 4, 1, 1, '+2,837', true],
+        `overlapping mixed clear preserves all 4 stones, vent plume, single +2,837 gain, and o9 aim (tufa=${burstCheck.tufaShardsMix}, vent=${burstCheck.ventPlumesMix})`);
       t.expect(burstCheck.dropsMix > 0 && burstCheck.dropsMix <= 18, `overlapping mixed drops in 1..18 (${burstCheck.dropsMix})`);
       t.equal(burstCheck.spriteDelta, 0, '0 warm sprite allocations across saturated bursts');
 

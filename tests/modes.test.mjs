@@ -300,8 +300,11 @@ export const tests = [
       await t.game('setState', { board: bCs, tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], heat: 7, score: 0 }); // clear -> heat 8 (×3.0), bonus = 900
       const rCs = await t.game('act', 'place', 0, 0, 0);
       t.equal(rCs.points, 1 + Math.round(18 * 3) + Math.round(300 * 3), 'Clear Spring scales with heat multiplier (300 × 3 = 900)');
-      const ban = (await t.game('act', 'fxList')).find(f => f.type === 'banner' && f.text === 'Clear Spring!');
-      t.expect(ban && /\+900/.test(ban.sub) && /1 group/.test(ban.sub) && /×3/.test(ban.sub), 'Clear Spring banner shows composed bonus + groups + mult: ' + JSON.stringify(ban));
+      const csFx = await t.game('act', 'fxList');
+      const ban = csFx.find(f => f.type === 'banner' && f.text === 'Clear Spring!');
+      const gain = csFx.find(f => f.type === 'popup' && f.text === '+955');
+      t.expect(ban && !/empty bonus|\+900/i.test(ban.sub) && /1 group/.test(ban.sub) && /×3/.test(ban.sub), 'Clear Spring banner shows groups + mult without duplicating empty bonus: ' + JSON.stringify(ban));
+      t.expect(!!gain, 'Clear Spring gain popup carries total +955 (including 900 empty bonus)');
 
       // 3. Back-to-back chain clear warmth (< 8 / below 115°F) + Boil-Hold canvas label
       await t.game('newGame', { mode: 'classic' });

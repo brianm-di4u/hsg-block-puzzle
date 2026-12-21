@@ -1280,7 +1280,7 @@ export const tests = [
       t.equal(capCheck.hasFxStats, true, 'fxStats telemetry exposed for capacity & reuse audit');
       t.expect(capCheck.peakFx <= 180 && capCheck.activeAfterWin <= 180, `all-protected burst + win stays <=180 (peak=${capCheck.peakFx}, active=${capCheck.activeAfterWin})`);
       t.equal([capCheck.rCrossPts, capCheck.r4vPts, capCheck.rMixPts, capCheck.gainCount, capCheck.gainText, capCheck.aimOk],
-        [838, 2997, 2837, 1, '+2837', true], 'overlapping verified clears retain latest single gain & immediate o9 target');
+        [838, 2997, 2837, 1, '+2,837', true], 'overlapping verified clears retain latest single gain & immediate o9 target');
       t.expect(capCheck.winPuffs >= 36 && capCheck.valley === 1, `full win retains >=36 puffs (${capCheck.winPuffs}) & Valley of Vapors (${capCheck.valley}) even over saturated burst`);
       t.equal(capCheck.spriteDelta, 0, '0 warm sprite allocations across saturated burst & win');
       t.expect(capCheck.spriteCount <= 22, `spriteCache <= 22 (${capCheck.spriteCount})`);

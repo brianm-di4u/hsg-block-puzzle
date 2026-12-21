@@ -8880,7 +8880,7 @@ function clearFeedback(res, cx, cy, prevHeat, turnId = UI.turnSeq) {
   const word = heatWord(S.heat), rose = word && word !== heatWord(prevHeat);
   const head = COMBO_WORDS[Math.min(5, res.G)], banner = !springsWin && !!(head || rose || res.bonus);
   const mStr = res.mult.toFixed(2).replace(/0$/, '');
-  const pts = '+' + res.points, psize = Math.max(12, Math.round(cell * 0.62 + res.G * 3));
+  const pts = '+' + res.points.toLocaleString('en-US'), psize = Math.max(12, Math.round(cell * 0.62 + res.G * 3));
   let ac = 0, ar = 0; for (const { i } of res.cleared) { ac += i % 9 + 0.5; ar += Math.floor(i / 9) + 0.5; }
   ac /= res.cleared.length; ar /= res.cleared.length;
   const px = b.gx + ac * cell, py = b.gy + ar * cell;
@@ -8904,11 +8904,11 @@ function clearFeedback(res, cx, cy, prevHeat, turnId = UI.turnSeq) {
   if (banner) {
     const main = res.bonus ? 'Clear Spring!' : head || word + '!';
     const sub = res.bonus
-      ? 'Empty bonus +' + res.bonus + ' · ' + res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
+      ? res.G + (res.G > 1 ? ' groups' : ' group') + ' · ×' + mStr
       : (head ? res.G + ' groups · ' : '') + (head && word ? word + ' · ×' : '×') + mStr;
     addFx({ type: 'banner', turn: turnId, text: main, sub, level: Math.min(5, res.G + (S.heat >= 12 ? 1 : 0)), staticOnly: reducedMotion(), dur: reducedMotion() ? 900 : 1300 });
   }
-  if (res.tufaSweep) popup('8-Tufa Cleared! +' + res.tufaSweep, b.x + b.size / 2, b.y + b.size * 0.25, '#F7CF62', Math.max(14, Math.round(cell * 0.42)), { turn: turnId, ac: 4.5, ar: 2.25, sizeSpec: { mul: 0.42, min: 14 }, material: true, rise: false, delay: reducedMotion() ? 0 : 160, dur: reducedMotion() ? 900 : 1400 });
+  if (res.tufaSweep) popup('8-Tufa Cleared! +' + res.tufaSweep.toLocaleString('en-US'), b.x + b.size / 2, b.y + b.size * 0.25, '#F7CF62', Math.max(14, Math.round(cell * 0.42)), { turn: turnId, ac: 4.5, ar: 2.25, sizeSpec: { mul: 0.42, min: 14 }, material: true, rise: false, delay: reducedMotion() ? 0 : 160, dur: reducedMotion() ? 900 : 1400 });
   if (res.vents && !springsWin) popup(res.vents + (res.vents > 1 ? ' springs' : ' spring') + ' opened', cx, cy - cell * 1.1, '#9FF2E4', Math.max(12, Math.round(cell * 0.32)), { turn: turnId, ac: vAc, ar: vAr, sizeSpec: { mul: 0.32, min: 12 }, material: true, rise: false });
 }
 function bannerSize(level) { const b = LAY.board; return Math.min(b.size * 0.13, b.cell * (0.75 + level * 0.08)); }
@@ -9526,8 +9526,8 @@ function measureGain(f, b, aim, includeMeta = true, tight = false) {
   const detail = Math.max(big ? 14 : 12, Math.round(b.cell * (big ? 0.34 : 0.28)));
   const size = Math.max(tight ? (big ? 18 : 16) : (big ? 20 : 17), Math.round(b.cell * (tight ? (big ? 0.72 : 0.64) : (big ? 0.81 : 0.70))));
   const line = detail + (tight ? 1 : 3), pad = tight ? 4 : 8, fontD = '700 ' + detail + 'px ' + FONT_SANS;
-  const maxW = Math.max(76, b.size - (tight ? 16 : 24));
-  const parts = f.gain.map(([n, key]) => n + ' ' + ({
+  const maxW = Math.max(76, tight ? b.size - 16 : Math.min(b.size - 24, Math.floor(b.cell * 7 - 20)));
+  const parts = f.gain.map(([n, key]) => n.toLocaleString('en-US') + ' ' + ({
     placement: n === 1 ? 'tile' : 'tiles',
     groups: 'clear',
     'empty board bonus': 'empty bonus',
@@ -9549,6 +9549,7 @@ function measureGain(f, b, aim, includeMeta = true, tight = false) {
 // the opposite side of the board when a new footprint appears.
 function drawGain(f, b, q, aim, yOverride = null, now = performance.now(), gmOverride = null) {
   let m = gmOverride || measureGain(f, b, aim, true);
+  const minY = b.gy + 4, maxBot = b.y + b.size - 4;
   let y;
   if (aim) {
     let tTop = null, tBot = null;
@@ -9568,14 +9569,14 @@ function drawGain(f, b, q, aim, yOverride = null, now = performance.now(), gmOve
         tBot = tBot == null ? dBot : Math.max(tBot, dBot);
       }
     }
-    const topSpace = tTop != null ? Math.max(0, tTop - (b.y + 4)) : 0;
-    const botSpace = tBot != null ? Math.max(0, (b.y + b.size - 4) - tBot) : b.size;
+    const topSpace = tTop != null ? Math.max(0, tTop - minY) : 0;
+    const botSpace = tBot != null ? Math.max(0, maxBot - tBot) : (maxBot - minY);
     if (m.h > Math.max(topSpace, botSpace) - 2) m = measureGain(f, b, true, false);
     if (m.h > Math.max(topSpace, botSpace) - 2) m = measureGain(f, b, true, false, true);
     const bottom = tTop == null || botSpace >= topSpace;
-    y = bottom ? Math.max(b.y + 4, b.y + b.size - m.h - 4) : b.y + 4;
+    y = bottom ? Math.max(minY, maxBot - m.h) : minY;
   } else {
-    y = yOverride != null ? yOverride : Math.max(b.y + 4, Math.min(b.y + b.size - m.h - 4, f.y - m.h / 2));
+    y = yOverride != null ? yOverride : Math.max(minY, Math.min(maxBot - m.h, f.y - m.h / 2));
   }
   const cx = b.x + b.size / 2, topPad = Math.round((m.pad || 8) / 2);
   ctx.save(); ctx.globalAlpha = clamp01((1 - q) * 5);
@@ -9609,7 +9610,7 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
     const { f, Q } = otherPopups[i];
     const still = red || !!f.staticOnly;
     const rawY = f.y - (still || f.rise === false ? 0 : cell * 0.7 * easeOut(Q));
-    const y = Math.max(b.y + f.size / 2 + 4, Math.min(b.y + b.size - f.size / 2 - 4, rawY));
+    const y = Math.max(b.gy + f.size / 2 + 4, Math.min(b.y + b.size - f.size / 2 - 4, rawY));
     const sc = still ? 1 : (Q < 0.18 ? easeBack(Q / 0.18) : 1);
     ctx.save(); ctx.globalAlpha = Q < 0.7 ? 1 : 1 - (Q - 0.7) / 0.3;
     ctx.translate(f.x, y); ctx.scale(sc, sc);
@@ -9623,7 +9624,7 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
   } else {
     // Coordinate non-overlapping vertical layout for material callouts, banner (+ unscaled/wrapped subtitle pill), and reconciled gain card (W2-S5-10)
     const stack = [];
-    const maxW = Math.max(76, b.size - 24);
+    const maxW = Math.max(76, Math.min(b.size - 24, Math.floor(b.cell * 7 - 20)));
     for (let i = 0; i < matItems.length; i++) {
       const { f, Q } = matItems[i];
       const mSize = Math.max(big ? 14 : 12, Math.round(cell * (big ? 0.38 : 0.32)));
@@ -9659,7 +9660,7 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
     } else if (stack.length) {
       let gap = Math.max(4, Math.round(b.size * 0.022));
       let totalH = stack.reduce((s, bl) => s + bl.h, 0) + gap * (stack.length - 1);
-      const availH = b.size - 8;
+      const topY = b.gy + 4, availH = (b.y + b.size - 4) - topY;
       if (totalH > availH) {
         gap = 3;
         totalH = stack.reduce((s, bl) => s + bl.h, 0) + gap * (stack.length - 1);
@@ -9704,7 +9705,7 @@ function drawOverlayFx(now) { // popups and banners above everything on the boar
           totalH = stack.reduce((s, bl) => s + bl.h, 0) + gap * (stack.length - 1);
         }
       }
-      let curY = Math.max(b.y + 4, Math.min(b.y + b.size - 4 - totalH, b.y + (b.size - totalH) * 0.46));
+      let curY = Math.max(topY, Math.min(b.y + b.size - 4 - totalH, topY + (availH - totalH) * 0.46));
       for (let i = 0; i < stack.length; i++) {
         const bl = stack[i];
         if (bl.kind === 'mat') {

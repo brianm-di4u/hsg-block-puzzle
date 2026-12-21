@@ -300,7 +300,7 @@ export const tests = [
           t.equal(ovSw2.fxSummary.filter(f => /8-Tufa Cleared!/.test(f.text)).length, 1, 'Daily sweep popup appears once');
           t.equal(ovSw2.rectCollisions.length, 0, `daily crossing+sweep 0 collisions (big=${big}, red=${red}): ${JSON.stringify(ovSw2.rectCollisions)}`);
           t.equal(ovSw2.outOfBoard.length, 0, `daily crossing+sweep in-bounds`);
-          for (const fc of ovSw2.fillTextCalls.filter(c => c.text !== 'Clear Spring!' && c.text !== '+1131')) {
+          for (const fc of ovSw2.fillTextCalls.filter(c => c.text !== 'Clear Spring!' && c.text !== '+1,131')) {
             t.expect(fc.effSize >= (big ? 14 : 12), `daily sweep detail "${fc.text}" size ${fc.effSize} >= ${big ? 14 : 12}`);
             t.expect(!fc.squished, `daily sweep detail "${fc.text}" un-squished`);
           }
