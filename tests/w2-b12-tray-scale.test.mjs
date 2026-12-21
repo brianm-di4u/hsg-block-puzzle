@@ -186,11 +186,11 @@ export const tests = [
       const cdp = await p.context().newCDPSession(p);
       const touch = (type, pt) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pt ? [{ x: pt[0], y: pt[1], id: 11 }] : [] });
       try {
-        // 1. Warned [i5v, o1, o4] on alternating board with large text at 863x256 (right & left tray, 21px bottom inset) AND 320x480+20 bottom inset!
+        // 1. Warned [i5v, o1, o4] on alternating board with large text at 863x256 (right & left tray, 21px bottom inset; W6-S4-04 3-column shelf keeps >=14px/cell above pill) AND 320x480+20 bottom inset!
         const warnCases = [
-          { w: 863, h: 256, side: 'right', ins: '0px 0px 21px 0px', expectSide: true, shot: 's203-warn-863x256-right' },
-          { w: 863, h: 256, side: 'left', ins: '0px 0px 21px 0px', expectSide: true, shot: 's203-warn-863x256-left' },
-          { w: 320, h: 480, side: 'right', ins: '0px 0px 20px 0px', expectSide: false, shot: 's203-warn-320x480-inset' },
+          { w: 863, h: 256, side: 'right', ins: '0px 0px 21px 0px', expectSide: false, minPitch: 14.0, shot: 's203-warn-863x256-right' },
+          { w: 863, h: 256, side: 'left', ins: '0px 0px 21px 0px', expectSide: false, minPitch: 14.0, shot: 's203-warn-863x256-left' },
+          { w: 320, h: 480, side: 'right', ins: '0px 0px 20px 0px', expectSide: false, minPitch: 5.0, shot: 's203-warn-320x480-inset' },
         ];
         for (const cfg of warnCases) {
           await setVp(p, cfg.w, cfg.h);
@@ -234,7 +234,8 @@ export const tests = [
           if (cfg.expectSide) {
             t.expect(m.s0 >= 6.5, `${tag}: 5 vertical cells stay countable (>=6.5px each) beside warning lane (got ${m.s0}px)`);
           } else {
-            t.expect(m.s0 >= 5.0 && m.pieceBox[3] <= m.warnBox[1] + 0.5, `${tag}: 5 vertical cells sit clearly above warning pill (s=${m.s0}px)`);
+            const minP = cfg.minPitch || 5.0;
+            t.expect(m.s0 >= minP && m.pieceBox[3] <= m.warnBox[1] + 0.5, `${tag}: 5 vertical cells sit clearly above warning pill (>=${minP}px, got s=${m.s0}px)`);
           }
           t.expect(m.minSlot >= 44, `${tag}: all wells >= 44x44 (${m.minSlot})`);
 

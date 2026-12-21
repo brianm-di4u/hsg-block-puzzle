@@ -5496,20 +5496,28 @@ function computeLayout() {
     const centred = Math.round((W-size)/2);
     const bx = left ? Math.min(centred,hi-reserve-size) : Math.max(centred,lo+reserve);
     const by = Math.round(top+(availH-size)/2);
-    const trayW = Math.min(250,(left ? bx-lo : hi-bx-size)-gap);
+    const maxTrayW = (left ? bx - lo : hi - bx - size) - gap;
     L.board = { x: bx, y: by, size };
     const slotSpan = sideCaption ? size - 28 : size;
     const slotGap = Math.max(0, Math.min(compact ? 6 : 10, (slotSpan - 132) / 2));
     const th = (slotSpan - 2 * slotGap) / 3;
+    // Ultra-short landscape (W6-S4-04): switch to a 3-column horizontal shelf when a vertical stack crushes 4- and 5-cell pieces below 14 px/cell.
+    const trayRow = th < 76 && maxTrayW >= 144;
+    const trayW = Math.min(trayRow ? 280 : 250, maxTrayW);
+    const trayX = left ? bx - gap - trayW : bx + size + gap;
+    L.trayRow = trayRow;
     // The tray can sit on the left and the thermometer (or Trail queue) on the right, for left-handed play (S2-11).
-    L.slots = [0, 1, 2].map(k => ({
-      x: left ? bx - gap - trayW : bx + size + gap,
-      y: by + k * (th + slotGap), w: trayW, h: th,
-    }));
+    if (trayRow) {
+      const colGap = Math.max(0, Math.min(8, Math.floor((trayW - 132) / 2)));
+      const tw = (trayW - 2 * colGap) / 3;
+      L.slots = [0, 1, 2].map(k => ({ x: trayX + k * (tw + colGap), y: by, w: tw, h: slotSpan }));
+    } else {
+      L.slots = [0, 1, 2].map(k => ({ x: trayX, y: by + k * (th + slotGap), w: trayW, h: th }));
+    }
     L.info = { ...I, x:left ? bx+size+infoGap : bx-infoGap-I.w, y:by };
     const railW = Math.min(300,(left ? hi-L.info.x-I.w : L.info.x-lo)-10);
     L.rail = { x:INS.l+(left ? hi-railW : lo), w:railW };
-    L.cap = sideCaption ? { x: L.slots[0].x, y: by + size - 23, w: trayW, h: 23, side:true }
+    L.cap = sideCaption ? { x: trayX, y: by + size - 23, w: trayW, h: 23, side:true }
       : { x: bx, y: by + size + 8, w: size, h: capH - 8,
         minX:INS.l+(left ? lo : L.info.x), maxX:INS.l+(left ? L.info.x+I.w : hi) };
   } else {
@@ -5903,7 +5911,7 @@ function resize(force = false) {
   const nextLay = computeLayout();
   const laySig = [VW, VH, DPR, INS.l, INS.r, INS.b, nextLay.hud, nextLay.land ? 1 : 0, nextLay.board.x, nextLay.board.y, nextLay.board.size,
     nextLay.slots[0].x, nextLay.slots[0].y, nextLay.slots[0].w, nextLay.slots[0].h, nextLay.info.x, nextLay.info.y, nextLay.info.w, nextLay.info.h,
-    nextLay.cap ? nextLay.cap.h : 0, nextLay.trayScale.toFixed(2), SAVE.settings.bigText ? 1 : 0, SAVE.settings.traySide === 'left' ? 1 : 0, edgeGuard()].join('|');
+    nextLay.cap ? nextLay.cap.h : 0, nextLay.trayRow ? 1 : 0, nextLay.trayScale.toFixed(2), SAVE.settings.bigText ? 1 : 0, SAVE.settings.traySide === 'left' ? 1 : 0, edgeGuard()].join('|');
   if (!force && laySig === lastLaySig && LAY) return;
   lastLaySig = laySig;
   if (LAY && (LAY.board.size !== nextLay.board.size || LAY.board.x !== nextLay.board.x || LAY.board.y !== nextLay.board.y || LAY.board.gx !== nextLay.board.gx || LAY.board.gy !== nextLay.board.gy || LAY.land !== nextLay.land)) {
@@ -7560,7 +7568,7 @@ function slotReserve(k) {
     return w && w.side ? 0 : pillH + 4;
   }
   if (!fs.doomed) return 0;
-  if (!LAY.land) return pillH + 4;
+  if (!LAY.land || LAY.trayRow) return pillH + 4;
   let lastOcc = -1;
   for (let i = 0; i < 3; i++) if (S.tray[i]) lastOcc = i;
   return k === lastOcc ? pillH + 4 : 0;
@@ -7593,7 +7601,7 @@ function slotPieceGeom(k, reserveBottom = slotReserve(k)) {
     }
     const big = !!(SAVE && SAVE.settings && SAVE.settings.bigText);
     const warning = (sl.h < 65 ? 18 : big ? 23 : 20) + 4;
-    const padX = LAY.land && LAY.short ? Math.max(LAY.trayPad, 16) : LAY.trayPad;
+    const padX = LAY.land && LAY.short && !LAY.trayRow ? Math.max(LAY.trayPad, 16) : LAY.trayPad;
     const padY = sl.h < 65 ? 6 : 10;
     const s = Math.min(LAY.trayScale, (sl.w - padX) / cols, Math.max(20, sl.h - warning - padY) / rows);
     return { s, x: sl.x + (sl.w - p.wd * s) / 2, y: sl.y + (availH - p.h * s) / 2 };
@@ -7873,7 +7881,7 @@ function drawTray(now) {
         if (!lw) lw = measureW('700 12px ' + FONT_SANS, label);
         return { label, fs, lw };
       };
-      if (!LAY.land) {
+      if (!LAY.land || LAY.trayRow) {
         const leftX = LAY.slots[0].x + 3, rightX = LAY.slots[2].x + LAY.slots[2].w - 3, spanW = rightX - leftX;
         const sl0 = LAY.slots[occ[0]], slN = LAY.slots[occ[occ.length - 1]];
         const pillH = sl0.h < 65 ? 18 : big ? 23 : 20;
@@ -16648,7 +16656,7 @@ window.__game = {
   audioRender(name, seconds, wantWav, opt) { return audioRender(name, seconds, wantWav, opt); },
   getLevels() { return LEVELS; },
   pieces() { return PIECES; },
-  layout() { return { board: LAY.board, slots: LAY.slots, info: LAY.info, land: LAY.land, trayScale: LAY.trayScale }; },
+  layout() { return { board: LAY.board, slots: LAY.slots, info: LAY.info, land: LAY.land, trayRow: !!LAY.trayRow, trayScale: LAY.trayScale }; },
   // Android Back guard (see armBackGuard). {android:true|false} turns the Android behaviour (the guard and the edge insets) on or off for tests.
   backGuard(o) {
     if (o && typeof o.android === 'boolean') { BG.android = o.android; document.documentElement.classList.toggle('android', o.android); if (!o.android) disarmBackGuard(); resize(true); }
