@@ -163,7 +163,10 @@ export const tests = [
       const shown = await text(t, '#toast');
       const full = t.viewport === 'desktop' ? shown : await t.page.getAttribute('#toast', 'aria-label');
       t.expect(/postcard/i.test(shown) && full.includes('Postcard added to Fact cards.'), 'the arrival toast mentions it: ' + shown);
-      t.equal((await readSave(t)).eraMax, 1, 'saved');
+      // W6-S1-01: eraMax stays deferred while the crossing placement is still within undo reach, then commits once past undo reach.
+      t.equal((await readSave(t)).eraMax, 0, 'deferred while crossing move is still undoable');
+      await t.game('act', 'place', 1, 0, 1);
+      t.equal((await readSave(t)).eraMax, 1, 'saved once past undo reach');
       await t.game('scene', 'cards');
       c = await cards();
       t.equal(c.open, [true, true, false, false, false, false, false], 'Frontier Springs is open now');

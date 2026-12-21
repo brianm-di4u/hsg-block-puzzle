@@ -1548,11 +1548,177 @@ const HEAT_SLOW_BELOW = 6, HEAT_SLOW_DRY = 2, HEAT_CHAIN_BELOW = 8;
 const HEAT_SPRINGS_SLOW_BELOW = 0, HEAT_SPRINGS_COOL_AT = 6;
 function heatMult(heat) { return 1 + heat * 0.25; }
 function tempF(heat) { return Math.round(60 + heat * 83 / 12); }
-// Era postcards (S4-17 / W6-S1-01 / CD-WF1-04): Classic exclusively owns the 7-era climb & Era Postcards.
+// Era postcards (S4-17 / W6-S1-01 / CD-WF1-04 / CD-WF6-13): Classic exclusively owns the 7-era climb & Era Postcards.
+// Mid-run eraMax and placement achievements stay deferred on S.undoStack entries while within undo reach and commit monotonically past undo reach.
 function eraReached() {
   const b = SAVE.best, diff = Object.values(b.diff || {}).map(d => (d && d.classic) || 0);
   const top = Math.max(b.classic || 0, ...diff, 0);
   return Math.max(SAVE.eraMax, eraFor(top));
+}
+function snapCanBeUndone(idx, g = S) {
+  if (!g || !Array.isArray(g.undoStack) || idx < 0 || idx >= g.undoStack.length) return false;
+  if (g.over && g.won) return false;
+  if (g.mode === 'trail') return true;
+  const d = g.undoStack.length - idx;
+  const left = Math.max(0, g.undoLeft | 0);
+  if (d <= left) return true;
+  if (!g.over) {
+    const refill = g.mode === 'daily' ? 1 : Math.max(0, SAVE.settings.undo | 0);
+    const remTray = Array.isArray(g.tray) ? g.tray.filter(Boolean).length : 0;
+    if (remTray > 0 && d + remTray <= Math.min(3, refill)) return true;
+  }
+  return false;
+}
+function pendingEraMax(g = S) {
+  let max = 0;
+  if (g && Array.isArray(g.undoStack)) {
+    for (let i = 0; i < g.undoStack.length; i++) {
+      const snap = g.undoStack[i];
+      if (!snap || (snap._pendingEpoch != null && snap._pendingEpoch !== SAVE_EPOCH)) continue;
+      const m = snap._pendingEraMax | 0;
+      if (m > max) max = m;
+    }
+  }
+  return max;
+}
+function effectiveEraReached(g = S) {
+  return Math.max(eraReached(), pendingEraMax(g));
+}
+function previewingPendingOver() {
+  return !!(S && S.over && (S.scene === 'over' || (S.scene === 'cards' && UI.returnTo === 'over')));
+}
+function effectiveEraReachedForView() {
+  return previewingPendingOver() ? effectiveEraReached(S) : eraReached();
+}
+function hasPendingAch(id, g = S) {
+  if (!g || !Array.isArray(g.undoStack)) return false;
+  for (let i = 0; i < g.undoStack.length; i++) {
+    const snap = g.undoStack[i];
+    if (!snap || (snap._pendingEpoch != null && snap._pendingEpoch !== SAVE_EPOCH)) continue;
+    const list = snap._pendingAch;
+    if (Array.isArray(list) && list.some(x => x && x.id === id)) return true;
+  }
+  return false;
+}
+function serializePendingAch(g = S) {
+  const out = [];
+  if (!g || !Array.isArray(g.undoStack)) return out;
+  for (let i = 0; i < g.undoStack.length; i++) {
+    const snap = g.undoStack[i];
+    if (!snap || (snap._pendingEpoch != null && snap._pendingEpoch !== SAVE_EPOCH)) continue;
+    const list = snap._pendingAch;
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (item && typeof item.id === 'string' && Number.isInteger(item.placed)) {
+        out.push({ id: item.id, date: item.date || todayStr(), placed: item.placed });
+      }
+    }
+  }
+  return out;
+}
+function flushTurnUnlocks(entries) {
+  if (!Array.isArray(entries) || !entries.length) return false;
+  let dirtySave = false;
+  const addedAch = [];
+  for (const snap of entries) {
+    if (!snap || typeof snap !== 'object') continue;
+    const stale = snap._pendingEpoch != null && snap._pendingEpoch !== SAVE_EPOCH;
+    const pe = snap._pendingEraMax | 0;
+    if (pe > 0) {
+      if (!stale && pe > SAVE.eraMax) { SAVE.eraMax = pe; dirtySave = true; }
+      delete snap._pendingEraMax;
+    }
+    if (snap._pendingEras) delete snap._pendingEras;
+    if (Array.isArray(snap._pendingAch) && snap._pendingAch.length) {
+      if (!stale) {
+        for (const item of snap._pendingAch) {
+          if (item && item.id && !SAVE.ach[item.id]) {
+            SAVE.ach[item.id] = item.date || todayStr();
+            addedAch.push(item);
+            dirtySave = true;
+          }
+        }
+      }
+      delete snap._pendingAch;
+    }
+    delete snap._pendingEpoch;
+  }
+  if (!dirtySave) return false;
+  const res = persistDetail('none');
+  if (res && res.ok && res.delta && Array.isArray(res.delta.remoteAch) && res.delta.remoteAch.length && addedAch.length) {
+    for (const item of addedAch) {
+      if (res.delta.remoteAch.includes(item.id) && UI.earned) {
+        const idx = UI.earned.indexOf(item.name);
+        if (idx >= 0) UI.earned.splice(idx, 1);
+      }
+    }
+  }
+  return true;
+}
+function flushUnreachableTurnUnlocks(forceAll = false, g = S) {
+  if (!g || !Array.isArray(g.undoStack) || !g.undoStack.length) return false;
+  const toFlush = [];
+  for (let i = 0; i < g.undoStack.length; i++) {
+    const snap = g.undoStack[i];
+    if (!snap) continue;
+    const hasPending = (snap._pendingEraMax | 0) > 0 || (Array.isArray(snap._pendingAch) && snap._pendingAch.length > 0);
+    if (!hasPending) continue;
+    if (forceAll || !snapCanBeUndone(i, g)) toFlush.push(snap);
+  }
+  return toFlush.length ? flushTurnUnlocks(toFlush) : false;
+}
+function restorePendingTurnUnlocks(g, rawPendingAch) {
+  if (!g) return;
+  let dirtySave = false;
+  if (g.mode === 'classic') {
+    const baseEra = eraReached();
+    let maxPending = baseEra;
+    const stack = Array.isArray(g.undoStack) ? g.undoStack : [];
+    for (let i = 0; i < stack.length; i++) {
+      const prevE = stack[i].era | 0;
+      const nextE = i + 1 < stack.length ? (stack[i + 1].era | 0) : (g.era | 0);
+      if (nextE > Math.max(maxPending, prevE)) {
+        if (snapCanBeUndone(i, g)) {
+          stack[i]._pendingEpoch = SAVE_EPOCH;
+          stack[i]._pendingEraMax = nextE;
+          const list = [];
+          for (let k = Math.max(maxPending, prevE) + 1; k <= nextE && k < ERAS.length; k++) list.push(k);
+          if (list.length) stack[i]._pendingEras = list;
+        } else if (nextE > SAVE.eraMax) {
+          SAVE.eraMax = nextE;
+          dirtySave = true;
+        }
+        maxPending = Math.max(maxPending, nextE);
+      }
+    }
+    if ((g.era | 0) > maxPending && (g.era | 0) > SAVE.eraMax) {
+      SAVE.eraMax = g.era | 0;
+      dirtySave = true;
+    }
+  }
+  if (Array.isArray(rawPendingAch) && rawPendingAch.length) {
+    const stack = Array.isArray(g.undoStack) ? g.undoStack : [];
+    for (const raw of rawPendingAch) {
+      if (!raw || typeof raw.id !== 'string' || !Number.isInteger(raw.placed)) continue;
+      const goal = GOALS.find(x => x[0] === raw.id);
+      if (!goal || SAVE.ach[raw.id]) continue;
+      const date = typeof raw.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.date) ? raw.date : todayStr();
+      let attached = false;
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if ((stack[i].placed | 0) === raw.placed - 1 && snapCanBeUndone(i, g)) {
+          stack[i]._pendingEpoch = SAVE_EPOCH;
+          (stack[i]._pendingAch = stack[i]._pendingAch || []).push({ id: goal[0], name: goal[1], date, placed: raw.placed });
+          attached = true;
+          break;
+        }
+      }
+      if (!attached && !SAVE.ach[goal[0]]) {
+        SAVE.ach[goal[0]] = date;
+        dirtySave = true;
+      }
+    }
+  }
+  if (dirtySave) persistDetail('none');
 }
 function hintOnce(id) {   // true the first time only, and never for a save that predates the hints
   const h = SAVE.hints;
@@ -1560,13 +1726,22 @@ function hintOnce(id) {   // true the first time only, and never for a save that
   h[id] = true; persist(); return true;
 }
 function dayLabel(iso) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
-function claimEras(e, prevEra = 0) {
-  const prevOwned = Math.max(eraReached(), prevEra | 0);
+function claimEras(e, prevEra = 0, turnSnap = null) {
+  const prevOwned = Math.max(effectiveEraReached(), prevEra | 0);
   const earned = [];
   if (e > prevOwned) {
     for (let i = prevOwned + 1; i <= e && i < ERAS.length; i++) earned.push(i);
   }
-  if (e > SAVE.eraMax) { SAVE.eraMax = e; persist(); }
+  const snapIdx = turnSnap && Array.isArray(S.undoStack) ? S.undoStack.lastIndexOf(turnSnap) : -1;
+  const defer = snapIdx >= 0 && snapCanBeUndone(snapIdx, S);
+  if (defer) {
+    turnSnap._pendingEpoch = SAVE_EPOCH;
+    if (e > effectiveEraReached()) turnSnap._pendingEraMax = e;
+    if (earned.length) turnSnap._pendingEras = earned.slice();
+  } else if (e > SAVE.eraMax) {
+    SAVE.eraMax = e;
+    persist();
+  }
   return earned;
 }
 function noteEra(e) {
@@ -2464,7 +2639,8 @@ const RESUME_VERSION = 1;
 const SAVE_STORE = createSaveStore({ getItem: () => localStorage.getItem(STORE_KEY), setItem: raw => localStorage.setItem(STORE_KEY, raw) }, defaultSave,
   nextRevision, { save: 1, resume: RESUME_VERSION });
 let SAVE = SAVE_STORE.value;
-function loadSave() { SAVE = SAVE_STORE.load(); }
+let SAVE_EPOCH = 0;
+function loadSave() { SAVE = SAVE_STORE.load(); SAVE_EPOCH++; }
 function hasPlayableMove(board, tray) {
   return Array.isArray(tray) && tray.some(t => t && fitsAnywhere(board, t.id));
 }
@@ -2813,6 +2989,8 @@ function saveRun(replace = null) {
     if (!S.ledger || !S.ledger.id) S.ledger = normalizeLedger(S.ledger);
     const state = snapshot();
     state.undoStack = mode === 'trail' ? S.undoStack.slice(-60).map(compactTrailSnap) : scoredHistory(S.undoStack, S);
+    const pendingAch = serializePendingAch(S);
+    if (pendingAch.length) state.pendingAch = pendingAch;
     const rev = nextRevision();
     store[mode] = { key: runKey(mode, S.level, S.daily), rev, updatedAt: Date.now(), state };
     localStorage.setItem(RUN_KEY, JSON.stringify(store));
@@ -10469,6 +10647,7 @@ function clearSuspendedNotices() {
 }
 
 function newGame(opts = {}) {
+  if (S && S.over) flushUnreachableTurnUnlocks(true);
   cancelDrag({ animate: false });
   cancelEndCues();
   cancelTurnTimers();
@@ -10507,6 +10686,8 @@ function newGame(opts = {}) {
     }
     g.ledger = normalizeLedger(kept.ledger, legacyRunId(kept));
     g.undoStack = mode === 'trail' ? expandTrailStack(g, rawStack) : restoreScoredHistory(g, rawStack);
+    delete g.pendingAch;
+    restorePendingTurnUnlocks(g, kept.pendingAch);
     RUN_ACK[mode] = runToken(keptEntry);
     RUN_WARNED[mode] = false;
   } else {
@@ -10707,7 +10888,7 @@ function boardSummary() {
   return parts.join(' ');
 }
 function snapshot() {
-  const { scene, undoStack, provBest, ...rest } = S;
+  const { scene, undoStack, provBest, pendingAch, pendingEnd, ...rest } = S;
   return JSON.parse(JSON.stringify(rest));
 }
 const CLEAR_RUN = new WeakMap();   // clearing placements in a row in this game (an undo or a new game starts a new count)
@@ -10728,8 +10909,12 @@ function doPlace(slot, r, c) {
   S.undoStack.push(snap);
   UI.hint = null;
   clearHintExpireTimer();
-  if (S.undoStack.length > (S.mode === 'trail' ? 60 : 3)) S.undoStack.shift();
+  if (S.undoStack.length > (S.mode === 'trail' ? 60 : 3)) {
+    const dropped = S.undoStack.shift();
+    flushTurnUnlocks([dropped]);
+  }
   if (res.newRound && S.mode !== 'trail' && S.round > (S.refilledRound || 1)) { S.undoLeft = S.mode === 'daily' ? 1 : SAVE.settings.undo; S.refilledRound = S.round; S.undoSpent = false; }
+  flushUnreachableTurnUnlocks(false);
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.cur = null; UI.inviteSlot = -1; UI.touchTapCount = 0; clearModePulse();
   const b = LAY.board, cell = b.cell;
   const pn = PIECES[res.id];
@@ -10810,7 +10995,7 @@ function doPlace(slot, r, c) {
   if (S.mode === 'classic') {
     S.era = nextEra;
     if (S.era !== prevEra) {
-      const e = ERAS[S.era], earnedIdx = claimEras(S.era, prevEra);
+      const e = ERAS[S.era], earnedIdx = claimEras(S.era, prevEra, snap);
       const earnedEras = earnedIdx.map(i => ERAS[i]);
       if (earnedEras.length) UI.freshViewed = false;
       for (const er of earnedEras) {
@@ -10861,7 +11046,8 @@ function doPlace(slot, r, c) {
     scheduleWarn(res.G ? 620 : 160, turnId, AU.runToken, deadNow > deadBefore, newlyDoomed);
   }
   if (S.mode !== 'trail' && !res.G && S.heat < snap.heat && hintOnce('cool')) toast('The water cooled', 'A piece that clears nothing cools the water, and cooler water scores less. Clear a group to heat it up.', 5000);
-  goalsOnPlace(res, turnId);
+  goalsOnPlace(res, turnId, snap);
+  flushUnreachableTurnUnlocks(false);
   let msg = 'Placed. ';
   if (res.G) msg += 'Cleared ' + res.G + (res.G > 1 ? ' groups. ' : ' group. ');
   if (S.mode === 'trail') msg += goalText() + '. ';
@@ -10912,6 +11098,8 @@ function saveResume() {
     if (!S.ledger || !S.ledger.id) S.ledger = normalizeLedger(S.ledger);
     SAVE.resume = snapshot();
     SAVE.resume.undoStack = scoredHistory(S.undoStack, S);
+    const pendingAch = serializePendingAch(S);
+    if (pendingAch.length) SAVE.resume.pendingAch = pendingAch;
     SAVE.resume.updatedAt = Date.now();
     return persist('update');
   } else if (RUN_MODES.includes(S.mode)) {
@@ -11049,6 +11237,33 @@ function doUndo() {
   syncPortalControls();
   const prevHeat = S.heat;
   const snap = S.undoStack.pop();
+  const undoneEras = Array.isArray(snap._pendingEras) ? snap._pendingEras.slice() : [];
+  const undoneAch = Array.isArray(snap._pendingAch) ? snap._pendingAch.slice() : [];
+  delete snap._pendingEraMax;
+  delete snap._pendingEras;
+  delete snap._pendingAch;
+  delete snap._pendingEpoch;
+  if (undoneEras.length) {
+    for (const idx of undoneEras) {
+      const er = ERAS[idx];
+      if (!er) continue;
+      if (Array.isArray(UI.newEras)) {
+        const pos = UI.newEras.indexOf(er.name);
+        if (pos >= 0) UI.newEras.splice(pos, 1);
+      }
+      UI.freshCards.delete('era:' + er.id);
+    }
+  }
+  if (undoneAch.length) {
+    for (const item of undoneAch) {
+      if (!item) continue;
+      if (Array.isArray(UI.earned)) {
+        const pos = UI.earned.indexOf(item.name);
+        if (pos >= 0) UI.earned.splice(pos, 1);
+      }
+      announcedGoals.delete(item.id);
+    }
+  }
   const mv = snap._move || null;
   delete snap._move;
   delete snap._turnId;
@@ -11086,6 +11301,7 @@ function doUndo() {
     const was = trailStars(used), now = trailStars(used + 1);
     if (now < was) toast('Undo used', 'This puzzle is now worth ' + now + (now === 1 ? ' star.' : ' stars.'), 2500);
   }
+  flushUnreachableTurnUnlocks(false);
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.pausedAt = null; UI.lastInput = performance.now(); FX.length = 0; WATER.clear();
   if (mv && !reducedMotion() && S.tray[mv.slot] && LAY && LAY.board) { // non-blocking 160 ms reverse flight back to slot (wf-4 §1E)
     const b = LAY.board, cell = b.cell;
@@ -11174,10 +11390,22 @@ function presentEarnedGoal(g, at = 0, quiet = false) {
   }
   if (!quiet) sfx('ach', at > 0 ? { at, turnGroup: UI.turnSeq } : { turnGroup: UI.turnSeq });
 }
-function earn(id, at = 0, staged = false, quiet = false, target = SAVE, present = true) {
+function earn(id, at = 0, staged = false, quiet = false, target = SAVE, present = true, turnSnap = null) {
   if (target.ach[id]) return false;
   const g = GOALS.find(x => x[0] === id);
   if (!g) return false;
+  if (target === SAVE && !staged && turnSnap) {
+    const snapIdx = Array.isArray(S.undoStack) ? S.undoStack.lastIndexOf(turnSnap) : -1;
+    if (snapIdx >= 0 && snapCanBeUndone(snapIdx, S)) {
+      if (hasPendingAch(id, S)) return false;
+      SAVE_STORE.refreshAwards();
+      if (SAVE.ach[id]) return false;
+      turnSnap._pendingEpoch = SAVE_EPOCH;
+      (turnSnap._pendingAch = turnSnap._pendingAch || []).push({ id, name: g[1], date: todayStr(), placed: S.placed });
+      if (present) presentEarnedGoal(g, at, quiet);
+      return true;
+    }
+  }
   target.ach[id] = todayStr();
   if (target !== SAVE) return true;
   if (!staged) {
@@ -11187,17 +11415,17 @@ function earn(id, at = 0, staged = false, quiet = false, target = SAVE, present 
   if (present) presentEarnedGoal(g, at, quiet);
   return true;
 }
-function goalsOnPlace(res, turnId = UI.turnSeq) {
+function goalsOnPlace(res, turnId = UI.turnSeq, turnSnap = null) {
   let earned = 0;
-  if (res.G >= 1 && earn('first-soak', 0.48, false, true)) earned++;
+  if (res.G >= 1 && earn('first-soak', 0.48, false, true, SAVE, true, turnSnap)) earned++;
   if (S.mode !== 'trail') {
-    if (res.G >= 4 && earn('four-at-once', 0.48, false, true)) earned++;
-    if (S.heat >= 12 && earn('boiling', 0.48, false, true)) earned++;
-    if (res.bonus && earn('clear-spring', 0.48, false, true)) earned++;
+    if (res.G >= 4 && earn('four-at-once', 0.48, false, true, SAVE, true, turnSnap)) earned++;
+    if (S.heat >= 12 && earn('boiling', 0.48, false, true, SAVE, true, turnSnap)) earned++;
+    if (res.bonus && earn('clear-spring', 0.48, false, true, SAVE, true, turnSnap)) earned++;
   }
   if (S.mode === 'classic') {
-    if (S.era >= 2 && earn('gilded-spa', 0.48, false, true)) earned++;
-    if (S.era >= 6 && earn('modern-spa-city', 0.48, false, true)) earned++;
+    if (S.era >= 2 && earn('gilded-spa', 0.48, false, true, SAVE, true, turnSnap)) earned++;
+    if (S.era >= 6 && earn('modern-spa-city', 0.48, false, true, SAVE, true, turnSnap)) earned++;
   }
   if (earned > 0) {
     if (S.over) UI.endGoalsEarned = (UI.endGoalsEarned || 0) + earned;
@@ -11420,6 +11648,7 @@ function endGame(res) {
   UI.resultId = nextRevision(); UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endStartedAt = performance.now();
   const memBefore = { ach: { ...SAVE.ach }, lines: SAVE.stats.lines, boiled: SAVE.goals.boiled, longest: dailyLongest() };
   if (RUN_MODES.includes(S.mode)) clearRun(S.mode, runKey(S.mode, S.level, S.daily));
+  flushUnreachableTurnUnlocks(S.won || !undoAvail());
   if (S.won) S.undoStack = [];
   const st = SAVE.stats;
   // Incremental per-run ledger preserved across Post-Loss Undo (W6-S3-06, CD-WF6-03, S6-05):
@@ -11623,7 +11852,7 @@ function fillOver(silent = false) {
     }
     const heroIdx = Math.max(0, ERAS.findIndex(e => e.id === curEraId));
     const heroEra = ERAS[heroIdx] || ERAS[0];
-    const heroPreview = heroIdx > eraReached();
+    const heroPreview = heroIdx > effectiveEraReachedForView();
     hero.dataset.era = String(heroIdx);
     hero.dataset.preview = heroPreview ? '1' : '';
     const tagTxt = $('ov-hero-txt');
@@ -11704,10 +11933,11 @@ function fillOver(silent = false) {
     if (S.mode === 'springs') rows.unshift(['Springs opened', won ? '47 / 47' : spCount + ' / 47 (' + spRem + ' left)']);
     const anchor = rows.findIndex(r => r[0] === 'Era reached' || r[0] === 'Act reached' || r[0] === 'Era of the Day');
     const at = anchor >= 0 ? anchor + 1 : rows.length;
+    const ptsLabel = n => n.toLocaleString('en-US') + (n === 1 ? ' point' : ' points');
     const nextEraObj = S.mode === 'classic' ? ERAS[eraFor(S.score) + 1] : null;
-    if (S.mode === 'classic' && !won && nextEraObj) rows.splice(at, 0, ['To ' + nextEraObj.name, Math.max(0, nextEraObj.at - S.score).toLocaleString('en-US') + ' points']);
+    if (S.mode === 'classic' && !won && nextEraObj) rows.splice(at, 0, ['To ' + nextEraObj.name, ptsLabel(Math.max(0, nextEraObj.at - S.score))]);
     const prev = UI.prevBest | 0;
-    if (prev > 0) rows.splice(at, 0, UI.newBest ? ['Best beaten by', (S.score - prev).toLocaleString('en-US') + ' points'] : ['Short of best by', (prev - S.score).toLocaleString('en-US') + ' points']);
+    if (prev > 0) rows.splice(at, 0, UI.newBest ? ['Best beaten by', ptsLabel(S.score - prev)] : ['Short of best by', ptsLabel(prev - S.score)]);
     const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
     if (pp + pc + pb === S.score && S.score > 0) {
       rows.splice(1, 0, ['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
@@ -12029,14 +12259,14 @@ function showWinTrail() {
 
 // 0-KB focus-trapped full-bleed Era Postcard Lightbox (CD-WF2-01, W6-S2-03, W1-S1-02)
 function lightboxEraList(extraIdx = -1) {
-  const max = eraReached(), out = [];
+  const max = effectiveEraReachedForView(), out = [];
   for (let k = 0; k <= max && k < ERAS.length; k++) out.push(k);
   if (extraIdx >= 0 && extraIdx < ERAS.length && !out.includes(extraIdx)) { out.push(extraIdx); out.sort((a, b) => a - b); }
   return out.length ? out : [0];
 }
 function lightboxStatus(k) {
   const e = ERAS[k] || ERAS[0];
-  const earnedMax = eraReached();
+  const earnedMax = effectiveEraReachedForView();
   const earnedCount = Math.min(ERAS.length, earnedMax + 1);
   const preview = k > earnedMax;
   if (preview) {
@@ -12964,6 +13194,9 @@ function showScene(name, restoreEl = null) {
   if (name !== 'game' && UI.drag) cancelDrag({ animate: false });
   if (name !== 'game') { UI.hoverSlot = -1; cv.style.cursor = ''; clearHintExpireTimer(); if (name === 'title' || name === 'over' || name === 'win') UI.hint = null; }
   const prev = S.scene;
+  if (S.over && ((prev === 'over' && name !== 'over' && name !== 'cards' && name !== 'game') || (prev === 'cards' && UI.returnTo === 'over' && name !== 'over' && name !== 'cards' && name !== 'game'))) {
+    flushUnreachableTurnUnlocks(true);
+  }
   if ((prev === 'cards' || prev === 'over') && name !== prev) {
     cancelThumbQueue();
     if (prev === 'cards' && name !== 'cards') evictBackdrops(ART.activeBackdrop, activeHoldBackdrop());
@@ -12974,7 +13207,7 @@ function showScene(name, restoreEl = null) {
     }
   }
   if (prev === 'cards' && name !== 'cards' && name !== 'over' && name !== 'win') {
-    UI.freshCards.clear();
+    clearViewedFreshCards();
     UI.freshViewed = false;
   } else if ((prev === 'over' || prev === 'win') && name !== 'over' && name !== 'win' && name !== 'cards' && UI.freshViewed) {
     UI.freshCards.clear();
@@ -13306,11 +13539,41 @@ function bestContinueRun() {
   return null;
 }
 const DIFF_LABEL = { relaxed: 'Relaxed', standard: 'Standard', master: 'Master' };
-function totalCardsUnlocked() {
+function totalCardsUnlocked(forView = false) {
   const places = LEVELS.filter(l => CARDS[l.id] && SAVE.trail.done.includes(l.id)).length;
-  const eras = eraReached() + 1;
+  const eras = (forView ? effectiveEraReachedForView() : eraReached()) + 1;
   const water = WATER_CARDS.filter(c => waterCardOpen(c)).length;
   return { places, eras, water, total: places + eras + water, max: LEVELS.filter(l => CARDS[l.id]).length + ERAS.length + WATER_CARDS.length };
+}
+function hasCommittedFreshCard() {
+  if (!UI.freshCards || !UI.freshCards.size) return false;
+  const maxEra = eraReached();
+  for (const id of UI.freshCards) {
+    if (id.startsWith('place:') && SAVE.trail.done.includes(id.slice(6))) return true;
+    if (id.startsWith('era:')) {
+      const idx = ERAS.findIndex(e => e.id === id.slice(4));
+      if (idx >= 0 && idx <= maxEra) return true;
+    }
+    if (id.startsWith('water:')) {
+      const wc = WATER_CARDS.find(c => c.id === id.slice(6));
+      if (wc && waterCardOpen(wc)) return true;
+    }
+  }
+  return false;
+}
+function clearViewedFreshCards() {
+  if (!UI.freshCards || !UI.freshCards.size) return;
+  const maxEra = effectiveEraReachedForView();
+  for (const id of [...UI.freshCards]) {
+    if (id.startsWith('place:') && SAVE.trail.done.includes(id.slice(6))) UI.freshCards.delete(id);
+    else if (id.startsWith('era:')) {
+      const idx = ERAS.findIndex(e => e.id === id.slice(4));
+      if (idx >= 0 && idx <= maxEra) UI.freshCards.delete(id);
+    } else if (id.startsWith('water:')) {
+      const wc = WATER_CARDS.find(c => c.id === id.slice(6));
+      if (wc && waterCardOpen(wc)) UI.freshCards.delete(id);
+    }
+  }
 }
 function classicTopBest() {
   const b = SAVE.best, diff = Object.values(b.diff || {}).map(d => (d && d.classic) || 0);
@@ -13450,7 +13713,7 @@ function fillTitle() {
   if (cCnt) cCnt.textContent = cc.total + '/' + cc.max;
   if (rCnt) rCnt.textContent = goalsGot + '/' + GOALS.length;
   const bCards = $('b-cards'), bRecs = $('b-records');
-  const cardsUnread = cc.total > UI.seenCards || UI.freshCards.size > 0;
+  const cardsUnread = cc.total > UI.seenCards || hasCommittedFreshCard();
   const recsUnread = goalsGot > UI.seenGoals;
   if (bCards) {
     bCards.classList.toggle('unread', cardsUnread);
@@ -13822,7 +14085,7 @@ function waterCardEl(c) {
   return el;
 }
 function eraCardEl(k) {
-  const e = ERAS[k], open = k <= eraReached(), el = document.createElement('article'); el.className = 'card postcard' + (open ? '' : ' locked');
+  const e = ERAS[k], open = k <= effectiveEraReachedForView(), el = document.createElement('article'); el.className = 'card postcard' + (open ? '' : ' locked');
   el.dataset.cardId = 'era:' + e.id; el.id = 'card-era-' + e.id; el.tabIndex = -1;
   const eraName = 'era-' + e.id;
   if (open) {
@@ -13885,7 +14148,7 @@ function setCardsFilter(cat = 'all') {
 function fillCards() {
   const ebox = $('cards-era'); ebox.querySelectorAll('canvas').forEach(unbind2dSurface); ebox.innerHTML = '';
   ERAS.forEach((_, k) => ebox.appendChild(eraCardEl(k)));
-  $('cards-era-sub').textContent = (eraReached() + 1) + ' of ' + ERAS.length + ' collected. Score in Classic to move the town forward; tap any collected postcard to inspect the full painting.';
+  $('cards-era-sub').textContent = (effectiveEraReachedForView() + 1) + ' of ' + ERAS.length + ' collected. Score in Classic to move the town forward; tap any collected postcard to inspect the full painting.';
   const wbox = $('cards-water'); wbox.innerHTML = '';
   WATER_CARDS.forEach(c => wbox.appendChild(waterCardEl(c)));
   $('cards-water-sub').textContent = WATER_CARDS.filter(c => waterCardOpen(c)).length + ' of ' + WATER_CARDS.length + ' collected. Clear groups in finished Classic, Daily Soak and Springs games, or keep a Daily Soak streak going.';
@@ -13893,7 +14156,7 @@ function fillCards() {
   const withCards = LEVELS.filter(l => CARDS[l.id]);
   $('cards-sub').textContent = withCards.filter(l => SAVE.trail.done.includes(l.id)).length + ' of ' + withCards.length + ' collected. Solve Spring Trail puzzles to collect cards. Water cards, earned in finished Classic, Daily Soak and Springs games, follow below. Where the facts come from is on the Help screen.';
   withCards.forEach(L => box.appendChild(cardEl(L.id, !SAVE.trail.done.includes(L.id))));
-  const cc = totalCardsUnlocked();
+  const cc = totalCardsUnlocked(true);
   if ($('ctab-all')) $('ctab-all').textContent = 'All (' + cc.max + ')';
   if ($('ctab-places')) $('ctab-places').textContent = 'Bathhouse Row (' + cc.places + '/' + withCards.length + ')';
   if ($('ctab-eras')) $('ctab-eras').textContent = 'Era Postcards (' + cc.eras + '/' + ERAS.length + ')';
@@ -14750,6 +15013,7 @@ function restart(replace = null) {
   newGame({ mode:S.mode, level:S.level, date:todayStr(), replace });
 }
 function resumeSaved(preferredMode = null) {
+  if (S && S.over) flushUnreachableTurnUnlocks(true);
   cancelDrag({ animate: false });
   cancelEndCues();
   cancelTurnTimers();
@@ -14791,6 +15055,8 @@ function resumeSaved(preferredMode = null) {
   S.provBest = null;
   S.ledger = normalizeLedger(r.ledger, legacyRunId(r));
   S.undoStack = restoreScoredHistory(S, r.undoStack);
+  delete S.pendingAch;
+  restorePendingTurnUnlocks(S, r.pendingAch);
   delete S.updatedAt;
   retireSpeech();
   UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
@@ -15811,6 +16077,7 @@ window.addEventListener('pagehide', () => {
   discardTickerSwap();
   if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
   cancelTurnTimers();
+  if (S.over) flushUnreachableTurnUnlocks(true);
   if (S.scene === 'game') saveResume();
   suspendAudioCleanly(true);
 });

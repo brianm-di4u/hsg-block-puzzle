@@ -70,6 +70,7 @@ async function playSeed1141To407(t, p) {
     eraForScore: eraFor(S.score),
     eraMax: SAVE.eraMax,
     eraReached: eraReached(),
+    effectiveEraReached: effectiveEraReached(),
     newEras: [...UI.newEras],
     freshCards: [...UI.freshCards],
     eraLoads: [...new Set(window.__w3b07EraLoads)],
@@ -158,8 +159,9 @@ export const tests = [
 
         const prof1 = await playSeed1141To407(t, p);
         const ap1 = prof1.afterPlace;
-        t.equal([ap1.era, ap1.eraForScore, ap1.eraMax, ap1.eraReached, ap1.savedEraMax], [2, 2, 2, 2, 2],
-          'Profile 1: threshold index & saved ownership advance to 2 (Gilded Spa)');
+        // W6-S1-01: round-1 move 3 refills undoLeft=1, so eraMax stays deferred at 0 while undoable and commits to 2 on irreversible exit.
+        t.equal([ap1.era, ap1.eraForScore, ap1.effectiveEraReached, ap1.eraMax, ap1.savedEraMax], [2, 2, 2, 0, 0],
+          'Profile 1: threshold index & effective era advance to 2 while saved eraMax stays deferred during undo reach');
         t.equal(ap1.newEras, ['Frontier Springs', 'Gilded Spa'],
           'Profile 1: UI.newEras records both newly crossed eras in chronological order');
         t.equal(ap1.freshCards.filter(id => id.startsWith('era:')), ['era:frontier', 'era:gilded-spa'],
@@ -322,6 +324,8 @@ export const tests = [
         }));
         t.equal(title1, { unread: false, freshSize: 0 },
           'Profile 1: leaving finish to Title after inspecting clears unread pip and UI.freshCards');
+        t.equal(await p.evaluate(() => [SAVE.eraMax, JSON.parse(localStorage.getItem(STORE_KEY) || '{}').eraMax]), [2, 2],
+          'Profile 1: leaving finish to Title commits saved eraMax to 2');
 
         trace.profile1 = { afterPlace: ap1, toast: drained1.toast, over: over1, album1First, album1Reopen, title1 };
 
@@ -341,8 +345,8 @@ export const tests = [
 
         const prof2 = await playSeed1141To407(t, p);
         const ap2 = prof2.afterPlace;
-        t.equal([ap2.era, ap2.eraForScore, ap2.eraMax, ap2.eraReached, ap2.savedEraMax], [2, 2, 2, 2, 2],
-          'Profile 2: threshold index & saved ownership advance 1 -> 2');
+        t.equal([ap2.era, ap2.eraForScore, ap2.effectiveEraReached, ap2.eraMax, ap2.savedEraMax], [2, 2, 2, 1, 1],
+          'Profile 2: threshold index & effective era advance 1 -> 2 while saved eraMax stays deferred during undo reach');
         t.equal(ap2.newEras, ['Gilded Spa'],
           'Profile 2: UI.newEras records ONLY Gilded Spa (excludes already-owned Frontier Springs)');
         t.equal(ap2.freshCards.filter(id => id.startsWith('era:')), ['era:gilded-spa'],
@@ -401,8 +405,10 @@ export const tests = [
         t.equal(prof3.afterPlace.freshCards.filter(id => id.startsWith('era:')), ['era:gilded-spa'],
           'Profile 3: marks only era:gilded-spa fresh');
 
-        // Go straight to Title without viewing Cards -> unread pip visible -> open Cards -> return to Title -> unread pip clears!
+        // Finish without viewing Cards, then go straight to Title -> commits eraMax=2 -> unread pip visible -> open Cards -> return to Title -> unread pip clears!
+        await finishAtCurrentScore(p);
         await t.game('scene', 'title');
+        t.equal(await p.evaluate(() => SAVE.eraMax), 2, 'Profile 3: exiting finish to Title commits SAVE.eraMax === 2');
         t.equal(await p.$eval('#b-cards', el => el.classList.contains('unread')), true,
           'Profile 3: Title Fact cards shows unread pip before visiting album');
         await p.click('#b-cards');

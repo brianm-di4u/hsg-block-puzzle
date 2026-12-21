@@ -133,6 +133,8 @@ export const tests = [
             toastOn: $('toast').classList.contains('on'),
             goalQueueLen: goalQueue.length,
             savedGoals: ['first-soak', 'clear-spring', 'gilded-spa'].filter(id => !!SAVE.ach[id]),
+            pendingGoals: ['first-soak', 'clear-spring', 'gilded-spa'].filter(id => hasPendingAch(id)),
+            earnedLen: (UI.earned || []).length,
             achCues: (window.__s505Cues || []).filter(c => c.name === 'ach').length,
             achLogCount: CUE_LOG.filter(c => c === 'ach').length,
             heatCues: (window.__s505Cues || []).filter(c => c.name === 'heat').length,
@@ -143,7 +145,9 @@ export const tests = [
           tag + ': first clear reads 1,117 and 88F with active heat lesson');
         t.equal([duringLesson.achToastOn, duringLesson.toastOn, duringLesson.row0Clear], [false, false, true],
           tag + ': earned notices stay off during heat lesson and Row 0 stays uncovered');
-        t.equal(duringLesson.savedGoals.length, 3, tag + ': all 3 simultaneous goals saved immediately');
+        // W6-S1-01: simultaneous mid-run placement goals stage cleanly while undoLeft=1 and queue immediately for presentation.
+        t.equal([duringLesson.savedGoals.length, duringLesson.pendingGoals.length, duringLesson.earnedLen], [0, 3, 3],
+          tag + ': all 3 simultaneous goals deferred while undoable and staged for presentation');
         t.equal(duringLesson.goalQueueLen, 3, tag + ': all 3 earned notices queued behind heat lesson');
         t.equal(duringLesson.achLogCount, 1, tag + ': single grouped ach request for 3 simultaneous goals');
         if (!muted) {
@@ -351,6 +355,8 @@ export const tests = [
             score: S.score,
             savedFirst: !!SAVE.ach['first-soak'],
             savedClear: !!SAVE.ach['clear-spring'],
+            pendingFirst: !!SAVE.ach['first-soak'] || hasPendingAch('first-soak'),
+            pendingClear: !!SAVE.ach['clear-spring'] || hasPendingAch('clear-spring'),
             earned: (UI.earned || []).slice(),
             ventN: count('vent'),
             heatN: count('heat'),
@@ -362,9 +368,13 @@ export const tests = [
             toastTxt: $('toast').textContent || '',
           };
         });
-        t.equal([snap.springs, snap.act, snap.heat, snap.score, snap.savedFirst, snap.savedClear],
-          [cfg.wantSp, cfg.wantAct, 5, 807, true, true],
-          cfg.label + ': reaches ' + cfg.wantSp + ' opened (Act ' + cfg.wantAct + '), heat 5, 807 points, both credits saved');
+        t.equal([snap.springs, snap.act, snap.heat, snap.score, snap.pendingFirst, snap.pendingClear, snap.savedFirst, snap.savedClear],
+          [cfg.wantSp, cfg.wantAct, 5, 807, true, true, !!cfg.prior, !!cfg.prior],
+          cfg.label + ': reaches ' + cfg.wantSp + ' opened (Act ' + cfg.wantAct + '), heat 5, 807 points, both credits staged (deferred if fresh while undoable)');
+        // Advance past undo horizon with slot 1 (o4) and verify both goals commit monotonically to SAVE.ach.
+        await t.game('act', 'place', 1, 0, 0);
+        t.equal(await t.page.evaluate(() => [!!SAVE.ach['first-soak'], !!SAVE.ach['clear-spring']]), [true, true],
+          cfg.label + ': both credits commit to SAVE.ach once past undo reach');
         if (!cfg.muted) {
           t.equal([snap.clearN, snap.ventN, snap.heatN, snap.bonusN], [1, 1, 1, 1],
             cfg.label + ': 1 clear, 1 vent opening, 1 heat tier voice (no Act duplicate), 1 empty bonus');

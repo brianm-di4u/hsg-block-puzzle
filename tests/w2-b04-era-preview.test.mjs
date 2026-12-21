@@ -190,7 +190,8 @@ export const tests = [
       }));
       t.expect(albumAfter.sub.startsWith('4 of 7 collected'), 'album updates to 4 of 7 collected after Classic 800');
       t.equal(albumAfter.unlocked, 4, '4 unlocked postcards in album');
-      t.equal(albumAfter.eraMax, 3, 'SAVE.eraMax is now 3');
+      // W6-S1-01: while still reachable from reversible Game Over (undoLeft=1), SAVE.eraMax stays deferred at 0 until exit.
+      t.equal(albumAfter.eraMax, 0, 'SAVE.eraMax stays deferred at 0 while reversible Game Over is still open');
 
       // Open Roaring Spa Town (4th postcard) from album.
       await p.evaluate(() => document.querySelectorAll('#cards-era button.pic-btn')[3].click());
@@ -211,6 +212,8 @@ export const tests = [
       await p.keyboard.press('Escape');
       await p.waitForFunction(() => !$('sc-lightbox').classList.contains('on'));
       t.equal(await p.evaluate(() => document.activeElement?.classList?.contains('pic-btn')), true, 'focus returns to album postcard button');
+      await t.game('scene', 'title');
+      t.equal(await p.evaluate(() => SAVE.eraMax), 3, 'SAVE.eraMax commits to 3 on exiting Game Over');
 
       // Inspect Daily 2026-11-25 result now that era 3 is earned -> no longer a preview if era <= 3.
       await t.game('newGame', { mode: 'daily', date: '2026-11-25' });
