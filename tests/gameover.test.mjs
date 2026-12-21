@@ -326,7 +326,7 @@ export const tests = [
       await t.game('act', 'resumeSaved', 'classic');
       await t.game('act', 'setting', 'undo', 3);
       t.equal((await t.state()).undoLeft, 0, 'changing Undo setting mid-run after resume does not refill spent Undo');
-      // Finishing all 3 pieces of Round 2 reaches Round 3 (> refilledRound 2) and refills cleanly.
+      // Finishing all 3 pieces of Round 2 reaches Round 3 (> refilledRound 2) and refills to the active run's locked undoCap (1, per W6-S3-03); a new run gets 3.
       await t.game('setState', { board: EMPTY(), tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], round: 2, refilledRound: 2, undoLeft: 0 });
       t.expect((await t.game('act', 'place', 0, 0, 0)).ok, 'r2 p1');
       t.expect((await t.game('act', 'place', 1, 0, 2)).ok, 'r2 p2');
@@ -334,7 +334,9 @@ export const tests = [
       const r3 = await t.state();
       t.equal(r3.round, 3, 'reached Round 3');
       t.equal(r3.refilledRound, 3, 'refilledRound advanced to 3');
-      t.equal(r3.undoLeft, 3, 'undoLeft refilled legitimately on Round 3');
+      t.equal(r3.undoLeft, 1, 'undoLeft refilled to active run locked cap (1) on Round 3');
+      await t.game('newGame', { mode: 'classic', seed: 18 });
+      t.equal((await t.state()).undoLeft, 3, 'subsequent new Classic run receives saved undo=3 setting');
       await t.game('act', 'setting', 'undo', 1);
     },
   },

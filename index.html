@@ -1233,7 +1233,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
         <tr><td>Keyboard</td><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>, or <kbd>Tab</kbd> pick a piece · arrows move · <kbd>Enter</kbd>/<kbd>Space</kbd> place · <kbd>V</kbd> next valid spot · <kbd>R</kbd> board summary · <kbd>I</kbd> board reader · <kbd>U</kbd> or <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>H</kbd> hint (written Clue in Spring Trail) · <kbd>M</kbd> mute · <kbd>P</kbd> pause · <kbd>Esc</kbd> cancel or pause</td></tr>
         <tr><td>Gamepad</td><td>D-pad or left stick moves · <kbd>A</kbd> places · <kbd>B</kbd> cancels piece or undoes (back in menus) · <kbd>LB</kbd>/<kbd>RB</kbd> pick a piece · <kbd>Y</kbd> hint (written Clue in Spring Trail) · <kbd>Start</kbd> pauses</td></tr>
       </table>
-      <p class="muted">Undo: one per round by default in Classic and Springs (0, 1, or 3 in Settings; Master caps Undo at 1 per round, and 3-undo runs stay solo off High Scores), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs. In Daily Soak, using Hint or Undo forfeits the Pure Soak badge.</p>
+      <p class="muted">Undo: one per round by default in Classic and Springs (0, 1, or 3 in Settings — changes apply next game once a run begins; Master caps Undo at 1 per round, and 3-undo runs stay solo off High Scores), fixed at one per round in Daily Soak. Stuck? The lightbulb button (or <kbd>H</kbd>) shows one good move, once for each tray, in Classic, Daily Soak and Springs. In Daily Soak, using Hint or Undo forfeits the Pure Soak badge.</p>
       <div class="row"><button id="b-tips-help" type="button">Show tips again</button></div>
       <h3>Sources</h3>
       <p class="muted">The facts in the tickers, cards and Records come from National Park Service (NPS) pages (Maurice Historic Display Spring; History &amp; Culture; Hot Springs &amp; North Mountain Trails; Traditional Baths; Experience the Water; Superior Bathhouse; Ozark Bathhouse; a 1920 brochure), USGS tritium and carbon-14 dating, the Encyclopedia of Arkansas, Wikipedia (Bathhouse Row; Hot Springs National Park; Hot Springs, Arkansas), and the history pages of the Arlington Hotel and the Superior Bathhouse Brewery. Each card keeps its own source in the game files.</p>
@@ -1619,6 +1619,15 @@ function undoCapFor(mode, diff, pref) {
   if ((mode === 'classic' || mode === 'springs') && diff === 'master') return Math.min(1, raw);
   return raw;
 }
+function runUndoCap(g = S) {
+  if (!g) return 1;
+  if (g.mode === 'trail') return 999;
+  if (g.mode === 'daily') return 1;
+  const maxAllowed = diffOf(g) === 'master' ? 1 : 3;
+  if (Number.isInteger(g.undoCap) && g.undoCap >= 0) return Math.min(maxAllowed, g.undoCap);
+  const pref = typeof SAVE !== 'undefined' && SAVE && SAVE.settings ? SAVE.settings.undo : 1;
+  return undoCapFor(g.mode, diffOf(g), pref);
+}
 function snapCanBeUndone(idx, g = S) {
   if (!g || !Array.isArray(g.undoStack) || idx < 0 || idx >= g.undoStack.length) return false;
   if (g.over && g.won) return false;
@@ -1627,7 +1636,7 @@ function snapCanBeUndone(idx, g = S) {
   const left = Math.max(0, g.undoLeft | 0);
   if (d <= left) return true;
   if (!g.over) {
-    const refill = undoCapFor(g.mode, diffOf(g), SAVE.settings.undo);
+    const refill = runUndoCap(g);
     const remTray = Array.isArray(g.tray) ? g.tray.filter(Boolean).length : 0;
     if (remTray > 0 && d + remTray <= Math.min(3, refill)) return true;
   }
@@ -2205,7 +2214,7 @@ function applyMove(g, slot, r, c) {
 function freshLedger() { return { games: 0, lines: 0, springs: 0, boiled: 0, recentIdx: -1, recentScore: null }; }
 function freshGame(mode) {
   return { v: 1, mode, board: new Array(81).fill(0), tray: [null, null, null], queue: [], score: 0, heat: 0, bestHeat: 0,
-    groups: 0, placed: 0, round: 0, refilledRound: 1, undoLeft: 1, undoPeak: 1, undoSpent: false, undosUsed: 0, hintsUsed: 0, undoStack: [], era: 0, springs: 0, level: null, goal: null,
+    groups: 0, placed: 0, round: 0, refilledRound: 1, undoCap: mode === 'trail' ? 999 : 1, undoLeft: 1, undoPeak: 1, undoSpent: false, undosUsed: 0, hintsUsed: 0, undoStack: [], era: 0, springs: 0, level: null, goal: null,
     daily: null, over: false, won: false, rng: 1, diff: 'standard', dry: 0, cooled: 0, clearRun: 0, boilHold: 0, tufaSwept: false,
     ptsPlace: 0, ptsClear: 0, ptsBonus: 0,
     priorBest: 0, bestCommitted: false, hintRound: -1, ledger: freshLedger() };
@@ -2787,6 +2796,7 @@ function validResume(r, modes = ['classic', 'springs']) {
   if (!Number.isInteger(r.era) || r.era < 0 || r.era >= ERAS.length) return false;
   if (r.diff !== undefined && !DIFFICULTIES.includes(r.diff)) return false;
   if (r.undosUsed !== undefined && !(Number.isInteger(r.undosUsed) && r.undosUsed >= 0)) return false;
+  if (r.undoCap !== undefined && !(Number.isInteger(r.undoCap) && r.undoCap >= 0 && r.undoCap <= (r.mode === 'trail' ? 999 : 3))) return false;
   if (r.undoPeak !== undefined && !(Number.isInteger(r.undoPeak) && r.undoPeak >= 0 && r.undoPeak <= 3)) return false;
   if (r.undoSpent !== undefined && typeof r.undoSpent !== 'boolean') return false;
   if (r.hintsUsed !== undefined && !(Number.isInteger(r.hintsUsed) && r.hintsUsed >= 0)) return false;
@@ -3223,7 +3233,7 @@ function todayStr(d = new Date()) {
   const p = n => String(n).padStart(2, '0');
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
-function undoMax() { return S.mode === 'trail' ? Infinity : undoCapFor(S.mode, diffOf(S), SAVE.settings.undo); }
+function undoMax() { return S.mode === 'trail' ? Infinity : runUndoCap(S); }
 // Classic and Springs keep one best per difficulty: Standard in best.classic / best.springs (as before), the others in best.diff.
 function bestSlot(mode, diff) { return diff && diff !== 'standard' && SAVE.best.diff && SAVE.best.diff[diff] ? SAVE.best.diff[diff] : SAVE.best; }
 function recentSlot(mode, diff) {
@@ -11003,9 +11013,16 @@ function newGame(opts = {}) {
       const maxUndo = (mode === 'daily' || diffOf(g) === 'master') ? 1 : 3;
       const rawLeft = Number.isInteger(g.undoLeft) && g.undoLeft >= 0 ? g.undoLeft : 0;
       g.undoLeft = Math.min(maxUndo, rawLeft);
-      const rawPeak = Number.isInteger(g.undoPeak) && g.undoPeak >= 0 ? g.undoPeak : rawLeft;
-      g.undoPeak = Math.min(3, Math.max(g.undoLeft, rawPeak));
+      const hasCap = Object.hasOwn(kept, 'undoCap') && Number.isInteger(kept.undoCap) && kept.undoCap >= 0;
+      const hasPeak = Object.hasOwn(kept, 'undoPeak') && Number.isInteger(kept.undoPeak) && kept.undoPeak >= 0;
+      g.undoCap = mode === 'daily' ? 1
+        : hasCap ? Math.min(maxUndo, kept.undoCap)
+        : hasPeak ? Math.min(maxUndo, kept.undoPeak)
+        : (g.undoLeft > 0 ? g.undoLeft : undoCapFor(mode, diffOf(g), SAVE.settings.undo));
+      const rawPeak = hasPeak ? kept.undoPeak : rawLeft;
+      g.undoPeak = Math.min(3, Math.max(g.undoLeft, g.undoCap, rawPeak));
     } else {
+      g.undoCap = 999;
       g.undoPeak = 0;
     }
     if (!Number.isInteger(g.hintRound) || g.hintRound < -1) g.hintRound = -1;
@@ -11044,8 +11061,9 @@ function newGame(opts = {}) {
     else if (SEED_PENDING != null) g.rng = SEED_PENDING >>> 0;
     else g.rng = (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
     g.diff = (mode === 'classic' || mode === 'springs') && DIFFICULTIES.includes(SAVE.settings.difficulty) ? SAVE.settings.difficulty : 'standard';
-    g.undoLeft = undoCapFor(mode, g.diff, SAVE.settings.undo);
-    g.undoPeak = mode === 'trail' ? 0 : g.undoLeft;
+    g.undoCap = undoCapFor(mode, g.diff, SAVE.settings.undo);
+    g.undoLeft = g.undoCap;
+    g.undoPeak = mode === 'trail' ? 0 : g.undoCap;
     g.priorBest = bestForState(g);
     g.bestCommitted = false;
     g.provBest = null;
@@ -11249,7 +11267,7 @@ function doPlace(slot, r, c) {
     flushTurnUnlocks([dropped]);
   }
   if (res.newRound && S.mode !== 'trail' && S.round > (S.refilledRound || 1)) {
-    const refillUndo = undoCapFor(S.mode, diffOf(S), SAVE.settings.undo);
+    const refillUndo = runUndoCap(S);
     S.undoLeft = refillUndo;
     S.refilledRound = S.round;
     S.undoSpent = false;
@@ -11628,7 +11646,8 @@ function doUndo() {
   delete snap._turnId;
   UI.skipEnd = false;
   const stack = S.undoStack, left = S.undoLeft, used = S.undosUsed || 0, hintsUsed = S.hintsUsed || 0;
-  const undoPeak = S.mode === 'trail' ? 0 : Math.max(S.undoPeak | 0, snap.undoPeak | 0, left | 0, snap.undoLeft | 0);
+  const undoCap = S.mode === 'trail' ? 999 : (Number.isInteger(S.undoCap) && S.undoCap >= 0 ? S.undoCap : runUndoCap(snap));
+  const undoPeak = S.mode === 'trail' ? 0 : Math.max(S.undoPeak | 0, snap.undoPeak | 0, undoCap | 0, left | 0, snap.undoLeft | 0);
   const priorBest = Number.isFinite(S.priorBest) ? S.priorBest : bestFor(S.mode);
   const provBest = S.provBest || null;
   const hintRound = Math.max(currentHintRound(), Number.isInteger(snap.hintRound) ? snap.hintRound : -1);
@@ -11636,7 +11655,7 @@ function doUndo() {
   const ledger = normalizeLedger(S.ledger);
   const wasOver = S.scene === 'over' || $('sc-over').classList.contains('on');
   const scene = S.scene === 'over' ? 'game' : S.scene;
-  S = Object.assign(snap, { scene, undoStack: stack, undoPeak, priorBest, bestCommitted: false, provBest: null, pendingEnd: null, hintRound, refilledRound, ledger, hintsUsed });
+  S = Object.assign(snap, { scene, undoStack: stack, undoCap, undoPeak, priorBest, bestCommitted: false, provBest: null, pendingEnd: null, hintRound, refilledRound, ledger, hintsUsed });
   if (UI.dealCache && UI.dealCache.round === S.round && [0, 1, 2].every(i => !S.tray[i] || UI.dealCache.ids[i] === S.tray[i].id)) {
     UI.dealCache.trayRef = S.tray;
   } else {
@@ -13462,8 +13481,9 @@ function runUndoPeak(g = S) {
   if (!g || g.mode === 'trail') return 0;
   if (g.mode === 'daily') return 1;
   const rawLeft = Number.isInteger(g.undoLeft) && g.undoLeft >= 0 ? g.undoLeft : 0;
+  const rawCap = Number.isInteger(g.undoCap) && g.undoCap >= 0 ? g.undoCap : 0;
   const rawPeak = Number.isInteger(g.undoPeak) && g.undoPeak >= 0 ? g.undoPeak : rawLeft;
-  return Math.max(rawPeak, rawLeft);
+  return Math.max(rawPeak, rawCap, rawLeft);
 }
 function shareBlockedByUndo(g = S) {
   return !!(g && (g.mode === 'classic' || g.mode === 'springs') && runUndoPeak(g) > 1);
@@ -15014,16 +15034,24 @@ function syncUndoNote() {
   if (!note) return;
   const diff = DIFFICULTIES.includes(SAVE.settings.difficulty) ? SAVE.settings.difficulty : 'standard';
   const u = Math.max(0, Math.min(3, SAVE.settings.undo | 0));
+  const activeLocked = UI.returnTo === 'pause' && (S.mode === 'classic' || S.mode === 'springs') && !S.over &&
+    (S.placed > 0 || (S.undoStack && S.undoStack.length > 0) || !!S.undoSpent);
+  const activeCap = runUndoCap(S);
+  const nextCap = undoCapFor(S.mode, diff, u);
+  const deferred = activeLocked && nextCap !== activeCap;
+  const prefix = deferred ? 'Applies to your next game (this game stays at ' + activeCap + '/round). ' : '';
   note.hidden = false;
-  note.classList.toggle('set-why', u <= 1);
+  note.classList.toggle('set-why', u <= 1 && !deferred);
   if (diff === 'master' && u > 1) {
-    note.textContent = 'Master caps Undo at 1 per round. 3 undos apply to solo Relaxed & Standard (not posted to High Scores).';
+    note.textContent = prefix + 'Master caps Undo at 1 per round. 3 undos apply to solo Relaxed & Standard (not posted to High Scores).';
   } else if (u > 1) {
-    note.textContent = 'Solo comfort on Relaxed & Standard — not posted to High Scores (0–1 undo). Master caps Undo at 1.';
+    note.textContent = prefix + (deferred
+      ? 'Solo comfort on Relaxed & Standard — not posted to High Scores (0–1 undo).'
+      : 'Solo comfort on Relaxed & Standard — not posted to High Scores (0–1 undo). Master caps Undo at 1.');
   } else if (diff === 'master') {
-    note.textContent = 'Master allows up to 1 undo per round.';
+    note.textContent = prefix + 'Master allows up to 1 undo per round.';
   } else {
-    note.textContent = 'Master and Daily Soak cap Undo at 1 per round.';
+    note.textContent = prefix + 'Master and Daily Soak cap Undo at 1 per round.';
   }
 }
 function fillSettings() {
@@ -15288,6 +15316,7 @@ function setSetting(k, v) {
   SAVE.settings[k] = v; persist();
   if (k === 'undo' && S.mode !== 'trail' && S.mode !== 'daily' && !S.undoSpent && S.placed === 0 && S.undoStack.length === 0) {
     const eff = undoCapFor(S.mode, diffOf(S), v);
+    S.undoCap = eff;
     S.undoLeft = eff;
     S.undoPeak = eff;
   }
@@ -15759,8 +15788,14 @@ function resumeSaved(preferredMode = null) {
   const maxUndo = (S.mode === 'daily' || diffOf(S) === 'master') ? 1 : 3;
   const rawLeft = Number.isInteger(S.undoLeft) && S.undoLeft >= 0 ? S.undoLeft : 0;
   S.undoLeft = Math.min(maxUndo, rawLeft);
-  const rawPeak = Number.isInteger(S.undoPeak) && S.undoPeak >= 0 ? S.undoPeak : rawLeft;
-  S.undoPeak = Math.min(3, Math.max(S.undoLeft, rawPeak));
+  const hasCap = Object.hasOwn(r, 'undoCap') && Number.isInteger(r.undoCap) && r.undoCap >= 0;
+  const hasPeak = Object.hasOwn(r, 'undoPeak') && Number.isInteger(r.undoPeak) && r.undoPeak >= 0;
+  S.undoCap = S.mode === 'daily' ? 1
+    : hasCap ? Math.min(maxUndo, r.undoCap)
+    : hasPeak ? Math.min(maxUndo, r.undoPeak)
+    : (S.undoLeft > 0 ? S.undoLeft : undoCapFor(S.mode, diffOf(S), SAVE.settings.undo));
+  const rawPeak = hasPeak ? r.undoPeak : rawLeft;
+  S.undoPeak = Math.min(3, Math.max(S.undoLeft, S.undoCap, rawPeak));
   if (!Number.isInteger(S.hintRound) || S.hintRound < -1) S.hintRound = -1;
   if (!Number.isInteger(S.refilledRound) || S.refilledRound < 1) S.refilledRound = Math.max(1, S.round || 1);
   if (!hasPriorBest) S.priorBest = bestForState(S);
@@ -16904,10 +16939,23 @@ window.__game = {
     Object.assign(S, JSON.parse(JSON.stringify(s)));
     if (s.board) S.board = s.board.slice();
     if (S.mode === 'classic' && s.score !== undefined && s.era === undefined) S.era = eraFor(S.score);
+    if (S.mode === 'trail') {
+      S.undoCap = 999;
+    } else if (S.mode === 'daily') {
+      S.undoCap = 1;
+    } else {
+      const maxCap = diffOf(S) === 'master' ? 1 : 3;
+      if (s.undoCap !== undefined && Number.isInteger(s.undoCap) && s.undoCap >= 0) {
+        S.undoCap = Math.min(maxCap, s.undoCap);
+      } else {
+        const baseCap = Number.isInteger(S.undoCap) && S.undoCap >= 0 ? S.undoCap : undoCapFor(S.mode, diffOf(S), SAVE.settings.undo);
+        S.undoCap = Math.min(maxCap, s.undoLeft !== undefined ? Math.max(baseCap, s.undoLeft | 0) : baseCap);
+      }
+    }
     if (s.undoPeak === undefined) {
       if (S.mode === 'trail') S.undoPeak = 0;
       else if (S.mode === 'daily') S.undoPeak = 1;
-      else if (s.undoLeft !== undefined) S.undoPeak = Math.max(S.undoPeak | 0, S.undoLeft | 0);
+      else if (s.undoLeft !== undefined) S.undoPeak = Math.max(S.undoPeak | 0, S.undoCap | 0, S.undoLeft | 0);
     }
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;

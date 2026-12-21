@@ -188,12 +188,14 @@ export const tests = [
       await t.game('act', 'setting', 'undo', 3);
       const afterSetting = await t.state();
       t.equal(afterSetting.undoLeft, 0, 'setSetting(undo, 3) cannot refill spent mid-round Undo even at placed=0');
-      // Advancing to a genuinely new round resets undoSpent and refills undoLeft to 3.
+      // Advancing to a genuinely new round resets undoSpent and refills undoLeft to the run's locked undoCap (1, per W6-S3-03); a new run gets 3.
       await t.game('act', 'place', 0, 0, 0);
       await t.game('act', 'place', 1, 0, 2);
       await t.game('act', 'place', 2, 0, 4);
       const nextRound = await t.state();
-      t.equal([nextRound.undoLeft, nextRound.undoSpent], [3, false], 'new round resets undoSpent and refills undoLeft cleanly');
+      t.equal([nextRound.undoLeft, nextRound.undoSpent], [1, false], 'new round resets undoSpent and refills undoLeft to active run locked cap');
+      await t.game('newGame', { mode: 'classic', seed: 13 });
+      t.equal((await t.state()).undoLeft, 3, 'subsequent new Classic run receives saved undo=3 setting');
       await t.game('act', 'setting', 'undo', 1);
     },
   },

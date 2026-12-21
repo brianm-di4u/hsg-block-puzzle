@@ -35,6 +35,27 @@ function springs47WinBoard() {
   return b;
 }
 
+const contrastOf = async (frame, sel) => frame.evaluate(s => {
+  const el = document.querySelector(s);
+  if (!el) return { present: false, contrast: 0, text: '', hidden: true };
+  const cs = getComputedStyle(el);
+  const bgEl = el.closest('.panel') || document.body;
+  const bgCs = getComputedStyle(bgEl);
+  const parse = str => (str.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+  const lum = str => parse(str).map(n => n / 255).map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4).reduce((a, n, i) => a + n * [0.2126, 0.7152, 0.0722][i], 0.05);
+  const ratio = (a, b) => Math.max(lum(a) / lum(b), lum(b) / lum(a));
+  const r = el.getBoundingClientRect();
+  const pb = el.closest('.panel-body');
+  const pr = pb ? pb.getBoundingClientRect() : null;
+  return {
+    present: true,
+    hidden: el.hidden || cs.display === 'none' || r.height === 0,
+    text: el.textContent.trim(),
+    contrast: ratio(cs.color, bgCs.backgroundColor),
+    fitsWidth: !pr || (r.left >= pr.left - 1 && r.right <= pr.right + 1),
+  };
+}, sel);
+
 async function mountHostedParent(page, childUrl, parentPath = '/play/block-puzzle/') {
   const origin = new URL(childUrl).origin;
   const hostUrl = new URL(parentPath, origin).href;
@@ -1404,7 +1425,7 @@ export const tests = [
         t.equal(await f.evaluate(() => [!UI.shareSnapshot, !$('b-ov-share'), S.undoPeak]), [true, true, 3],
           'anti-bypass A: lowering Undo setting 3->1 mid-run does not unlock hosted Share Score');
 
-        // Anti-bypass B: Start Classic Standard with undo=1, raise setting to 3 mid-run & refill Round 2, lower back to 1 -> STILL gated!
+        // W6-S3-03: Start Classic Standard with undo=1, raise setting to 3 mid-run & refill Round 2 -> active run stays locked at 1/round and Share Score eligible!
         await f.evaluate(() => {
           setSetting('undo', 1);
           setSetting('difficulty', 'standard');
@@ -1413,15 +1434,16 @@ export const tests = [
         await firstLegalIn(f);
         await f.evaluate(() => setSetting('undo', 3));
         await firstLegalIn(f);
-        await firstLegalIn(f); // triggers Round 2 refill with undo=3 -> undoPeak becomes 3
+        await firstLegalIn(f); // triggers Round 2 refill -> stays locked at S.undoCap === 1
+        t.equal(await f.evaluate(() => [S.round, S.undoCap, S.undoLeft, S.undoPeak, undoMax()]), [2, 1, 1, 1, 1],
+          'W6-S3-03: raising Undo 1->3 mid-run keeps active run locked at 1/round across Round 2 refill');
         await f.evaluate(b => {
-          setSetting('undo', 1);
           window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 290, ptsPlace: 290, placed: 12, undoLeft: 1, over: false, won: false });
           window.__game.act('place', 0, 0, 1);
         }, doomedBoard());
         await f.waitForSelector('#sc-over.on', { timeout: 6000 });
-        t.equal(await f.evaluate(() => [!UI.shareSnapshot, !$('b-ov-share'), S.undoPeak]), [true, true, 3],
-          'anti-bypass B: raising Undo 1->3 for a refill then lowering back to 1 stays gated');
+        t.equal(await f.evaluate(() => [!!UI.shareSnapshot, !!$('b-ov-share'), S.undoPeak]), [true, true, 1],
+          'W6-S3-03: raising Undo 1->3 mid-run preserves active 1-undo run Share Score eligibility');
 
         // Clean switch BEFORE placing any piece (S.placed === 0): 3 -> 1 restores eligibility cleanly!
         await f.evaluate(b => {
@@ -1454,6 +1476,163 @@ export const tests = [
         await f.waitForSelector('#sc-win.on', { timeout: 6000 });
         t.equal(await f.evaluate(() => [!!UI.shareSnapshot, !!$('b-win-share')]), [true, true],
           'Spring Trail win remains Share Score eligible while Settings undo=3');
+      } finally {
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
+  {
+    name: 'W6-S3-03 mid-run undo setting change preserves active run cap, unlock flush, resume & hosted eligibility',
+    viewports: ['desktop', 'mobile'],
+    async run(t) {
+      const p = t.page;
+      const baseUrl = p.url();
+      const mobile = t.viewport === 'mobile';
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      try {
+        if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        const f = host.f;
+        await f.evaluate(() => {
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', false);
+          setSetting('undo', 1);
+          setSetting('difficulty', 'standard');
+          SAVE.eraMax = 0;
+          SAVE.best.classic = 0;
+          persist();
+          newGame({ mode: 'classic', seed: 803 });
+          window.__game.setState({
+            scene: 'game',
+            board: new Array(81).fill(0),
+            tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }],
+            round: 1, refilledRound: 1,
+            score: 199, ptsPlace: 199, era: 0, placed: 0,
+            undoCap: 1, undoLeft: 1, undoPeak: 1, undoSpent: false, undoStack: [],
+          });
+        });
+        await host.send('ready');
+        await host.settle();
+
+        // Move 1 crosses Era 1 (200 pts): staged while within 1-undo reach.
+        t.equal(await f.evaluate(() => window.__game.act('place', 0, 0, 0).ok), true, 'Move 1 places cleanly');
+        t.equal(await f.evaluate(() => [S.placed, S.era, SAVE.eraMax, S.undoCap, S.undoLeft, S.undoPeak]),
+          [1, 1, 0, 1, 1, 1], 'Move 1 stages Era 1 within 1-undo reach');
+
+        // Open Pause -> Settings and raise Undos per round from 1 -> 3 mid-run.
+        await f.evaluate(() => pauseGame());
+        await f.waitForSelector('#sc-pause.on', { timeout: 4000 });
+        if (mobile) await f.tap('#sc-pause [data-go="settings"]'); else await f.click('#sc-pause [data-go="settings"]');
+        await f.waitForSelector('#sc-settings.on', { timeout: 4000 });
+        await f.selectOption('#s-undo', '3');
+        const noteState = await f.evaluate(() => ({
+          hidden: $('s-undo-note').hidden,
+          text: $('s-undo-note').textContent.trim(),
+          hasWhy: $('s-undo-note').classList.contains('set-why'),
+          setting: SAVE.settings.undo,
+        }));
+        t.equal([noteState.hidden, noteState.hasWhy, noteState.setting], [false, false, 3],
+          'mid-run 1->3 change updates SAVE.settings.undo and highlights #s-undo-note');
+        t.expect(/Applies to your next game/i.test(noteState.text) && /1\/round/i.test(noteState.text),
+          `#s-undo-note discloses next-game lock (${noteState.text})`);
+        const noteAudit = await contrastOf(f, '#s-undo-note');
+        t.expect(noteAudit.contrast >= 4.5 && noteAudit.fitsWidth,
+          `#s-undo-note contrast=${noteAudit.contrast.toFixed(2)} >= 4.5 fitsWidth=${noteAudit.fitsWidth}`);
+        await t.shot('w6-s3-03-settings-undo-next-game');
+        if (process.env.W6_B01_OUT) {
+          const outDir = path.join(process.env.W6_B01_OUT, 'frames', 'w6-s3-03', t.viewport);
+          fs.mkdirSync(outDir, { recursive: true });
+          await p.screenshot({ path: path.join(outDir, 'settings-undo-next-game.png') });
+        }
+
+        // Close Settings -> Resume play.
+        if (mobile) await f.tap('#sc-settings [data-close]'); else await f.click('#sc-settings [data-close]');
+        await f.waitForSelector('#sc-pause.on', { timeout: 4000 });
+        if (mobile) await f.tap('#b-resume'); else await f.click('#b-resume');
+        await f.waitForSelector('#sc-pause.on', { state: 'detached', timeout: 4000 });
+
+        // Active run must preserve undoMax() === 1 and snapCanBeUndone() must use locked cap 1 (not setting 3!).
+        t.equal(await f.evaluate(() => [undoMax(), S.undoCap, S.undoLeft, S.undoPeak]), [1, 1, 1, 1],
+          'after mid-run 1->3 change, active run keeps undoMax/undoCap/undoLeft/undoPeak === 1');
+
+        // Move 2 pushes Move 1 past 1-undo reach (d=2, remTray=1 -> d+remTray=3 > locked cap 1).
+        t.equal(await f.evaluate(() => window.__game.act('place', 1, 0, 2).ok), true, 'Move 2 places cleanly');
+        t.equal(await f.evaluate(() => [snapCanBeUndone(0, S), SAVE.eraMax, S.undoCap, undoMax()]),
+          [false, 1, 1, 1], 'snapCanBeUndone(0) uses locked cap 1 (not setting 3) and flushes Era 1 monotonically');
+
+        // Move 3 finishes Round 1 tray -> Round 2 refills to locked cap 1 (NOT 3!).
+        t.equal(await f.evaluate(() => window.__game.act('place', 2, 0, 4).ok), true, 'Move 3 triggers Round 2 refill');
+        t.equal(await f.evaluate(() => [S.round, S.undoCap, S.undoLeft, S.undoPeak, undoMax()]),
+          [2, 1, 1, 1, 1], 'Round 2 refill preserves locked cap 1 and undoPeak 1');
+
+        // Persist + reload + resume while SAVE.settings.undo === 3 -> Round 3 refill still uses locked cap 1!
+        await f.evaluate(() => saveResume());
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        const host2 = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        const f2 = host2.f;
+        await host2.send('ready');
+        await host2.settle();
+        await f2.evaluate(() => resumeSaved('classic'));
+        t.equal(await f2.evaluate(() => [SAVE.settings.undo, S.undoCap, S.undoLeft, S.undoPeak, undoMax()]),
+          [3, 1, 1, 1, 1], 'resumed Classic run keeps locked undoCap=1 even while SAVE.settings.undo===3');
+        await f2.evaluate(() => {
+          window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], round: 2, refilledRound: 2, undoLeft: 0 });
+          window.__game.act('place', 0, 0, 0);
+          window.__game.act('place', 1, 0, 2);
+          window.__game.act('place', 2, 0, 4);
+        });
+        t.equal(await f2.evaluate(() => [S.round, S.undoCap, S.undoLeft, S.undoPeak, undoMax()]),
+          [3, 1, 1, 1, 1], 'resumed Classic Round 3 refill still uses locked undoCap=1');
+
+        // Finishing the resumed 1-undo run keeps hosted Share Score eligible and sends a valid message!
+        await f2.evaluate(b => {
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 345, ptsPlace: 345, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f2.waitForSelector('#sc-over.on', { timeout: 6000 });
+        t.equal(await f2.evaluate(() => [!!UI.shareSnapshot, !!$('b-ov-share'), S.undoCap, S.undoPeak, S.undosUsed]),
+          [true, true, 1, 1, 0], 'active run stays Share Score eligible after mid-run 1->3 setting change');
+        const beforeShare = (await host2.msgs()).length;
+        await f2.locator('#b-ov-share').scrollIntoViewIfNeeded();
+        if (mobile) await f2.tap('#b-ov-share'); else await f2.click('#b-ov-share');
+        await host2.settle();
+        const msgs = await host2.msgs();
+        t.equal(msgs.length, beforeShare + 1, 'hosted Share Score sends 1 message for preserved 1-undo run');
+        t.equal([msgs.at(-1).data.board, msgs.at(-1).data.dimensions.difficulty, msgs.at(-1).data.value],
+          ['classic', 'standard', 346], 'hosted Share Score payload matches finished Classic Standard score');
+        await host2.send('closed');
+        await host2.settle();
+
+        // Also check Springs mid-run lock + save/resume in RUN_KEY while SAVE.settings.undo === 3.
+        await f2.evaluate(() => {
+          setSetting('undo', 1);
+          setSetting('difficulty', 'standard');
+          newGame({ mode: 'springs', seed: 804 });
+          window.__game.setState({ board: new Array(81).fill(0), tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], round: 1, refilledRound: 1, undoCap: 1, undoLeft: 1, undoPeak: 1 });
+          window.__game.act('place', 0, 0, 0);
+          setSetting('undo', 3);
+          saveResume();
+        });
+        await f2.evaluate(() => resumeSaved('springs'));
+        await f2.evaluate(() => {
+          window.__game.act('place', 1, 0, 2);
+          window.__game.act('place', 2, 0, 4);
+        });
+        t.equal(await f2.evaluate(() => [S.mode, S.round, S.undoCap, S.undoLeft, S.undoPeak, undoMax()]),
+          ['springs', 2, 1, 1, 1, 1], 'Springs mid-run 1->3 change + RUN_KEY resume preserves locked undoCap=1 across refill');
+
+        // Starting a subsequent NEW Classic Standard game applies saved undo=3 and keeps it gated off hosted High Scores!
+        await f2.evaluate(b => {
+          newGame({ mode: 'classic', seed: 805 });
+          window.__nextGameInit = [S.undoCap, S.undoLeft, S.undoPeak, undoMax()];
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 350, ptsPlace: 350, placed: 12, undoLeft: 3, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f2.waitForSelector('#sc-over.on', { timeout: 6000 });
+        t.equal(await f2.evaluate(() => [...window.__nextGameInit, !UI.shareSnapshot, !$('b-ov-share'), S.undoPeak]),
+          [3, 3, 3, 3, true, true, 3], 'subsequent new Classic Standard run receives undo=3 and stays gated off hosted High Scores');
       } finally {
         await p.unroute('**/play/block-puzzle/').catch(() => {});
         await p.setViewportSize(origVp);
