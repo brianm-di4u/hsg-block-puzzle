@@ -10715,10 +10715,15 @@ function deferToast() {
   chan1Active = 'none'; chan1ToastCur = null;
   $('toast').classList.remove('on');
 }
+// Shared modal-layer predicate (W6-P-N02 / CD-WF6-18 / CD-WF5-11 / CD-WF5-12):
+// Matches syncInertness()'s modalLayer so #tip, notices, and play surfaces share one containment invariant.
+function isModalBlockingPlay() {
+  return !!(UI.confirm || UI.lightbox || UI.factView || UI.reader || PORTAL.open);
+}
 // Shared notice-suspension invariant (W6-S6-02 / CD-WF6-13):
-// Keep suspended notice timers paused while hidden or covered by confirm, hosted portal, clue, or board-reader dialogs.
+// Keep suspended notice timers paused while hidden or covered by confirm, lightbox, fact, board-reader, hosted portal, or clue dialogs.
 function noticesBlocked() {
-  return !!(document.hidden || UI.confirm || PORTAL.open || ($('clue-sheet') && $('clue-sheet').open) || UI.reader);
+  return !!(document.hidden || isModalBlockingPlay() || ($('clue-sheet') && $('clue-sheet').open));
 }
 function chan1Next() {
   if (chan1Active !== 'none' || S.scene !== 'game' || noticesBlocked() ||
@@ -10940,10 +10945,17 @@ function resumeNotices() {
     }, rem);
   }
   if (S.scene !== 'game') return;
-  if (UI.tip && UI.tip.cur && UI.tip.pausedRem > 0 && !UI.tip.timer) {
-    const rem = UI.tip.pausedRem, k = UI.tip.cur;
-    UI.tip.pausedRem = 0; UI.tip.endsAt = now + rem;
-    UI.tip.timer = setTimeout(() => tipExpire(k), rem);
+  if (UI.tip || UI.lastTipRoom) {
+    if (UI.tip && UI.tip.cur && UI.tip.pausedRem > 0 && !UI.tip.timer) {
+      const rem = UI.tip.pausedRem, k = UI.tip.cur;
+      UI.tip.pausedRem = 0; UI.tip.endsAt = now + rem;
+      UI.tip.timer = setTimeout(() => tipExpire(k), rem);
+    }
+    tipRender();
+    if (UI.tip && UI.tip.cur && UI.tip.pendingAnnounce) {
+      UI.tip.pendingAnnounce = false;
+      announce(tipText(UI.tip.cur));
+    }
   }
   if (UI.modePulse && !modePulseTimer) scheduleModePulseExpire(now);
   if (pausedGoal) {
@@ -11434,7 +11446,7 @@ function doPlace(slot, r, c) {
     }
   }
   else msg += (res.newRound ? 'New tray dealt. ' : '') + trayDesc();
-  if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over) msg+=' '+tipText(UI.tip.cur);
+  if (UI.tip?.cur && priorLesson!==UI.tip.cur && !S.over && !isModalBlockingPlay()) msg+=' '+tipText(UI.tip.cur);
   announce(msg, { commit: true, turnId });
   syncGauges(false, { prevHeat: snap.heat, G: res.G });
   } finally {
@@ -11934,6 +11946,7 @@ function teachingBusy() {
 }
 function tipRender() {
   const t = UI.tip, el = $('tip');
+  const blocked = isModalBlockingPlay();
   const visible = !!(t && t.cur && S.scene === 'game' && !S.over);
   const needRoom = visible && S.mode !== 'trail';
   const wasPending = !!UI.tipPending;
@@ -11946,12 +11959,12 @@ function tipRender() {
   el.classList.toggle('on', on);
   if (on && !wasOn) { el.classList.toggle('settled', reducedMotion()); bumpUiSettle(240); }
   else if (!on) el.classList.remove('settled');
-  const tipActive = on && !UI.confirm;
+  const tipActive = on && !blocked;
   el.inert = !tipActive;
   if (tipActive) el.removeAttribute('aria-hidden'); else el.setAttribute('aria-hidden', 'true');
   if (on) $('tip-text').textContent = tipText(t.cur);
   fitNotices();
-  if (needRoom !== UI.lastTipRoom && !UI.tipPending) {
+  if (!blocked && needRoom !== UI.lastTipRoom && !UI.tipPending) {
     UI.lastTipRoom = needRoom;
     if (LAY && !LAY.land) resize();
   }
@@ -11962,7 +11975,7 @@ function dismissTip() {
   const t=UI.tip;
   if (!t) return;
   if (t.modeOnly) return tipEnd(false);
-  clearTimeout(t.timer); t.timer=0; t.endsAt=0; t.pausedRem=0;
+  clearTimeout(t.timer); t.timer=0; t.endsAt=0; t.pausedRem=0; t.pendingAnnounce=false;
   if (t.shown.size >= 4 || t.placed >= TIP_END_PLACEMENTS) return tipEnd(false);
   t.cur=null; tipRender();
 }
@@ -11984,11 +11997,13 @@ function tipShow(k) {
       persist();
     }
   }
-  if (S.scene !== 'game' || S.over || UI.confirm || document.hidden) {
+  if (S.scene !== 'game' || S.over || isModalBlockingPlay() || document.hidden) {
     t.pausedRem = TIP_MS[k];
+    t.pendingAnnounce = true;
     tipRender();
     return;
   }
+  t.pendingAnnounce = false;
   t.endsAt = performance.now() + TIP_MS[k];
   t.timer = setTimeout(() => tipExpire(k), TIP_MS[k]);
   tipRender(); announce(tipText(k));
@@ -11996,11 +12011,11 @@ function tipShow(k) {
 function tipExpire(k) {
   const t = UI.tip; if (!t || t.cur !== k) return;
   t.timer = 0; t.endsAt = 0;
-  if (S.scene !== 'game' || S.over || UI.confirm || document.hidden) {
+  if (S.scene !== 'game' || S.over || isModalBlockingPlay() || document.hidden) {
     t.pausedRem = Math.max(t.pausedRem || 0, 800);
     return;
   }
-  t.pausedRem = 0;
+  t.pausedRem = 0; t.pendingAnnounce = false;
   if (k === 'goal' && !t.shown.has('verb')) return tipShow('verb');
   t.cur = null; tipRender();
   if (t.shown.size >= 4 || t.placed >= TIP_END_PLACEMENTS) tipEnd();
@@ -12043,7 +12058,7 @@ function tipAfterPlace(res) {
   if (res.G && !t.shown.has('heat')) tipShow('heat');
   else if (!teachesHeat() && !t.shown.has('rule') && ((left === 1 && !S.over && !res.newRound) || t.placed >= 2)) tipShow('rule');
   else if (t.cur === 'rule' && res.newRound) tipRender();
-  else if (t.cur === 'goal' || t.cur === 'verb') { t.cur = null; tipRender(); }
+  else if (t.cur === 'goal' || t.cur === 'verb') { t.cur = null; t.pausedRem = 0; t.pendingAnnounce = false; clearTimeout(t.timer); t.timer = 0; t.endsAt = 0; tipRender(); }
 }
 function replayTips() {
   audioInit(); sfx('click', { dir: 1 });
@@ -12988,6 +13003,7 @@ function openLightbox(eraIdx, fromEl = null) {
   const openerPb = opener && opener.closest ? opener.closest('.panel-body') : null;
   const openerCardId = opener && opener.dataset ? (opener.dataset.cardId || '') : '';
   UI.lightbox = { list, pos, from: opener, cardId: openerCardId, pb: openerPb, scrollTop: openerPb ? openerPb.scrollTop : 0 };
+  if (S.scene === 'game') suspendNotices(false);
   const st = renderLightbox();
   const sc = $('sc-lightbox');
   sc.classList.toggle('settled', reducedMotion());
@@ -13031,6 +13047,7 @@ function closeLightbox(restore = true) {
   $('sc-lightbox').classList.remove('on');
   syncInertness();
   syncTickerTimer();
+  if (S.scene === 'game') resumeNotices();
   if (restore) {
     if (lb.pb && document.contains(lb.pb)) { lb.pb.scrollTop = lb.scrollTop || 0; syncScrollCue(lb.pb); }
     if (lb.from && lb.from.focus && document.contains(lb.from) && isVisibleControl(lb.from)) lb.from.focus({ preventScroll: true });
@@ -13049,6 +13066,7 @@ function openFactView(levelId, fromEl = null) {
   const trailPb = $('sc-trail')?.querySelector('.panel-body');
   const scrollTop = trailPb ? trailPb.scrollTop : 0;
   UI.factView = { id: L.id, from: fromEl || document.activeElement, scrollTop };
+  if (S.scene === 'game') suspendNotices(false);
   $('fact-title').textContent = L.name;
   const meta = $('fact-meta'); meta.innerHTML = '';
   const gSpan = document.createElement('span'); gSpan.textContent = 'Goal: ' + goalLabel(L.goal);
@@ -13079,6 +13097,7 @@ function closeFactView(restore = true) {
   $('sc-fact').classList.remove('on');
   syncInertness();
   syncTickerTimer();
+  if (S.scene === 'game') resumeNotices();
   const trailPb = $('sc-trail')?.querySelector('.panel-body');
   if (trailPb && Number.isFinite(fv.scrollTop)) trailPb.scrollTop = fv.scrollTop;
   if (restore) {
@@ -13763,8 +13782,8 @@ function primaryControl(root) {
   return [...root.querySelectorAll('button.primary, button.play')].find(isVisibleControl) || ctrls.find(el => !el.hasAttribute('data-read-region')) || ctrls[0] || null;
 }
 function syncInertness() {
-  // Unconditional non-game #cv & #hud inertness + tabIndex containment across 'title' and all modal dialogs including Lightbox & hosted portal dialog (W6-P-N04 / W6-S5-04 / CD-WF6-04 / W1-S2-06).
-  const modalLayer = !!(UI.confirm || UI.lightbox || UI.factView || UI.reader || PORTAL.open);
+  // Unconditional non-game #cv & #hud inertness + tabIndex containment across 'title' and all modal dialogs including Lightbox & hosted portal dialog (W6-P-N04 / W6-S5-04 / CD-WF6-04 / W1-S2-06 / W6-P-N02).
+  const modalLayer = isModalBlockingPlay();
   const inPlay = S.scene === 'game' && !modalLayer;
   const mainActive = (S.scene === 'game' || S.scene === 'title') && !modalLayer;
   const mainEl = $('main');
