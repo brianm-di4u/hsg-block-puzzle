@@ -27,6 +27,13 @@ const SHARE_KEYS = ['board', 'channel', 'dimensions', 'game', 'runId', 'type', '
 function doomedBoard() {
   return Array.from({ length: 81 }, (_, k) => (k % 2 ? 0 : (k % 6) + 1));
 }
+function springs47WinBoard() {
+  const b = new Array(81).fill(0);
+  for (let c = 1; c < 9; c++) b[c] = 1;
+  b[4] = 8;
+  b[80] = 2;
+  return b;
+}
 
 async function mountHostedParent(page, childUrl, parentPath = '/play/block-puzzle/') {
   const origin = new URL(childUrl).origin;
@@ -325,24 +332,63 @@ export const tests = [
           return payload;
         };
 
-        // 1. Classic & Springs across ALL 3 difficulties after changing menu preference mid-run!
-        for (const mode of ['classic', 'springs']) {
-          for (const diff of ['relaxed', 'standard', 'master']) {
-            const altPref = diff === 'master' ? 'relaxed' : 'master';
-            await f.evaluate(([m, d, ap, b]) => {
-              setSetting('difficulty', d);
-              newGame({ mode: m, seed: 700 });
-              setSetting('difficulty', ap); // change preference AFTER starting run!
-              window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 250, ptsPlace: 250, placed: 12, undoLeft: 1, over: false, won: false });
-              window.__game.act('place', 0, 0, 1);
-            }, [mode, diff, altPref, doomedBoard()]);
-            await f.waitForSelector('#sc-over.on', { timeout: 6000 });
-            const msg = await shareAndInspect('#b-ov-share');
-            t.equal(msg.board, mode, `${mode}/${diff}: board exact`);
-            t.equal(msg.dimensions, { difficulty: diff }, `${mode}/${diff}: uses actual run difficulty (not changed menu pref ${altPref})`);
-            t.equal(msg.value, 251, `${mode}/${diff}: exact integer points`);
-            if (mode === 'classic' && diff === 'master') await t.shot('w2-b04-hosted-over-share');
-          }
+        // 1. Classic (any finished run) & Springs (47/47 victory ONLY; 46/47 loss gated!) across ALL 3 difficulties after changing menu preference mid-run!
+        for (const diff of ['relaxed', 'standard', 'master']) {
+          const altPref = diff === 'master' ? 'relaxed' : 'master';
+          await f.evaluate(([d, ap, b]) => {
+            setSetting('difficulty', d);
+            newGame({ mode: 'classic', seed: 700 });
+            setSetting('difficulty', ap); // change preference AFTER starting run!
+            window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 250, ptsPlace: 250, placed: 12, undoLeft: 1, over: false, won: false });
+            window.__game.act('place', 0, 0, 1);
+          }, [diff, altPref, doomedBoard()]);
+          await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+          const msg = await shareAndInspect('#b-ov-share');
+          t.equal(msg.board, 'classic', `classic/${diff}: board exact`);
+          t.equal(msg.dimensions, { difficulty: diff }, `classic/${diff}: uses actual run difficulty (not changed menu pref ${altPref})`);
+          t.equal(msg.value, 251, `classic/${diff}: exact integer points`);
+          if (diff === 'master') await t.shot('w2-b04-hosted-over-share');
+        }
+
+        // Springs 46/47 loss (won: false) MUST expose zero share control & state all 47 vents must be opened; 47/47 victory (won: true) shares cleanly!
+        for (const diff of ['relaxed', 'standard', 'master']) {
+          const altPref = diff === 'master' ? 'relaxed' : 'master';
+          await f.evaluate(([d, ap, b]) => {
+            setSetting('difficulty', d);
+            newGame({ mode: 'springs', seed: 700 });
+            setSetting('difficulty', ap);
+            window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], springs: 46, round: 35, score: 2500, ptsPlace: 2500, placed: 60, undoLeft: 0, over: false, won: false });
+            window.__game.act('place', 0, 0, 1);
+          }, [diff, altPref, doomedBoard()]);
+          await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+          const spLoss = await f.evaluate(() => ({
+            won: S.won,
+            hasSnap: !!UI.shareSnapshot,
+            hasBtn: !!$('b-ov-share'),
+            rowHidden: $('ov-share-row').hidden,
+            note: $('ov-share-note')?.textContent.trim() || '',
+          }));
+          t.equal([spLoss.won, spLoss.hasSnap, spLoss.hasBtn, spLoss.rowHidden], [false, false, false, false],
+            `springs/${diff} 46/47 loss: hides Share Score and shows 47-vent requirement note`);
+          t.expect(/47 vents/i.test(spLoss.note) && /High Scores/i.test(spLoss.note),
+            `springs/${diff} 46/47 loss: #ov-share-note explains 47-vent gate (${spLoss.note})`);
+          const beforeLossAttempt = (await host.msgs()).length;
+          t.equal([await f.evaluate(() => portalShareResult()), (await host.msgs()).length], [false, beforeLossAttempt],
+            `springs/${diff} 46/47 loss: direct portalShareResult() refuses and sends 0 messages`);
+
+          await f.evaluate(([d, ap, b]) => {
+            setSetting('difficulty', d);
+            newGame({ mode: 'springs', seed: 700 });
+            setSetting('difficulty', ap); // change preference AFTER starting run!
+            window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], springs: 46, round: 35, score: 4000, ptsPlace: 800, ptsClear: 3200, ptsBonus: 0, heat: 4, placed: 90, undoLeft: 1, over: false, won: false });
+            window.__game.act('place', 0, 0, 0);
+          }, [diff, altPref, springs47WinBoard()]);
+          await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+          const winScore = await f.evaluate(() => S.score);
+          const spMsg = await shareAndInspect('#b-ov-share');
+          t.equal(spMsg.board, 'springs', `springs/${diff} 47/47 win: board exact`);
+          t.equal(spMsg.dimensions, { difficulty: diff }, `springs/${diff} 47/47 win: uses actual run difficulty (not changed menu pref ${altPref})`);
+          t.equal(spMsg.value, winScore, `springs/${diff} 47/47 win: exact integer points including winBonus`);
         }
 
         // 2. Daily across local midnight -> retains original challenge YYYY-MM-DD!
@@ -1290,16 +1336,23 @@ export const tests = [
 
         for (const mode of ['classic', 'springs']) {
           for (const diff of ['relaxed', 'standard', 'master']) {
-            await f.evaluate(([m, d, b]) => {
+            const isSp = mode === 'springs';
+            await f.evaluate(([m, d, b, sp]) => {
               setSetting('undo', 3);
               setSetting('difficulty', d);
               newGame({ mode: m, seed: 760 });
-              window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 310, ptsPlace: 310, placed: 12, undoLeft: 1, over: false, won: false });
-              window.__game.act('place', 0, 0, 1);
-            }, [mode, diff, doomedBoard()]);
+              if (sp) {
+                window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], springs: 46, round: 35, score: 310, ptsPlace: 310, heat: 0, placed: 12, undoLeft: 1, over: false, won: false });
+                window.__game.act('place', 0, 0, 0);
+              } else {
+                window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 310, ptsPlace: 310, placed: 12, undoLeft: 1, over: false, won: false });
+                window.__game.act('place', 0, 0, 1);
+              }
+            }, [mode, diff, isSp ? springs47WinBoard() : doomedBoard(), isSp]);
             await f.waitForSelector('#sc-over.on', { timeout: 6000 });
             const hostedRes = await f.evaluate(() => ({
               diff: S.diff,
+              score: S.score,
               undoPeak: S.undoPeak,
               hasSnap: !!UI.shareSnapshot,
               hasBtn: !!$('b-ov-share'),
@@ -1317,7 +1370,7 @@ export const tests = [
               const all = await host.msgs();
               t.equal(all.length, before + 1, `hosted ${mode}/master: Share Score sends 1 message`);
               t.equal([all.at(-1).data.board, all.at(-1).data.dimensions.difficulty, all.at(-1).data.value],
-                [mode, 'master', 311], `hosted ${mode}/master: exact share payload`);
+                [mode, 'master', hostedRes.score], `hosted ${mode}/master: exact share payload`);
               await host.send('closed');
               await host.settle();
             } else {

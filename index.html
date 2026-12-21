@@ -1222,7 +1222,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <ul>
         <li><b>Classic</b>: endless, exclusive home of the 7-era climb (0 to 4,000) and Era Postcards, transforming the backdrop, music and ambience; higher scores also bring trickier pieces up through High Flow (5,500) and Peak Flow (8,000).</li>
         <li><b>Daily Soak</b>: today’s board is made on this device from your clock’s date under a date-seeded Era of the Day, with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), escalating rounds, Bronze (2,500), Silver (5,500) and Gold (9,000) par milestones, and the same dated sequence of pieces for everyone on that day — redrawing a fresh tray only if none of its three pieces can fit on the floor, without shifting later trays. A new board comes at your midnight, and one best score per day counts; finish without Undo or Hint for a Pure Soak badge.</li>
-        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Act I Valley of Vapors 0–19, Act II Rising Vapors 20–35, and Act III Full Surge at 36–47 — starting with 11 springs left). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Later acts bring harder shapes and up to 7 active vents while enough remain, and a basin surge stiffens the piece pool from Round 30 (Round 34 on Master); open all 47 to win and earn a 47-spring flow bonus (larger when finished in fewer rounds). Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
+        <li><b>Springs</b>: a 3-Act Valley of Vapors geothermal surge (Act I Valley of Vapors 0–19, Act II Rising Vapors 20–35, and Act III Full Surge at 36–47 — starting with 11 springs left). Clear a vent's row, column or pool to open it (+40 × heat multiplier and +1 heat). Later acts bring harder shapes and up to 7 active vents while enough remain, and a basin surge stiffens the piece pool and trims non-vent clear points from Round 30 (Round 34 on Master); open all 47 to win, earn a 47-spring flow bonus (larger in fewer rounds, tapering off by Round 66), and qualify for Springs High Scores. Hot Springs is usually said to have 47 springs; one source says 43 still flow, and NPS says "about four dozen".</li>
         <li><b>Difficulty</b> (Settings): Relaxed serves more small pieces and keeps the rescue deal strong; Master serves more big ones and thins it. It applies to Classic and Springs, each difficulty keeps its own best, and Daily Soak and Spring Trail are the same for everyone.</li>
         <li><b>Spring Trail</b>: 12 Bathhouse Row landmarks plus 12 Spring Science mastery boards — pure spatial deduction with a visible Up Next piece queue, zero arcade Score or Heat, and unlimited Undo graded by stars (earn Row Walker on Ring 1 and Trail Master on all 24).</li>
       </ul>
@@ -1533,6 +1533,13 @@ const SPRINGS_ACT_HARD = [1.0, 1.15, 2.0];
 const SPRINGS_FATIGUE_ROUND = { relaxed: 30, standard: 30, master: 34 };
 function springsFatigueRound(g) { return SPRINGS_FATIGUE_ROUND[diffOf(g)] || SPRINGS_FATIGUE_ROUND.standard; }
 function springsSurgeActive(g) { return !!(g && g.mode === 'springs' && !g.won && (g.round || 0) >= springsFatigueRound(g)); }
+function springsWinBonus(round) { return Math.max(0, (66 - (round || 0)) * 140); }
+function springsSurgeClearScale(g, vents) {
+  if (!g || g.mode !== 'springs' || vents > 0) return 1;
+  const fr = springsFatigueRound(g), rd = g.round || 0;
+  if (rd < fr) return 1;
+  return Math.max(0.10, 0.55 - (rd - fr) * 0.035);
+}
 const SPRINGS_ACTS = [
   null,
   { id: 1, name: 'Valley of Vapors', sub: 'Act I · Opening Vents', range: '0–19' },
@@ -1564,8 +1571,8 @@ function pieceWeights(g) {
     const fr = springsFatigueRound(g);
     if (rd >= fr) {
       const st = rd - fr + 1;
-      const ex = Math.min(3.2, 1 + st * 0.05 + Math.max(0, st - 11) * 0.16);
-      const ee = Math.max(0.22, 1 - st * 0.025 - Math.max(0, st - 11) * 0.04);
+      const ex = Math.min(4.8, 1 + st * 0.05 + Math.max(0, st - 11) * 0.16);
+      const ee = Math.max(0.12, 1 - st * 0.025 - Math.max(0, st - 11) * 0.04);
       return weightsFor(SPRINGS_ACT_EASY[act] * DIFF_EASY[d] * ee, SPRINGS_ACT_HARD[act] * DIFF_HARD[d] * ex);
     }
     return DIFF_SPRINGS_WEIGHTS[d][act];
@@ -2038,8 +2045,13 @@ function dealTray(g) {
   } else {
     g.tray = [0, 1, 2].map(() => ({ id: pickPiece(g) }));
     const d = diffOf(g);
-    const step = g.mode === 'classic' ? pressureEra(g.score) : (springsAct(g.springs || 0) === 3 ? 4 : 0);
-    const tries = d !== 'standard' ? DIFF_MERCY[d][step] : MERCY_TRIES[step];
+    const surgeSt = g.mode === 'springs' && (g.round || 0) >= springsFatigueRound(g) ? ((g.round || 0) - springsFatigueRound(g) + 1) : 0;
+    const step = g.mode === 'classic' ? pressureEra(g.score)
+      : surgeSt > 0 ? Math.min(6, Math.max(springsAct(g.springs || 0) === 3 ? 4 : 0, 4 + Math.floor(Math.max(0, surgeSt - 10) / 10)))
+      : (springsAct(g.springs || 0) === 3 ? 4 : 0);
+    const tries = (g.mode === 'springs' && surgeSt > 0 && d === 'relaxed')
+      ? [12, 12, 12, 12, 6, 3, 1][step]
+      : (d !== 'standard' ? DIFF_MERCY[d][step] : MERCY_TRIES[step]);
     const rescueTries = Math.max(tries, 4);
     if (!g.tray.some(t => fitsAnywhere(g.board, t.id))) {
       // Fresh zero-fit rescue (CD-WF1-05): at least max(tries, 4) weighted attempts plus deterministic fitting fallback when any catalog piece fits.
@@ -2124,12 +2136,13 @@ function applyMove(g, slot, r, c) {
     g.dry = 0;
     if (g.heat >= 12) g.boilHold = 1;
     const mult = heatMult(g.heat);
-    clearPts = Math.round(18 * G * G * mult);
+    const clearScale = springsSurgeClearScale(g, vents);
+    clearPts = Math.round(18 * G * G * mult * clearScale);
     ventPts = Math.round(40 * vents * mult);
     stonePts = g.mode === 'trail' ? 0 : Math.round(20 * stones * mult);
     g.springs = g.mode === 'springs' ? Math.min(47, g.springs + vents) : g.springs + vents;
     g.groups += G;
-    if (g.board.every(v => !v)) bonus = Math.round(300 * mult);
+    if (g.board.every(v => !v)) bonus = Math.round(300 * mult * clearScale);
   } else {
     g.clearRun = 0;
     if (g.heat >= 12 && g.boilHold > 0) {
@@ -2159,8 +2172,8 @@ function applyMove(g, slot, r, c) {
   // Step 2 (W6-S3-02): evaluate goalMet() BEFORE any tray refill or vent spawn so wins never phantom-deal or overshoot.
   if (goalMet(g)) {
     if (g.mode === 'springs') {
-      // 47/47 completion + efficiency flow bonus (W6-S3-02 / CD-WF6-11) so winning strictly outscores 46/47 stalling.
-      winBonus = 1500 + Math.max(0, 60 - (g.round || 0)) * 50;
+      // 47/47 completion + efficiency flow bonus (CD-WF6-11) so honest 47/47 victories strictly outscore 46/47 stalling across all difficulties.
+      winBonus = springsWinBonus(g.round);
       points += winBonus;
       g.score += winBonus;
       g.ptsBonus = (g.ptsBonus | 0) + winBonus;
@@ -2311,7 +2324,7 @@ const W8 = { pool:'#1F5F6B', pool2:'#25697A'/*d*/, surface:'#174A54', algae:'#2A
 const STORE_KEY = 'hs-thermal-blocks-v1';
 function defaultSave() {
   return { v: 1, settings: { sound: true, volume: 0.7, sfx: true, music: true, musicVol: 0.5, ambience: true, ambVol: 0.5, motion: 'system', patterns: 'relief', undo: 1, bigText: false, theme: 'system', effects: 'full', traySide: 'right', tapPlace: false, tipsSeen: false, haptics: true, difficulty: 'standard' },
-    best: { classic: 0, springs: 0, daily: {}, diff: { relaxed: { classic: 0, springs: 0 }, master: { classic: 0, springs: 0 } } }, trail: { done: [], stars: {} }, stats: { games: 0, lines: 0, bestHeat: 0, springs: 0, bestCombo: 0, longest: 0, recent: { classic: [], springs: [], daily: [] }, recentDiff: { relaxed: { classic: [], springs: [] }, master: { classic: [], springs: [] } } },
+    best: { classic: 0, springs: 0, daily: {}, diff: { relaxed: { classic: 0, springs: 0 }, master: { classic: 0, springs: 0 } }, springsWin: { relaxed: 0, standard: 0, master: 0 } }, trail: { done: [], stars: {} }, stats: { games: 0, lines: 0, bestHeat: 0, springs: 0, bestCombo: 0, longest: 0, recent: { classic: [], springs: [], daily: [] }, recentDiff: { relaxed: { classic: [], springs: [] }, master: { classic: [], springs: [] } } },
     daily: { longest: 0, played: [], pure: [] }, ach: {}, goals: { boiled: 0 }, eraMax: 0, hints: {}, resume: null };
 }
 // SAVE MERGE CORE (portable regression extracts this same function)
@@ -2378,6 +2391,10 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (object(def.best.diff)) {
       const d = object(out.best.diff) ? out.best.diff : {};
       out.best.diff = Object.fromEntries(Object.keys(def.best.diff).map(name => [name, Object.fromEntries(['classic', 'springs'].map(mode => [mode, object(d[name]) && number(d[name][mode]) ? d[name][mode] : 0]))]));
+    }
+    if (object(def.best.springsWin)) {
+      const sw = object(out.best.springsWin) ? out.best.springsWin : {};
+      out.best.springsWin = Object.fromEntries(Object.keys(def.best.springsWin).map(name => [name, number(sw[name]) ? sw[name] : 0]));
     }
     out.trail.done = [...new Set(Array.isArray(out.trail.done) ? out.trail.done.filter(value => typeof value === 'string') : [])];
     out.trail.stars = Object.fromEntries(Object.entries(object(out.trail.stars) ? out.trail.stars : {}).filter(([, value]) => Number.isInteger(value) && value >= 1 && value <= 3));
@@ -2499,6 +2516,9 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
       } else if (index >= 0 && list[index] === prior?.row) list[index] = chosen;
       save.recentOwners[history] = owners;
       next.row = chosen; next.score = chosen; next.finish = topId || op.finish; next.finishes = finishes;
+      if (mode === 'springs' && op.won && object(save.best.springsWin) && Object.hasOwn(save.best.springsWin, diff) && number(score)) {
+        save.best.springsWin[diff] = Math.max(save.best.springsWin[diff] || 0, score);
+      }
     }
     if (!scored) return;
     let peak = record.floor;
@@ -2582,6 +2602,9 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     }
     if (def.best.diff) for (const name of Object.keys(def.best.diff)) for (const mode of ['classic', 'springs']) {
       if (value.best.diff[name][mode] > base.best.diff[name][mode]) merged.best.diff[name][mode] = Math.max(merged.best.diff[name][mode], value.best.diff[name][mode]);
+    }
+    if (object(def.best.springsWin) && object(merged.best.springsWin)) for (const name of Object.keys(def.best.springsWin)) {
+      if (value.best.springsWin[name] > base.best.springsWin[name]) merged.best.springsWin[name] = Math.max(merged.best.springsWin[name], value.best.springsWin[name]);
     }
     for (const [key, n] of Object.entries(value.best.daily)) {
       if (number(n) && n > (base.best.daily[key] || 0)) put(merged.best.daily, key, Math.max(merged.best.daily[key] || 0, n));
@@ -3216,6 +3239,10 @@ function readBestFromObj(best, mode, diff, daily) {
 }
 function bestForState(g) { return readBestFromObj(SAVE.best, g.mode, g.diff, g.daily); }
 function bestFor(mode) { return readBestFromObj(SAVE.best, mode, S.diff, S.daily); }
+function springsWinBest(diff = diffOf(S)) {
+  const d = DIFFICULTIES.includes(diff) ? diff : 'standard';
+  return (SAVE.best && SAVE.best.springsWin && Number.isFinite(SAVE.best.springsWin[d]) && SAVE.best.springsWin[d] > 0) ? SAVE.best.springsWin[d] : 0;
+}
 function rollbackBestInMemory(result) {
   SAVE_STORE.stageResult({ ...result, withdraw:true });
 }
@@ -11343,7 +11370,7 @@ function doPlace(slot, r, c) {
       bgKey = ''; boardKey = '';
       if (!S.over) audioMood();
     } else if (res.newRound && !S.over && (S.round || 0) === fr && (snap.round || 0) < fr) {
-      toast('Basin Surge · Round ' + S.round, 'Deeper rounds bring stiffer shapes — open vents steadily to stay ahead.', 4600);
+      toast('Basin Surge · Round ' + S.round, 'Stiffer shapes and softer non-vent clears — keep opening vents.', 4600);
     }
   }
   audioPressure();
@@ -12154,7 +12181,7 @@ function endGame(res) {
   const prior = Number.isFinite(S.priorBest) ? S.priorBest : bestFor(S.mode);
   const hadLegacySpringsSave = S.mode === 'springs' && SAVE.resume?.mode === 'springs';
   const op = {
-    id: L.id, finish: nextRevision(), mode: S.mode, diff: diffOf(S), daily: S.daily, score: S.score,
+    id: L.id, finish: nextRevision(), mode: S.mode, diff: diffOf(S), daily: S.daily, score: S.score, won: !!S.won,
     lines: scored ? S.groups : 0, springs: scored ? S.springs : 0, boiled: scored && S.bestHeat >= 12 ? 1 : 0,
     ledger: { ...L },
   };
@@ -12401,7 +12428,16 @@ function fillOver(silent = false) {
     let countDur = 0;
     if (silent) { cancelCountUp(); $('ov-count').textContent = scoreStr; }
     else countDur = countUp($('ov-count'), S.score);
-    ovNew.textContent = UI.newBest ? 'New best!' : 'Best: ' + bestFor(S.mode).toLocaleString('en-US');
+    const spWinOv = S.mode === 'springs' ? springsWinBest(diffOf(S)) : 0;
+    if (S.mode === 'springs' && !won) {
+      ovNew.textContent = UI.newBest
+        ? 'New best (incomplete)'
+        : spWinOv > 0
+          ? '47/47 best: ' + spWinOv.toLocaleString('en-US')
+          : 'Best: ' + bestFor(S.mode).toLocaleString('en-US') + ' (incomplete)';
+    } else {
+      ovNew.textContent = UI.newBest ? 'New best!' : 'Best: ' + bestFor(S.mode).toLocaleString('en-US');
+    }
     ovNew.classList.toggle('hit', !!UI.newBest);
     ovNew.classList.toggle('settled', redOver);
     ovNew.style.animationDelay = '';
@@ -12434,7 +12470,10 @@ function fillOver(silent = false) {
     if (S.mode === 'classic') rows.push(['Era reached', ERAS[S.era].name]);
     else if (S.mode === 'springs') rows.push(['Act reached', SPRINGS_ACTS[spAct].name]);
     else if (S.mode === 'daily') rows.push(['Era of the Day', era.name]);
-    if (S.mode === 'springs') rows.unshift(['Springs opened', won ? '47 / 47' : spCount + ' / 47 (' + spRem + ' left)']);
+    if (S.mode === 'springs') {
+      const spWinShown = won ? Math.max(S.score, springsWinBest(diffOf(S))) : springsWinBest(diffOf(S));
+      rows.unshift(['Springs opened', won ? '47 / 47' : spCount + ' / 47 (' + spRem + ' left)'], ['47/47 best', spWinShown > 0 ? spWinShown.toLocaleString('en-US') : 'None yet']);
+    }
     const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
     if (pp + pc + pb === S.score && S.score > 0) {
       rows.push(['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
@@ -13434,6 +13473,7 @@ function buildShareSnapshot(resultId) {
   const validPts = v => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= SCORE_MAX_POINTS;
   if (S.mode === 'classic' || S.mode === 'springs') {
     const diff = diffOf(S);
+    if (S.mode === 'springs' && !S.won) return null;
     if (!DIFFICULTIES.includes(diff) || !validPts(S.score) || shareBlockedByUndo(S)) return null;
     return Object.freeze({
       resultId,
@@ -13497,11 +13537,12 @@ function syncPortalControls() {
   }
   const snap = S && S.over ? UI.shareSnapshot : null;
   const wantOv = !!(PORTAL.ready && snap && S.mode !== 'trail');
-  const undoGatedOv = !!(PORTAL.ready && !wantOv && S && S.over && (S.mode === 'classic' || S.mode === 'springs') &&
+  const springsLossOv = !!(PORTAL.ready && !wantOv && S && S.over && S.mode === 'springs' && !S.won);
+  const undoGatedOv = !!(PORTAL.ready && !wantOv && !springsLossOv && S && S.over && (S.mode === 'classic' || S.mode === 'springs') &&
     shareBlockedByUndo(S) && Number.isInteger(S.score) && S.score >= 1 && S.score <= SCORE_MAX_POINTS);
   const ovRow = $('ov-share-row');
   if (ovRow) {
-    ovRow.hidden = !(wantOv || undoGatedOv);
+    ovRow.hidden = !(wantOv || springsLossOv || undoGatedOv);
     if (wantOv) {
       if (!$('b-ov-share')) {
         ovRow.innerHTML = '';
@@ -13510,7 +13551,7 @@ function syncPortalControls() {
         btn.addEventListener('click', () => { if (PORTAL.active && PORTAL.ready && !PORTAL.open && S && S.over && UI.shareSnapshot) menuLatch(1); portalShareResult(btn); });
         ovRow.appendChild(btn);
       }
-    } else if (undoGatedOv) {
+    } else if (springsLossOv || undoGatedOv) {
       let note = $('ov-share-note');
       if (!note) {
         ovRow.innerHTML = '';
@@ -13519,7 +13560,11 @@ function syncPortalControls() {
         note.id = 'ov-share-note';
         ovRow.appendChild(note);
       }
-      note.textContent = 'Solo 3-undo run — High Scores boards accept 0 or 1 undo per round.';
+      note.textContent = springsLossOv
+        ? (shareBlockedByUndo(S)
+          ? 'Open all 47 vents with 0 or 1 undo per round to post to Springs High Scores.'
+          : 'Open all 47 vents to post to Springs High Scores.')
+        : 'Solo 3-undo run — High Scores boards accept 0 or 1 undo per round.';
     } else if (ovRow.firstChild) {
       ovRow.innerHTML = '';
     }
@@ -14764,7 +14809,9 @@ function fillRecords() {
   $('rec-age').textContent = yrs >= 4400
     ? 'Water’s age: 4,400 years. Your spring has emerged! Most Hot Springs water is about 4,400 years old.'
     : 'Water’s age: ' + yrs.toLocaleString('en-US') + ' of 4,400 years underground (each group from finished Classic, Daily Soak and Springs games counts 10 years). Most Hot Springs water is about 4,400 years old.';
-  const rows = [['Classic best', SAVE.best.classic.toLocaleString('en-US')], ['Springs best', SAVE.best.springs.toLocaleString('en-US')],
+  const spWinStd = springsWinBest('standard');
+  const spBestVal = SAVE.best.springs.toLocaleString('en-US') + (SAVE.best.springs > 0 && SAVE.best.springs > spWinStd ? ' (incomplete)' : '');
+  const rows = [['Classic best', SAVE.best.classic.toLocaleString('en-US')], ['Springs best', spBestVal], ['Springs 47/47 best', spWinStd > 0 ? spWinStd.toLocaleString('en-US') : 'None yet'],
     ['Today’s Daily Soak', (SAVE.best.daily[todayStr()] || 0).toLocaleString('en-US')], ['Spring Trail', trailDoneCount() + ' / ' + LEVELS.length + (trailTitle() ? ' · ' + trailTitle() : '')], ['Trail stars', trailStarTotal() + ' / ' + LEVELS.length * 3],
     ['Best Daily Soak', Math.max(0, ...Object.values(SAVE.best.daily)).toLocaleString('en-US')], ['Daily Soaks played', dailyDays().size], ['Pure Soaks earned', dailyPureDays().size],
     ...diffBestRows(),
@@ -14780,7 +14827,14 @@ function diffBestRows() {
   const rows = [];
   for (const d of ['relaxed', 'master']) for (const [mode, name] of [['classic', 'Classic'], ['springs', 'Springs']]) {
     const v = SAVE.best.diff && SAVE.best.diff[d] ? SAVE.best.diff[d][mode] : 0;
-    if (v > 0) rows.push([name + ' best, ' + d[0].toUpperCase() + d.slice(1), v.toLocaleString('en-US')]);
+    const dl = d[0].toUpperCase() + d.slice(1);
+    if (mode === 'springs') {
+      const wv = springsWinBest(d);
+      if (v > 0) rows.push([name + ' best, ' + dl, v.toLocaleString('en-US') + (v > wv ? ' (incomplete)' : '')]);
+      if (wv > 0) rows.push(['Springs 47/47 best, ' + dl, wv.toLocaleString('en-US')]);
+    } else if (v > 0) {
+      rows.push([name + ' best, ' + dl, v.toLocaleString('en-US')]);
+    }
   }
   return rows;
 }

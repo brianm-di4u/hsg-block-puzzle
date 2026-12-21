@@ -1,5 +1,6 @@
-// Wave 5 Batch W5-B01 — W6-S3-02: restore locked round-indexed Springs surge (Round 30 Relaxed/Standard,
-// Round 34 Master; zero active-vent walls; zero tufa) + 47/47 completion/efficiency bonus across local & hosted payloads.
+// Wave 5/6 (W6-S3-01 / CD-WF1-03 / CD-WF6-11): round-indexed Springs Basin Surge (Round 30 Relaxed/Standard,
+// Round 34 Master; zero active-vent walls; zero tufa) + steeper 47/47 flow bonus, surge non-vent clear attenuation,
+// surge mercy step-down, victory-only hosted board:springs gate, and local 47/47 best distinction.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ import { measure, measureSpringsStrategy } from '../tools/difficulty-sim.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const HTML = path.join(HERE, '..', 'index.html');
-const FRAMES_ROOT = 'C:/HSAR Games/_game_pipeline/runs/hsg-block-puzzle-deep-1212/wf-7/wave-5-suites/W5-B01/frames/w6-s3-02';
+const OUT_DIR = process.env.W6_B01_OUT || '';
 const EMPTY = () => new Array(81).fill(0);
 
 function quantile(arr, p) {
@@ -16,21 +17,29 @@ function quantile(arr, p) {
   return a[Math.min(a.length - 1, Math.floor(p * a.length))];
 }
 
-function playSpringsBot(R, seed, { stallAt46 = false } = {}) {
+function playSpringsBot(R, diff, seed, policy = 'honest') {
   let ns = seed;
   const noise = () => ((ns = (ns * 1103515245 + 12345) >>> 0) / 4294967296);
   const g = R.freshGame('springs');
   g.rng = 1000 + seed;
-  g.diff = 'standard';
+  g.diff = diff;
   R.setupGame(g, {});
   let n = 0;
   let accountingOk = true;
   while (!g.over && n < 3000) {
+    let occ = 0;
     const vRow = new Int8Array(9), vCol = new Int8Array(9), vBox = new Int8Array(9);
-    for (let i = 0; i < 81; i++) if (g.board[i] === 8) {
-      const rr = Math.floor(i / 9), cc = i % 9;
-      vRow[rr]++; vCol[cc]++; vBox[Math.floor(rr / 3) * 3 + Math.floor(cc / 3)]++;
+    for (let i = 0; i < 81; i++) {
+      if (g.board[i]) occ++;
+      if (g.board[i] === 8) {
+        const rr = Math.floor(i / 9), cc = i % 9;
+        vRow[rr]++; vCol[cc]++; vBox[Math.floor(rr / 3) * 3 + Math.floor(cc / 3)]++;
+      }
     }
+    const wantStall =
+      (policy === 'stall-46-forever' && g.springs >= 45) ||
+      (policy === 'stall-46-then-win' && g.springs >= 45 && occ <= 44 && g.round < 76);
+
     let best = -1e9, bestM = null, fallback = -1e9, fallbackM = null;
     g.tray.forEach((t, k) => {
       if (!t) return;
@@ -60,8 +69,10 @@ function playSpringsBot(R, seed, { stallAt46 = false } = {}) {
         }
         const clears = clr.length;
         const wouldWin = g.springs + clearedVents >= 47;
-        const sc = clears * 1000 + (stallAt46 && g.springs >= 45 ? 0 : clearedVents * 120 + Math.min(10, ventAlign * 0.4)) + contact * 3 - holes * 25 + noise();
-        if (stallAt46 && wouldWin) {
+        const sc = wantStall
+          ? (clears * clears * 600 + clears * 400 - clearedVents * 300 + contact * 3 - holes * 25 + noise())
+          : (clears * 1000 + clearedVents * 120 + Math.min(10, ventAlign * 0.4) + contact * 3 - holes * 25 + noise());
+        if (wantStall && wouldWin) {
           if (sc > fallback) { fallback = sc; fallbackM = [k, r, c]; }
         } else if (sc > best) {
           best = sc; bestM = [k, r, c];
@@ -78,7 +89,8 @@ function playSpringsBot(R, seed, { stallAt46 = false } = {}) {
 }
 
 async function saveFrame(t, name) {
-  const dir = path.join(FRAMES_ROOT, t.viewport);
+  if (!OUT_DIR) return;
+  const dir = path.join(OUT_DIR, 'frames', 'w6-s3-01', t.viewport);
   fs.mkdirSync(dir, { recursive: true });
   await t.page.screenshot({ path: path.join(dir, name + '.png') });
 }
@@ -144,12 +156,12 @@ export const tests = [
     },
   },
   {
-    name: 'W6-S3-02 Springs 47/47 win bonus strictly outscores 46/47 stalling across 60 seeds with exact accounting',
+    name: 'W6-S3-01 (springs_honest_win_beats_stall_46_all_diffs): steeper 47/47 flow bonus + surge non-vent clear attenuation strictly beats stall-46-forever & stall-46-then-win across 100 paired seeds on Relaxed, Standard & Master',
     node: true,
     async run(t) {
       const R = loadRules(HTML);
 
-      // Deterministic bonus scaling by completion round & exact integer accounting.
+      // 1. Deterministic bonus curve tapering cleanly to 0 by Round 66, surge non-vent clear attenuation, & exact integer accounting.
       const runWinAt = (round) => {
         const g = R.freshGame('springs');
         g.board = EMPTY();
@@ -165,11 +177,13 @@ export const tests = [
       };
       const fast = runWinAt(25);
       const mid = runWinAt(35);
-      const slow = runWinAt(65);
-      t.equal(fast.res.winBonus, 3250, 'round 25 winBonus = 1500 + 35*50 = 3250');
-      t.equal(mid.res.winBonus, 2750, 'round 35 winBonus = 1500 + 25*50 = 2750');
-      t.equal(slow.res.winBonus, 1500, 'round 65 winBonus floors at 1500');
-      for (const [lbl, x] of [['fast', fast], ['mid', mid], ['slow', slow]]) {
+      const late = runWinAt(55);
+      const slow = runWinAt(66);
+      t.equal(fast.res.winBonus, 5740, 'round 25 winBonus = (66 - 25) * 140 = 5740');
+      t.equal(mid.res.winBonus, 4340, 'round 35 winBonus = (66 - 35) * 140 = 4340');
+      t.equal(late.res.winBonus, 1540, 'round 55 winBonus = (66 - 55) * 140 = 1540');
+      t.equal(slow.res.winBonus, 0, 'round 66+ winBonus tapers to 0 (no flat stall floor)');
+      for (const [lbl, x] of [['fast', fast], ['mid', mid], ['late', late], ['slow', slow]]) {
         t.expect(x.g.won && x.g.over, `${lbl}: 47th vent wins`);
         t.equal(
           x.g.ptsPlace + x.g.ptsClear + x.g.ptsBonus,
@@ -178,23 +192,60 @@ export const tests = [
         );
       }
 
-      // 60-seed head-to-head: 47/47 wins vs 46/47 stalling strategy.
-      const wins = [], stalls = [];
+      // Non-vent clears attenuate during active Basin Surge while vent-opening clears keep full points.
+      const runClear = (round, withVent) => {
+        const g = R.freshGame('springs');
+        g.board = EMPTY();
+        for (let c = 1; c < 9; c++) g.board[c] = 1;
+        if (withVent) g.board[4] = 8;
+        g.board[80] = 2;
+        g.springs = 30;
+        g.round = round;
+        g.heat = 8;
+        g.tray = [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }];
+        const res = R.applyMove(g, 0, 0, 0);
+        return { g, res };
+      };
+      const preSurgeNoVent = runClear(29, false);
+      const surgeNoVentR30 = runClear(30, false);
+      const surgeNoVentR45 = runClear(45, false);
+      const surgeWithVentR45 = runClear(45, true);
+      t.expect(surgeNoVentR30.res.clearPts < preSurgeNoVent.res.clearPts,
+        `surge R30 non-vent clearPts (${surgeNoVentR30.res.clearPts}) < pre-surge R29 (${preSurgeNoVent.res.clearPts})`);
+      t.expect(surgeNoVentR45.res.clearPts < surgeNoVentR30.res.clearPts,
+        `deep surge R45 non-vent clearPts (${surgeNoVentR45.res.clearPts}) < R30 (${surgeNoVentR30.res.clearPts})`);
+      t.expect(surgeWithVentR45.res.clearPts > preSurgeNoVent.res.clearPts,
+        `surge R45 vent-opening clearPts (${surgeWithVentR45.res.clearPts}) stays unattenuated (+1 vent heat)`);
+
+      // 2. 100 paired deterministic seeds across ALL THREE difficulties: honest 47/47 vs stall-46-forever AND stall-46-then-win.
+      const SEEDS = 100;
       let allAccounted = true;
-      for (let i = 0; i < 60; i++) {
-        const w = playSpringsBot(R, 7 + i, { stallAt46: false });
-        const s = playSpringsBot(R, 7 + i, { stallAt46: true });
-        if (!w.accountingOk || !s.accountingOk) allAccounted = false;
-        if (w.won) wins.push(w.score);
-        if (!s.won && s.springs >= 45) stalls.push(s.score);
+      for (const diff of ['relaxed', 'standard', 'master']) {
+        const honestWins = [];
+        const stallForever = [];
+        const stallThenWin = [];
+        for (let i = 0; i < SEEDS; i++) {
+          const h = playSpringsBot(R, diff, 7 + i, 'honest');
+          const sf = playSpringsBot(R, diff, 7 + i, 'stall-46-forever');
+          const sw = playSpringsBot(R, diff, 7 + i, 'stall-46-then-win');
+          if (!h.accountingOk || !sf.accountingOk || !sw.accountingOk) allAccounted = false;
+          if (h.won) honestWins.push(h.score);
+          stallForever.push(sf);
+          stallThenWin.push(sw);
+        }
+        const hP50 = quantile(honestWins, 0.5), hP90 = quantile(honestWins, 0.9), hMax = Math.max(...honestWins);
+        for (const [policy, runs] of [['stall-46-forever', stallForever], ['stall-46-then-win', stallThenWin]]) {
+          const scores = runs.map(x => x.score);
+          const sP50 = quantile(scores, 0.5), sP90 = quantile(scores, 0.9), sMax = Math.max(...scores);
+          const loss46OverP50 = runs.filter(x => !x.won && x.springs >= 45 && x.score > hP50).length;
+          t.log(`${diff} honest(${honestWins.length}/${SEEDS})=${hP50}/${hP90}/${hMax} vs ${policy}=${sP50}/${sP90}/${sMax} loss46>p50=${loss46OverP50}`);
+          t.expect(hP50 > sP50, `${diff}: honest 47/47 p50 (${hP50}) > ${policy} p50 (${sP50})`);
+          t.expect(hP90 > sP90, `${diff}: honest 47/47 p90 (${hP90}) > ${policy} p90 (${sP90})`);
+          t.expect(hMax > sMax, `${diff}: honest 47/47 max (${hMax}) > ${policy} max (${sMax})`);
+          t.equal(loss46OverP50, 0, `${diff}: 0 losing 46/47 ${policy} runs exceed honest winP50`);
+        }
       }
-      t.expect(allAccounted, 'ptsPlace + ptsClear + ptsBonus === score across all 120 runs');
-      t.expect(wins.length >= 25 && stalls.length >= 15, `sufficient samples (wins=${wins.length}, stalls=${stalls.length})`);
-      const winP50 = quantile(wins, 0.5), winP90 = quantile(wins, 0.9);
-      const stallP50 = quantile(stalls, 0.5), stallP90 = quantile(stalls, 0.9);
-      t.log(`60-seed 47/47 win p50=${winP50} p90=${winP90} (n=${wins.length}) vs 46/47 stall p50=${stallP50} p90=${stallP90} (n=${stalls.length})`);
-      t.expect(winP50 > stallP50, `47/47 win median (${winP50}) > 46/47 stall median (${stallP50})`);
-      t.expect(winP90 > stallP90, `47/47 win p90 (${winP90}) > 46/47 stall p90 (${stallP90})`);
+      t.expect(allAccounted, 'ptsPlace + ptsClear + ptsBonus === score across all 900 runs');
     },
   },
   {
@@ -272,8 +323,47 @@ export const tests = [
         ct = await t.game('act', 'canvasText');
         t.expect(/Surge R34/i.test(info) && /Surge R34/i.test(ct.texts.map(x => x.text).join(' | ')), 'Master R34 surfaces Surge R34');
 
-        // 3. 47/47 win awards winBonus, persists to SAVE.best.springs, and carries into buildShareSnapshot() hosted payload.
+        // 3. Incomplete 46/47 loss marks local best incomplete & omits hosted share; 47/47 win awards flow bonus, records 47/47 best, and carries into buildShareSnapshot().
         await t.game('act', 'setting', 'difficulty', 'standard');
+        await t.game('newGame', { mode: 'springs', seed: 90 });
+        const bLoss = Array.from({ length: 81 }, (_, k) => (k % 2 ? 0 : (k % 6) + 1));
+        await t.game('setState', {
+          board: bLoss,
+          tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }],
+          springs: 46,
+          round: 38,
+          score: 4000,
+          ptsPlace: 800,
+          ptsClear: 3200,
+          ptsBonus: 0,
+          heat: 4,
+          bestHeat: 6,
+          groups: 30,
+          placed: 100,
+          undoLeft: 0,
+        });
+        await t.game('act', 'place', 0, 0, 1);
+        await p.waitForSelector('#sc-over.on', { timeout: 6000 });
+        await p.waitForFunction(() => !UI.countRaf, null, { timeout: 4000 });
+        const lossAudit = await p.evaluate(() => ({
+          won: S.won,
+          ovNew: $('ov-new').textContent.trim(),
+          share: UI.shareSnapshot,
+          springsWinStd: SAVE.best.springsWin.standard,
+          rows: [...document.querySelectorAll('#ov-stats dt')].map(dt => [dt.textContent.trim(), dt.nextElementSibling.textContent.trim()]),
+        }));
+        t.equal([lossAudit.won, lossAudit.share, lossAudit.springsWinStd], [false, null, 0],
+          'incomplete 46/47 loss omits hosted shareSnapshot and leaves SAVE.best.springsWin.standard at 0');
+        t.expect(/incomplete/i.test(lossAudit.ovNew), '46/47 loss #ov-new distinguishes incomplete run: ' + lossAudit.ovNew);
+        t.equal(lossAudit.rows.find(r => r[0] === '47/47 best'), ['47/47 best', 'None yet'], '46/47 loss shows 47/47 best: None yet');
+
+        await t.game('scene', 'records');
+        const recLossRows = await p.evaluate(() =>
+          Object.fromEntries([...document.querySelectorAll('#rec-stats dt')].map(dt => [dt.textContent.trim(), dt.nextElementSibling.textContent.trim()]))
+        );
+        t.expect(/incomplete/i.test(recLossRows['Springs best'] || ''), 'Records distinguishes incomplete Springs best: ' + recLossRows['Springs best']);
+        t.equal(recLossRows['Springs 47/47 best'], 'None yet', 'Records shows Springs 47/47 best: None yet before any victory');
+
         await t.game('newGame', { mode: 'springs', seed: 91 });
         const bWin = EMPTY();
         for (let c = 1; c < 9; c++) bWin[c] = 1;
@@ -294,7 +384,7 @@ export const tests = [
           placed: 100,
         });
         const rWin = await t.game('act', 'place', 0, 0, 0);
-        t.equal(rWin.winBonus, 2750, '47/47 win at round 35 awards 2750 flow bonus');
+        t.equal(rWin.winBonus, 4340, '47/47 win at round 35 awards 4340 flow bonus');
         await p.waitForSelector('#sc-over.on', { timeout: 6000 });
         await p.waitForFunction(() => !UI.countRaf, null, { timeout: 4000 });
         await t.waitFrames(2);
@@ -305,20 +395,30 @@ export const tests = [
           ptsClear: S.ptsClear,
           ptsBonus: S.ptsBonus,
           bestSprings: SAVE.best.springs,
+          bestSpringsWin: SAVE.best.springsWin.standard,
           share: UI.shareSnapshot,
           rows: [...document.querySelectorAll('#ov-stats dt')].map(dt => [dt.textContent.trim(), dt.nextElementSibling.textContent.trim()]),
         }));
         t.equal(winAudit.ptsPlace + winAudit.ptsClear + winAudit.ptsBonus, winAudit.score, 'exact integer score accounting on 47/47 win');
-        t.equal(winAudit.ptsBonus, 2750, 'ptsBonus records the 2750 47-spring flow bonus');
-        t.equal(winAudit.bestSprings, winAudit.score, 'SAVE.best.springs persists full score including winBonus');
+        t.equal(winAudit.ptsBonus, 4340, 'ptsBonus records the 4340 47-spring flow bonus');
+        t.equal([winAudit.bestSprings, winAudit.bestSpringsWin], [winAudit.score, winAudit.score], 'SAVE.best.springs and SAVE.best.springsWin.standard persist full 47/47 victory score');
         t.equal(
           [winAudit.share?.board, winAudit.share?.dimensions?.difficulty, winAudit.share?.value],
           ['springs', 'standard', winAudit.score],
-          'buildShareSnapshot hosted payload carries exact winBonus-boosted score'
+          'buildShareSnapshot hosted payload carries exact winBonus-boosted score on 47/47 victory'
         );
         const bonusRow = winAudit.rows.find(r => r[0] === 'Bonus points');
-        t.equal(bonusRow, ['Bonus points', '2,750'], '#sc-over displays Bonus points 2,750 row');
+        t.equal(bonusRow, ['Bonus points', '4,340'], '#sc-over displays Bonus points 4,340 row');
+        const winBestRow = winAudit.rows.find(r => r[0] === '47/47 best');
+        t.equal(winBestRow, ['47/47 best', winAudit.score.toLocaleString('en-US')], '#sc-over displays 47/47 best victory score');
         await saveFrame(t, 'springs-47-win-bonus');
+
+        await t.game('scene', 'records');
+        const recWinRows = await p.evaluate(() =>
+          Object.fromEntries([...document.querySelectorAll('#rec-stats dt')].map(dt => [dt.textContent.trim(), dt.nextElementSibling.textContent.trim()]))
+        );
+        t.equal(recWinRows['Springs 47/47 best'], winAudit.score.toLocaleString('en-US'), 'Records shows 47/47 victory best');
+        t.expect(!/incomplete/i.test(recWinRows['Springs best'] || ''), 'Records clears incomplete marker once 47/47 victory holds top score');
       } finally {
         await t.game('act', 'setting', 'bigText', false).catch(() => {});
         await t.game('act', 'setting', 'difficulty', 'standard').catch(() => {});

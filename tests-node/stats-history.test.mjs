@@ -240,3 +240,36 @@ test('SAVE.daily.pure defaults to [] on older v1 saves, validates calendar ISO d
   assert.equal(rCap.saved.daily.pure[0], many[30]);
   assert.equal(rCap.saved.daily.pure.at(-1), many.at(-1));
 });
+
+// Wave 6 (W6-S3-01): SAVE.best.springsWin distinguishes 47/47 Springs victories from incomplete runs without altering legacy SAVE.best.springs.
+test('SAVE.best.springsWin defaults cleanly on older saves, updates only on won:true Springs finishes, and merges monotonically across tabs', () => {
+  const old = copy(defaultSave());
+  delete old.best.springsWin;
+  old.best.springs = 4200;
+  const loadedOld = rig(old).tab().load();
+  assert.equal(loadedOld.best.springs, 4200);
+  assert.deepEqual(loadedOld.best.springsWin, { relaxed: 0, standard: 0, master: 0 });
+
+  const bad = copy(defaultSave());
+  bad.best.springsWin = { relaxed: -5, standard: 'oops', master: 9100, extra: 123 };
+  const loadedBad = rig(bad).tab().load();
+  assert.deepEqual(loadedBad.best.springsWin, { relaxed: 0, standard: 0, master: 9100 });
+
+  const r = rig(), a = r.tab(), b = r.tab();
+  a.load(); b.load();
+  // Incomplete 46/47 Springs loss updates SAVE.best.springs but leaves SAVE.best.springsWin at 0.
+  a.stageResult({ id: 'sp-loss', finish: 'f-loss', mode: 'springs', diff: 'standard', daily: null, score: 8200, won: false, lines: 20, springs: 46, boiled: 1, ledger: { games: 0, lines: 0, springs: 0, boiled: 0 } });
+  a.persist();
+  assert.equal(r.saved.best.springs, 8200);
+  assert.equal(r.saved.best.springsWin.standard, 0);
+
+  // 47/47 Springs victories in two tabs merge monotonically per difficulty.
+  a.stageResult({ id: 'sp-win-std', finish: 'f-win-1', mode: 'springs', diff: 'standard', daily: null, score: 11200, won: true, lines: 30, springs: 47, boiled: 1, ledger: { games: 0, lines: 0, springs: 0, boiled: 0 } });
+  a.persist();
+  b.stageResult({ id: 'sp-win-mas', finish: 'f-win-2', mode: 'springs', diff: 'master', daily: null, score: 12400, won: true, lines: 32, springs: 47, boiled: 1, ledger: { games: 0, lines: 0, springs: 0, boiled: 0 } });
+  b.persist();
+  assert.equal(r.saved.best.springs, 11200);
+  assert.equal(r.saved.best.springsWin.standard, 11200);
+  assert.equal(r.saved.best.springsWin.master, 12400);
+  assert.equal(r.saved.best.springsWin.relaxed, 0);
+});
