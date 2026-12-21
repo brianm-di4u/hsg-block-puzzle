@@ -3269,7 +3269,7 @@ function eraId() {
 const AU = {
   ctx: null, master: null, sum: null, smooth: null, duck: null, noise: null, kit: null, limiter: null,
   reverb: null, reverbSend: null, reverbHP: null,
-  endCues: [], turnCues: [], warnCues: [], eraCues: [], uiCues: [], turnCueSeq: -1, turnCueKeys: new Set(), runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, everRunning: false,
+  endCues: [], turnCues: [], warnCues: [], eraCues: [], uiCues: [], turnCueSeq: -1, turnCueKeys: new Set(), runToken: 0, suspendTimer: 0, pendingMotif: false, pendingResumeSfx: false, pendingUiCues: [], everRunning: false,
   lastClearLock: -Infinity, lastStep: -Infinity,
 };
 // The master gain is Volume x MASTER_SCALE (1.25: default master is 0.875, so cues peak 0.2 to 0.45 and music 0.06 to 0.16).
@@ -3339,6 +3339,22 @@ function rampSmooth(target, durSec = 0.015) {
 function audioBlocked(includePause = false) {
   return !!(document.hidden || PORTAL.open || AU.suspendTimer || (includePause && S.scene === 'pause'));
 }
+function drainPendingUiCues() {
+  if (!AU.pendingUiCues.length) return;
+  if (!AU.ctx || audioBlocked() || !SAVE.settings.sound || !SAVE.settings.sfx) {
+    if (audioBlocked() || !SAVE.settings.sound || !SAVE.settings.sfx) AU.pendingUiCues.length = 0;
+    return;
+  }
+  if (AU.ctx.state !== 'running') return;
+  const queued = AU.pendingUiCues.splice(0);
+  const nowMs = performance.now();
+  rampSmooth(targetMasterGain(), 0.01);
+  for (const item of queued) {
+    if (!item || nowMs - item.atMs > 1500) continue;
+    const opts = item.o ? { ...item.o, _resumed: true, at: Math.max(item.o.at || 0, 0.012) } : { _resumed: true, at: 0.012 };
+    sfx(item.name, opts);
+  }
+}
 function syncRunningAudio() {
   if (!AU.ctx || AU.ctx.state !== 'running' || audioBlocked()) return;
   rampSmooth(targetMasterGain(), 0.035);
@@ -3384,6 +3400,7 @@ function audioInit() {
         }
         if (!audioBlocked()) {
           syncRunningAudio();
+          drainPendingUiCues();
           if (AU.pendingResumeSfx && S.scene === 'game') {
             AU.pendingResumeSfx = false;
             sfx('resume');
@@ -4067,15 +4084,35 @@ function sfx(name, o = {}) {
     if (AU.turnCueKeys.has(gKey)) return;
     AU.turnCueKeys.add(gKey);
   }
-  CUE_LOG.push(name); if (CUE_LOG.length > 60) CUE_LOG.shift();
-  if (name === 'invalid') {
-    const src = o.src || 'default';
-    if (nowMs - (lastInvalidBySrc[src] ?? -Infinity) < INVALID_GAP) return;
-    lastInvalidBySrc[src] = nowMs;
+  if (!o._resumed) {
+    CUE_LOG.push(name); if (CUE_LOG.length > 60) CUE_LOG.shift();
+    if (name === 'invalid') {
+      const src = o.src || 'default';
+      if (nowMs - (lastInvalidBySrc[src] ?? -Infinity) < INVALID_GAP) return;
+      lastInvalidBySrc[src] = nowMs;
+    }
+    hapticFor(name, o);
   }
-  hapticFor(name, o);
   if (!AU.ctx || !SAVE.settings.sound || !SAVE.settings.sfx || audioBlocked()) return;
   if (AU.ctx.state !== 'running') {
+    // Allow explicit user-initiated UI cues while paused (after passive tab-hide suspension) to wake AU.ctx
+    // while keeping AU.kit.hold() silent and scheduler stopped (W6-S6-03).
+    if (UI_CUES.has(name) && !o._resumed) {
+      const pausedSub = S.scene !== 'game' && S.scene !== 'title' && S.scene !== 'over' && S.scene !== 'win' && UI.returnTo === 'pause';
+      const keepHeld = S.scene === 'pause' || (pausedSub && !(S.scene === 'settings' && UI.auditionAudio));
+      if (keepHeld && AU.kit) {
+        AU.kit.hold(0);
+        AU.kit.stop();
+      }
+      AU.pendingUiCues.push({ name, o: o ? { ...o } : {}, atMs: nowMs });
+      if (AU.pendingUiCues.length > 4) AU.pendingUiCues.shift();
+      AU.ctx.resume().then(() => {
+        if (!AU.ctx || AU.ctx.state !== 'running' || audioBlocked()) return;
+        syncRunningAudio();
+        drainPendingUiCues();
+      }).catch(() => { AU.pendingUiCues.length = 0; });
+      return;
+    }
     if (!audioBlocked(true)) AU.ctx.resume().then(syncRunningAudio).catch(() => {});
     return;
   }
@@ -4643,7 +4680,8 @@ function makeAudioKit(ctx, out, opt = {}) {
       cancelNow(musicDuck.gain, t);
       for (const b of [musicBus, ambBus]) {
         cancelNow(b.gain, t);
-        b.gain.setTargetAtTime(0, t, tc);
+        if (tc <= 0) { b.gain.setValueAtTime(0, t); b.gain.value = 0; }
+        else b.gain.setTargetAtTime(0, t, tc);
       }
       flushDead(t);
       if (timer) { clearInterval(timer); timer = 0; }
@@ -16806,6 +16844,7 @@ document.addEventListener('focusin', () => {
 function suspendAudioCleanly(immediate = false) {
   if (!AU.ctx) return;
   AU.pendingResumeSfx = false;
+  AU.pendingUiCues.length = 0;
   clearTimeout(AU.suspendTimer); AU.suspendTimer = 0;
   if (immediate) {
     if (AU.smooth) {
