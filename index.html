@@ -839,6 +839,15 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 :root #hud.hud-fit.mode-hide.on .mode{display:none}
 :root #hud.hud-fit.mixed.on #h-goal{gap:var(--hud-mixed-gap,5px)}
 :root #hud.hud-fit.mixed.on #h-goal span{font-family:var(--font-sans);font-weight:700;font-size:var(--hud-mixed-fs,13px);line-height:1.25;letter-spacing:0;text-transform:none}
+/* Compact non-hiding Records section jump pills (CD-WF5-01, W6-S2-02) */
+.rec-jumps{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:0 0 8px;border-bottom:1px solid var(--color-border)}
+.rec-jumps button{flex:1 1 auto;min-height:45px;min-width:45px;padding:6px 10px;font-size:.82em;font-weight:700;border-radius:999px;background:var(--color-bg);color:var(--color-text);border:2px solid var(--toggle-border);box-shadow:none;white-space:nowrap}
+.rec-jumps button:hover{border-color:var(--color-primary);color:var(--color-primary)}
+.rec-jumps button:active:not(:disabled){transform:none;box-shadow:inset 0 2px 0 rgba(31,42,36,.18)}
+@media (max-height:360px){
+  .rec-jumps{flex-wrap:nowrap;overflow-x:auto;margin:0 0 6px;padding:6px 6px 8px;scroll-padding-inline:8px}
+  .rec-jumps button{flex:none;padding:4px 10px}
+}
 /* Elevated 4,400-year groundwater aquifer bar & interactive 5-col (<500px) / 6-col (>=500px) >=44px Daily calendar (CD-WF5-05, W6-S2-03) */
 .aquifer{margin:0 0 12px;padding:10px 12px;border-radius:var(--radius-lg);background:var(--color-surface);border:1.5px solid var(--brass-ink);display:grid;gap:6px}
 .aq-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -1083,21 +1092,28 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
   <div class="panel">
     <div class="panel-head"><h2 id="rec-title">Records</h2><button class="btn-close" data-close type="button" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="panel-body">
-      <div class="aquifer" id="rec-aquifer">
+      <nav class="rec-jumps" id="rec-jumps" aria-label="Records sections">
+        <button type="button" data-jump="rec-aquifer">Aquifer</button>
+        <button type="button" data-jump="rec-stats">Stats</button>
+        <button type="button" data-jump="rec-recent-h">Recent</button>
+        <button type="button" data-jump="rec-daily-h">Calendar</button>
+        <button type="button" data-jump="rec-goals-h" id="rec-jump-goals">Goals (0/12)</button>
+      </nav>
+      <div class="aquifer" id="rec-aquifer" tabindex="-1">
         <div class="aq-head"><b>Thermal aquifer age</b><span class="aq-yrs" id="rec-aq-yrs">0 / 4,400 years</span></div>
         <div class="aq-track" id="rec-aq-bar" role="progressbar" aria-label="Water’s age toward 4,400 years" aria-valuemin="0" aria-valuemax="4400" aria-valuenow="0"><div class="aq-fill" id="rec-aq-fill"></div></div>
         <p class="muted" id="rec-age"></p>
       </div>
       <div id="rec-scores-slot" hidden></div>
-      <dl class="grid2" id="rec-stats"></dl>
-      <h3>Recent games</h3>
+      <dl class="grid2" id="rec-stats" tabindex="-1"></dl>
+      <h3 id="rec-recent-h" tabindex="-1">Recent games</h3>
       <ul class="recent-list" id="rec-recent"></ul>
-      <h3>Daily Soak</h3>
+      <h3 id="rec-daily-h" tabindex="-1">Daily Soak</h3>
       <p id="rec-streak" style="margin:0 0 8px"></p>
       <button type="button" class="inline-cta" id="b-rec-daily" hidden>Play today’s Daily Soak</button>
       <div class="cal" id="rec-cal" role="group"></div>
       <p class="cal-detail" id="rec-cal-detail" aria-live="polite"></p>
-      <h3 id="rec-goals-h">Goals</h3>
+      <h3 id="rec-goals-h" tabindex="-1">Goals</h3>
       <ul class="goals" id="rec-goals"></ul>
     </div>
     <div class="row panel-foot"><button data-back>Back</button></div>
@@ -14800,6 +14816,27 @@ function fillGoals() {
     box.appendChild(li);
   }
   $('rec-goals-h').textContent = 'Goals · ' + got + ' of ' + GOALS.length;
+  const jg = $('rec-jump-goals');
+  if (jg) jg.textContent = 'Goals (' + got + '/' + GOALS.length + ')';
+}
+function scrollRecordsTo(targetId, focusTarget = false) {
+  const pb = document.querySelector('#sc-records .panel-body');
+  const el = $(targetId);
+  if (!pb || !el) return false;
+  const pr = pb.getBoundingClientRect();
+  const er = el.getBoundingClientRect();
+  const maxScroll = Math.max(0, pb.scrollHeight - pb.clientHeight);
+  const nextTop = targetId === 'rec-aquifer'
+    ? 0
+    : Math.max(0, Math.min(maxScroll, Math.round(pb.scrollTop + (er.top - pr.top) - 8)));
+  pb.scrollTop = nextTop;
+  syncScrollCue(pb);
+  requestAnimationFrame(() => syncScrollCue(pb));
+  if (focusTarget) {
+    UI.suppressFocusReveal = true;
+    try { el.focus({ preventScroll: true }); } finally { UI.suppressFocusReveal = false; }
+  }
+  return true;
 }
 function syncAudioControlDim() {
   // Keep muted audio controls enabled and readable with visible + programmatic Off reasons tied to Sound, Music, or Ambience (W5-S5-07 / W5-S2-16 / CD-WF5-06).
@@ -15151,7 +15188,17 @@ function wireDom() {
     if (other) { closeConfirm(false, 1); other(); }
   });
   $('cf-no').addEventListener('click', () => closeConfirm(false, -1));
-  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { menuLatch(1); showScene(b.dataset.go); }));
+  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+    const go = b.dataset.go;
+    const jumpGoals = b.id === 'b-records' && (b.classList.contains('unread') || Object.keys(SAVE.ach).length > UI.seenGoals);
+    menuLatch(1);
+    showScene(go);
+    if (jumpGoals) scrollRecordsTo('rec-goals-h');
+  }));
+  document.querySelectorAll('#rec-jumps [data-jump]').forEach(b => b.addEventListener('click', () => {
+    audioInit(); sfx('click', { dir: 1, soft: 0.6 });
+    scrollRecordsTo(b.dataset.jump, true);
+  }));
   document.querySelectorAll('[data-back],[data-close]').forEach(b => b.addEventListener('click', () => back(true)));
   // Backdrop-scrim click dismissal on non-confirm overlays (wf-5 §1A / §1C.1; ignore child pointerdown dragged onto scrim per W4-S5-10)
   const bindScrimClose = (sc, onClose) => {
