@@ -7070,7 +7070,7 @@ function drawInfo(now) {
         ? [compact + pureCompact, compact + pureShort, compact, tight, tiny]
         : [fullPure, full, midPure, mid, compact, tight, tiny];
     } else {
-      const nx = ERAS[S.era + 1];
+      const nx = ERAS[eraFor(S.score) + 1];
       let nextNote = nx ? ' · next era at ' + nx.at.toLocaleString('en-US') : '';
       let shortNext = nx ? ' · next ' + nx.at.toLocaleString('en-US') : '';
       if (!nx) {
@@ -7209,7 +7209,7 @@ function drawInfo(now) {
       const line = infoLine();
       let ckpt = '';
       if (S.mode === 'classic') {
-        const nx = ERAS[S.era + 1];
+        const nx = ERAS[eraFor(S.score) + 1];
         if (nx) ckpt = 'Next: ' + nx.at.toLocaleString('en-US');
         else if (S.score < 5500) ckpt = 'High Flow: 5,500';
         else if (S.score < 8000) ckpt = 'Peak Flow: 8,000';
@@ -11704,7 +11704,8 @@ function fillOver(silent = false) {
     if (S.mode === 'springs') rows.unshift(['Springs opened', won ? '47 / 47' : spCount + ' / 47 (' + spRem + ' left)']);
     const anchor = rows.findIndex(r => r[0] === 'Era reached' || r[0] === 'Act reached' || r[0] === 'Era of the Day');
     const at = anchor >= 0 ? anchor + 1 : rows.length;
-    if (S.mode === 'classic' && !won && S.era < ERAS.length - 1) rows.splice(at, 0, ['To ' + ERAS[S.era + 1].name, (ERAS[S.era + 1].at - S.score).toLocaleString('en-US') + ' points']);
+    const nextEraObj = S.mode === 'classic' ? ERAS[eraFor(S.score) + 1] : null;
+    if (S.mode === 'classic' && !won && nextEraObj) rows.splice(at, 0, ['To ' + nextEraObj.name, Math.max(0, nextEraObj.at - S.score).toLocaleString('en-US') + ' points']);
     const prev = UI.prevBest | 0;
     if (prev > 0) rows.splice(at, 0, UI.newBest ? ['Best beaten by', (S.score - prev).toLocaleString('en-US') + ' points'] : ['Short of best by', (prev - S.score).toLocaleString('en-US') + ' points']);
     const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
@@ -14774,6 +14775,7 @@ function resumeSaved(preferredMode = null) {
   if (!r || !validResume(r, ['classic', 'springs']) || r.over) { fillTitle(); return; }
   const hasPriorBest = Object.hasOwn(r, 'priorBest') && Number.isFinite(r.priorBest) && r.priorBest >= 0;
   S = Object.assign(freshGame(r.mode), JSON.parse(JSON.stringify(r)), { scene: 'game', undoStack: [] });
+  if (S.mode === 'classic') S.era = eraFor(S.score);
   if (!DIFFICULTIES.includes(S.diff)) S.diff = 'standard';
   if (!Number.isInteger(S.undosUsed) || S.undosUsed < 0) S.undosUsed = 0;
   S.undoSpent = !!S.undoSpent;
@@ -15884,6 +15886,7 @@ window.__game = {
     clearGoalToasts();
     Object.assign(S, JSON.parse(JSON.stringify(s)));
     if (s.board) S.board = s.board.slice();
+    if (S.mode === 'classic' && s.score !== undefined && s.era === undefined) S.era = eraFor(S.score);
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
