@@ -13344,7 +13344,7 @@ function syncPortalControls() {
     if (wantWin) {
       if (!$('b-win-share')) {
         const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'score-share'; btn.id = 'b-win-share'; btn.textContent = 'Share Score';
+        btn.type = 'button'; btn.className = 'score-share'; btn.id = 'b-win-share'; btn.textContent = 'Share Stars';
         btn.addEventListener('click', () => { if (PORTAL.active && PORTAL.ready && !PORTAL.open && S && S.over && UI.shareSnapshot) menuLatch(1); portalShareResult(btn); });
         winRow.appendChild(btn);
       }
