@@ -2323,11 +2323,17 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     for (const [key, n] of Object.entries(value.best.daily)) {
       if (number(n) && n > (base.best.daily[key] || 0)) put(merged.best.daily, key, Math.max(merged.best.daily[key] || 0, n));
     }
+    const prevMergedDone = merged.trail.done.slice();
     merged.trail.done = [...new Set([...merged.trail.done, ...value.trail.done.filter(id => !base.trail.done.includes(id))])];
     const stars = value.trail.stars || {}, baseStars = base.trail.stars || {};
     if (!object(merged.trail.stars)) merged.trail.stars = {};
     for (const [id, n] of Object.entries(stars)) {
-      if (n > (baseStars[id] || 0)) put(merged.trail.stars, id, Math.max(merged.trail.stars[id] || 0, n));
+      const newlySolved = value.trail.done.includes(id) && !base.trail.done.includes(id);
+      if (newlySolved && !prevMergedDone.includes(id)) {
+        put(merged.trail.stars, id, n);
+      } else if (n > (newlySolved ? 0 : (baseStars[id] || 0))) {
+        put(merged.trail.stars, id, Math.max(merged.trail.stars[id] || 0, n));
+      }
     }
     for (const key of ['games', 'lines', 'springs']) merged.stats[key] += Math.max(0, value.stats[key] - base.stats[key]);
     if (def.daily && value.daily) {
@@ -5395,7 +5401,7 @@ function fitHud() {
   const scoreStr = trail ? '' : scoreVal.toLocaleString('en-US');
   const scoreWide = widestNumeric(scoreStr);
   const bestVal = trail ? 0 : Math.max(S?.mode ? bestFor(S.mode) : 0, scoreVal);
-  const bestStr = trail ? ((SAVE?.trail?.done?.length || 0) + '/' + LEVELS.length) : bestVal.toLocaleString('en-US');
+  const bestStr = trail ? ((SAVE?.trail?.done ? trailDoneCount() : 0) + '/' + LEVELS.length) : bestVal.toLocaleString('en-US');
   const bestWide = widestNumeric(bestStr);
   const bestShown = !(narrow && hasGoal);
   const goalLbl = hasGoal ? String(gl[0]) : '';
@@ -11946,7 +11952,7 @@ function showWinTrail() {
   } else if (idx >= 0 && !trailAllDone() && !(ring1Complete() && trailStarTotal() >= TRAIL_RING2_STARS)) {
     if (ring1Complete() || (idx < LEVELS.length - 1 && ring2Gate(idx + 1))) gateNote = trailRing2DeficitNote();
   }
-  $('win-sub').textContent = crown + how + best + next + ' ' + SAVE.trail.done.length + ' of ' + LEVELS.length + ' solved, ' + trailStarTotal() + ' stars.' + gateNote;
+  $('win-sub').textContent = crown + how + best + next + ' ' + trailDoneCount() + ' of ' + LEVELS.length + ' solved, ' + trailStarTotal() + ' stars.' + gateNote;
   announce(LEVELS[idx].name + ' solved with ' + w.stars + ' stars.');
   const box = $('win-card'); box.innerHTML = '';
   const cardNode = CARDS[S.level] ? cardEl(S.level, false) : factEl(LEVELS[idx]);
@@ -13131,7 +13137,7 @@ function updateHud() {
     const hb = $('h-best');
     if (hb && !reducedMotion()) { hb.classList.remove('gleam'); void hb.offsetWidth; hb.classList.add('gleam'); }
   }
-  $('h-best').textContent = trail ? (SAVE.trail.done.length + '/' + LEVELS.length) : Math.max(bestFor(S.mode), S.score).toLocaleString('en-US');
+  $('h-best').textContent = trail ? (trailDoneCount() + '/' + LEVELS.length) : Math.max(bestFor(S.mode), S.score).toLocaleString('en-US');
   $('h-best-lbl').textContent = trail ? 'Solved' : 'Best';
   const modeEl = $('h-mode');
   modeEl.textContent = trail ? (LEVELS.find(l => l.id === S.level) || {}).name || '' : modeLabel();
@@ -13436,7 +13442,7 @@ function syncTickerTimer() {
 function trailSolved(id) { return LEVELS.some(l => l.id === id) && SAVE.trail.done.includes(id); }
 function trailDoneCount() { return LEVELS.filter(l => SAVE.trail.done.includes(l.id)).length; }
 function trailStarsFor(id) {
-  if (!trailSolved(id)) return 0;
+  if (!trailSolved(id) || !Object.hasOwn(SAVE.trail.stars, id)) return 0;
   const n = SAVE.trail.stars[id];
   return Number.isInteger(n) && n >= 1 && n <= 3 ? n : 0;
 }
