@@ -1167,7 +1167,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <ul>
         <li>+1 for each tile you place.</li>
         <li>Group clear base points are 18 for 1 group, 72 for 2 at once, and 162 for 3 at once (18 × groups² base) — each clear heats the water first, then multiplies the base by the new heat multiplier (from cold 60°F, 1 group pays 23 at ×1.25 and 2 at once pay 108 at ×1.5, separate from placement and empty-board points).</li>
-        <li>Every clear heats the water (back-to-back clears warm cool water faster; each opened vent adds +1 heat; dissolving a tufa stone scores +20 × multiplier). Below 102°F cool water takes two dry placements in a row to lose a step in Classic and Daily Soak (Springs cools faster on dry moves, dropping 2 steps from 102°F up). Heat multiplies clear points up to ×4 at 143°F, the springs' average temperature (NPS). Reaching 143°F ("Boiling", after William Dunbar's 1804 name: "the boiling springs") grants one dry-placement Boil-Hold grace before cooling begins.</li>
+        <li>Every clear heats the water (back-to-back clears warm water faster below 115°F in Classic and Daily Soak; each opened vent adds +1 heat; dissolving a tufa stone scores +20 × multiplier). Below 102°F cool water takes two dry placements in a row to lose a step in Classic and Daily Soak (Springs cools faster on dry moves, dropping 2 steps from 102°F up). Heat multiplies clear points up to ×4 at 143°F, the springs' average temperature (NPS). Reaching 143°F ("Boiling", after William Dunbar's 1804 name: "the boiling springs") grants one dry-placement Boil-Hold grace before cooling begins.</li>
         <li>Empty the whole floor with a clear for a +300 × heat multiplier clear-spring bonus.</li>
       </ul>
       <h3>Modes</h3>
@@ -1535,11 +1535,11 @@ function pickFittingPiece(rngState, t, fitIds) {
   for (const id of fitIds) { x -= t.w[PIECE_INDEX[id]]; if (x < 0) return id; }
   return fitIds[fitIds.length - 1];
 }
-// Heat calibration (W6-S3-04 / OQ-WF1-02):
-// Classic & Daily hold cool/warm water below HEAT_SLOW_BELOW=6 for 2 dry moves and boost back-to-back clears while < 6;
-// Springs grants +1 heat per opened vent and vents excess steam faster when dry (>=5 cools by 2);
+// Heat calibration (W6-S3-04 / OQ-WF1-02 / W6-S3-03 / CD-WF1-04):
+// Classic & Daily hold cool/warm water below HEAT_SLOW_BELOW=6 (<102°F) for 2 dry moves and boost back-to-back clears while < HEAT_CHAIN_BELOW=8 (<115°F);
+// Springs grants +1 heat per opened vent and vents excess steam faster when dry (>= HEAT_SPRINGS_COOL_AT=6 cools by 2);
 // Reaching 143°F Boiling (heat===12) grants 1 dry-placement Boil-Hold grace before cooling begins.
-const HEAT_SLOW_BELOW = 6, HEAT_SLOW_DRY = 2, HEAT_CHAIN_BELOW = 4;
+const HEAT_SLOW_BELOW = 6, HEAT_SLOW_DRY = 2, HEAT_CHAIN_BELOW = 8;
 const HEAT_SPRINGS_SLOW_BELOW = 0, HEAT_SPRINGS_COOL_AT = 6;
 function heatMult(heat) { return 1 + heat * 0.25; }
 function tempF(heat) { return Math.round(60 + heat * 83 / 12); }

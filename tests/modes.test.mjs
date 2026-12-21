@@ -303,7 +303,7 @@ export const tests = [
       const ban = (await t.game('act', 'fxList')).find(f => f.type === 'banner' && f.text === 'Clear Spring!');
       t.expect(ban && /\+900/.test(ban.sub) && /1 group/.test(ban.sub) && /×3/.test(ban.sub), 'Clear Spring banner shows composed bonus + groups + mult: ' + JSON.stringify(ban));
 
-      // 3. Back-to-back cool clear warmth (< 6 only) + Boil-Hold canvas label
+      // 3. Back-to-back chain clear warmth (< 8 / below 115°F) + Boil-Hold canvas label
       await t.game('newGame', { mode: 'classic' });
       const b1 = EMPTY(); for (let c = 1; c < 9; c++) { b1[c] = 1; b1[9 + c] = 1; } b1[80] = 2;
       await t.game('setState', { board: b1, tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], heat: 0, clearRun: 0 });
@@ -312,7 +312,7 @@ export const tests = [
       t.equal([st.heat, st.clearRun], [1, 1], 'first clear heats 0 -> 1');
       await t.game('act', 'place', 1, 1, 0);
       st = await t.state();
-      t.equal([st.heat, st.clearRun], [3, 2], 'back-to-back clear while cool (< 4) adds +1 chain warmth (1 -> 3)');
+      t.equal([st.heat, st.clearRun], [3, 2], 'back-to-back clear while < 8 adds +1 chain warmth (1 -> 3)');
       await t.game('setState', { heat: 12, boilHold: 1 });
       const ct = await t.game('act', 'canvasText');
       t.expect(ct.texts.some(x => (ct.land ? x.text === 'Boil-Hold' : /Hold/.test(x.text))), 'Boil-Hold state surfaced on canvas readout');

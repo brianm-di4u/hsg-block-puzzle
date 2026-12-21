@@ -217,9 +217,9 @@ export const tests = [
       t.equal(rWin.newRound, false, '47th vent wins before dealing');
       t.equal(rWin.ventsSpawned.length, 0, '47th vent wins before spawning');
 
-      // 7. Heat chain (3 -> +2, 4 -> +1) & Springs fatigue onset (round 36, vent-count independent) unchanged
+      // 7. Heat chain (< 8: 6 -> +2, 7 -> +2, 8 -> +1 per W6-S3-03 / CD-WF1-04) & Springs fatigue onset
       for (const mode of ['classic', 'daily']) {
-        for (const [h0, expDelta] of [[3, 2], [4, 1]]) {
+        for (const [h0, expDelta] of [[6, 2], [7, 2], [8, 1]]) {
           const g = R.freshGame(mode);
           g.board = EMPTY(); for (let c = 1; c < 9; c++) g.board[c] = 1; g.board[80] = 2;
           g.tray = [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }]; g.heat = h0; g.clearRun = 1;

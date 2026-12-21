@@ -276,7 +276,7 @@ export const tests = [
     },
   },
   {
-    name: 'P-N01 a good greedy player spends most of a game in warm water and reaches Boiling as a rare payoff (<5% moves)',
+    name: 'P-N01 a good greedy player spends most of a game in warm water and reaches Boiling as a bounded payoff (<=10% moves)',
     node: true,
     async run(t) {
       const hist = new Array(13).fill(0); let moves = 0;
@@ -286,7 +286,7 @@ export const tests = [
       t.expect(share(h => h === 0) < 0.2, 'heat 0 on under a fifth of moves');
       t.expect(share(h => h >= 3) > 0.5, 'water spends over half of moves Warm or hotter (heat 3+)');
       t.expect(share(h => h >= 6) > 0.08, 'the glowing bead (heat 6+) is regularly reached');
-      t.expect(share(h => h === 12) < 0.05, 'boiling stays a rare reward (<5% of moves per OQ-WF1-02)');
+      t.expect(share(h => h === 12) <= 0.10, 'boiling stays a bounded reward (<=10% of moves per W6-S3-03 / OQ-WF1-02)');
     },
   },
 
