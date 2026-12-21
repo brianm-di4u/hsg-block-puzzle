@@ -421,16 +421,16 @@ export const tests = [
         await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]), ...over });
         await t.game('scene', 'over');
         await t.waitFrames(2);
-        return t.page.textContent('#ov-tip');
+        return { sub: await t.page.textContent('#ov-sub'), tip: await t.page.textContent('#ov-tip') };
       };
       const shortZero = await tipFor({ placed: 3, groups: 0 });
-      t.expect(/None of your 2 remaining pieces fit/i.test(shortZero) && /Nothing cleared/.test(shortZero) && !/scattered pieces/i.test(shortZero), 'a short zero-clear game states the no-fit cause without diagnosing scattered pieces: ' + shortZero);
+      t.expect(/none of your 2 remaining pieces fit/i.test(shortZero.sub) && /Nothing cleared/.test(shortZero.tip) && !/scattered pieces/i.test(shortZero.tip), 'a short zero-clear game states the no-fit cause in #ov-sub without diagnosing scattered pieces: ' + JSON.stringify(shortZero));
       const singleOnly = await tipFor({ placed: 40, groups: 6, bestG: 1, cooled: 0 });
-      t.expect(singleOnly.includes('72 base') && singleOnly.includes('18 single-group base') && singleOnly.includes('108 group points vs 23'), 'only single clears: explicitly distinguishes 72/18 base vs cold heated 108/23: ' + singleOnly);
+      t.expect(singleOnly.tip.includes('72 base') && singleOnly.tip.includes('18 single-group base') && singleOnly.tip.includes('108 group points vs 23'), 'only single clears: explicitly distinguishes 72/18 base vs cold heated 108/23: ' + singleOnly.tip);
       const cool = await tipFor({ placed: 40, groups: 6, bestG: 2, cooled: 9, bestHeat: 3 });
-      t.expect(cool.includes('cooled 9 times'), 'the water kept cooling: ' + cool);
+      t.expect(cool.tip.includes('cooled 9 times'), 'the water kept cooling: ' + cool.tip);
       const zero40 = await tipFor({ placed: 40, groups: 0, bestG: 0 });
-      t.expect(/None of your 2 remaining pieces fit/i.test(zero40) && zero40.includes('Nothing cleared'), 'no clears at all states cause and zero clears: ' + zero40);
+      t.expect(/none of your 2 remaining pieces fit/i.test(zero40.sub) && zero40.tip.includes('Nothing cleared'), 'no clears at all states cause in #ov-sub and zero clears in #ov-tip: ' + JSON.stringify(zero40));
     },
   },
 

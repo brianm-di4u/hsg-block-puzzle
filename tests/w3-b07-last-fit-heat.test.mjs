@@ -110,13 +110,17 @@ export const tests = [
           ['No room left', '481', true, 41, [null, false, false], true],
           `bestG=${bestG}: loss card matches 481 checkerboard with 0 of 2 remaining fits`);
 
-        // 1. States the actual cause first (none of the remaining pieces fit).
-        t.expect(/^None of your (?:2 )?remaining pieces fits?\b/i.test(card.tip),
-          `bestG=${bestG}: #ov-tip states actual cause first ("${card.tip}")`);
+        // 1. States the actual cause in #ov-sub without repeating the preamble inside #ov-tip (W6-S1-06).
+        t.expect(/none of your (?:2 )?remaining pieces fits?\b/i.test(card.sub),
+          `bestG=${bestG}: #ov-sub states actual no-fit cause ("${card.sub}")`);
+        t.expect(!/^None of your .*remaining pieces fits?\b/i.test(card.tip),
+          `bestG=${bestG}: #ov-tip omits redundant cause preamble ("${card.tip}")`);
 
-        // 2. Explains that play continues while any remaining piece fits.
-        t.expect(/play continues while any remaining piece fits/i.test(card.tip),
-          `bestG=${bestG}: #ov-tip explains play continues while any remaining piece fits ("${card.tip}")`);
+        // 2. On bestG >= 2 default tip, explicitly explains play continues while any remaining piece fits.
+        if (bestG >= 2) {
+          t.expect(/play continues while any remaining piece fits/i.test(card.tip),
+            `bestG=${bestG}: #ov-tip explains play continues while any remaining piece fits ("${card.tip}")`);
+        }
 
         // 3. Never says one blocked/stranded piece ends play or attributes an unobserved cause.
         t.expect(!/stranded piece ends|one blocked piece ends|scattered pieces|crowded edges|Early .*losses come from/i.test(card.tip),
@@ -167,7 +171,7 @@ export const tests = [
             mode: 'classic', board: bFull, tray: dead2, placed: 20, groups: 5, bestG: 2,
             cooled: 0, bestHeat: 6, heat: 2, springs: 0, over: true, won: false,
           }, patch);
-          return overTip();
+          return { cause: overNoFitCause(), tip: overTip() };
         };
         return {
           classicShort0: runTip({ placed: 3, groups: 0, bestG: 0 }),
@@ -189,14 +193,17 @@ export const tests = [
       });
       trace.reachableTips = reachable;
 
-      for (const [k, tip] of Object.entries(reachable)) {
-        t.expect(/^None of your .*remaining pieces fits?\b/i.test(tip), `${k}: starts with actual no-fit cause ("${tip}")`);
-        t.expect(/play continues while any remaining piece fits/i.test(tip), `${k}: states any-fit continuation rule ("${tip}")`);
+      for (const [k, { cause, tip }] of Object.entries(reachable)) {
+        t.expect(/^none of your .*remaining pieces fits?\b/i.test(cause), `${k}: overNoFitCause() states actual no-fit cause ("${cause}")`);
+        t.expect(!/^None of your .*remaining pieces fits?\b/i.test(tip), `${k}: overTip() omits redundant cause preamble ("${tip}")`);
         t.expect(!/stranded piece ends|one blocked piece ends|scattered pieces|crowded edges|Early .*losses come from/i.test(tip),
           `${k}: no false single-block or unobserved turn-count diagnosis ("${tip}")`);
       }
-      t.expect(!/pair .*vents/i.test(reachable.springsAct3At46),
-        `springsAct3At46: with 1 vent left does not advise pairing vents ("${reachable.springsAct3At46}")`);
+      t.expect(/play continues while any remaining piece fits/i.test(reachable.classicDefault2.tip) &&
+        /play continues while any remaining piece fits/i.test(reachable.classicDefault1.tip),
+        'default branches retain any-fit continuation teaching');
+      t.expect(!/pair .*vents/i.test(reachable.springsAct3At46.tip),
+        `springsAct3At46: with 1 vent left does not advise pairing vents ("${reachable.springsAct3At46.tip}")`);
 
       await writeTrace(t, 'w6-s1-02-cohesion-last-fit', trace);
     },

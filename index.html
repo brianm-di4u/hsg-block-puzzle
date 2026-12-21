@@ -411,7 +411,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 
 /* Summary & modal widths */
 #sc-pause .panel,#sc-confirm .panel{width:min(380px,100%)}
-#sc-over .panel{width:min(420px,100%)}
+#sc-over .panel{width:min(460px,100%)}
 #sc-win .panel,#sc-fact .panel{width:min(460px,100%)}
 #sc-settings .panel{width:min(480px,100%)}
 #sc-records .panel{width:min(520px,100%)}
@@ -422,7 +422,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .ov-trail-goal{margin:10px 0 6px;padding:10px 12px;border-radius:var(--radius-md);border:2px solid var(--brass-ink);background:var(--color-surface);color:var(--color-text);font-family:var(--font-display);font-weight:700;font-size:1.08em;text-align:center;line-height:1.3}
 .ov-trail-goal[hidden],.big-score[hidden],.newbest[hidden],#ov-era[hidden],.ov-recovery[hidden]{display:none}
 .ov-recovery{margin:4px 0 0;text-align:center;font-size:.86em;font-weight:700;color:var(--color-highlight);line-height:1.3}
-.ov-hero{position:relative;width:100%;height:118px;margin:12px 0 8px;padding:0;border-radius:10px;border:1.5px solid rgba(201,162,63,.65);background:#1F5F6B center 72%/cover no-repeat;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);display:none;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ov-hero{position:relative;width:100%;height:86px;margin:8px 0 6px;padding:0;border-radius:10px;border:1.5px solid rgba(201,162,63,.65);background:#1F5F6B center 72%/cover no-repeat;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);display:none;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .ov-hero::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 -36px 36px -18px rgba(0,0,0,.45);border-radius:inherit}
 .ov-hero-cv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
 @media (max-height:580px){
@@ -435,7 +435,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   #sc-over .newbest.hit{padding:5px 18px;font-size:1.0em;margin:2px auto 4px}
   #sc-over .ov-trail-goal{margin:5px 0 3px;padding:6px 10px;font-size:.94em}
   #sc-over .ov-recovery{margin:3px 0 0;font-size:.82em;line-height:1.25}
-  #sc-over .ov-hero{height:88px;margin:8px 0 6px}
+  #sc-over .ov-hero{height:84px;margin:6px 0 4px}
   #sc-win .winstars{font-size:1.55em;margin:0 0 2px}
   #sc-win #win-sub{font-size:.88em;line-height:1.3;margin:0 0 6px}
   :root.big #sc-over .panel,:root.big #sc-win .panel{padding:10px 12px}
@@ -491,13 +491,13 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #b-ovundo{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;border-color:var(--brass-ink);font-weight:700}
 #b-ovundo .undo-cost{font-size:.86em;font-weight:700;color:var(--color-highlight)}
 #b-ovundo svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.big-score{font-family:var(--font-display);font-size:3.6em;font-weight:900;text-align:center;margin:2px 0;line-height:1.05;font-variant-numeric:lining-nums tabular-nums;max-width:100%}
+.big-score{font-family:var(--font-display);font-size:3.1em;font-weight:900;text-align:center;margin:1px 0;line-height:1.05;font-variant-numeric:lining-nums tabular-nums;max-width:100%}
 .big-score.long{font-size:2.45em}
 .big-score.extended{font-size:1.95em}
 :root.big .big-score.long{font-size:2.05em}
 :root.big .big-score.extended{font-size:1.68em}
 .newbest{text-align:center;color:var(--color-muted);font-weight:700;min-height:1.4em;cursor:default;-webkit-user-select:none;user-select:none}
-.newbest.hit{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;width:max-content;max-width:100%;box-sizing:border-box;margin:4px auto 6px;padding:7px 22px;color:var(--seal-ink);font-family:var(--font-display);font-weight:900;font-size:1.15em;letter-spacing:.04em;
+.newbest.hit{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;width:max-content;max-width:100%;box-sizing:border-box;margin:2px auto 4px;padding:5px 18px;color:var(--seal-ink);font-family:var(--font-display);font-weight:900;font-size:1.08em;letter-spacing:.04em;
   background:var(--seal-bg);
   border:1.5px solid var(--seal-border);border-radius:999px;box-shadow:var(--seal-shadow)}
 .newbest.hit[hidden]{display:none}
@@ -506,6 +506,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .grid2{display:grid;grid-template-columns:minmax(108px,1fr) minmax(0,1.25fr);gap:6px 12px;margin:10px 0}
 .grid2 dt{color:var(--color-muted);min-width:0;overflow-wrap:break-word;align-self:center}
 .grid2 dd{margin:0;min-width:0;font-weight:700;text-align:right;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:break-word;align-self:center}
+#sc-over #ov-era,#sc-over #ov-tip{font-size:.93em;line-height:1.38}
+#sc-over #ov-stats{gap:4px 12px;margin:8px 0 2px;font-size:.95em}
+#sc-over .panel-foot{margin-top:8px;padding-top:8px}
 #ov-stats>dt,#ov-stats>dd{animation:rowIn var(--dur-panel) var(--ease-settle) both}
 .stat-link{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-height:44px;min-width:44px;padding:4px 10px;border:1.5px solid var(--color-primary);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-primary);font-weight:700;text-align:right;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
 .stat-link:hover{background:var(--color-surface)}
@@ -1002,8 +1005,8 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <p class="ov-recovery" id="ov-recovery" hidden></p>
       <div class="share-row" id="ov-share-row" hidden></div>
       <button type="button" class="ov-hero" id="ov-hero" aria-label="View era painting full size"><canvas class="ov-hero-cv" id="ov-hero-cv" width="320" height="200" aria-hidden="true"></canvas><span class="ov-hero-tag" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><span id="ov-hero-txt">View postcard</span></span></button>
-      <p class="muted" id="ov-era" style="margin:6px 0 0"></p>
-      <p class="muted" id="ov-tip" style="margin:8px 0 0"></p>
+      <p class="muted" id="ov-era" style="margin:5px 0 0"></p>
+      <p class="muted" id="ov-tip" style="margin:6px 0 0"></p>
       <dl class="grid2" id="ov-stats"></dl>
     </div>
     <div class="row panel-foot"><button class="primary" id="b-again">Play again</button><button id="b-ovundo" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span>Undo last move</span><span class="undo-cost" id="ov-undo-cost"></span></button><button id="b-ov-trail" style="display:none">Spring Trail</button><button id="b-menu1">Menu</button></div>
@@ -12100,7 +12103,7 @@ function fillOver(silent = false) {
   $('ov-title').textContent = won ? 'All 47 springs flowing!' : trail ? ts.reason : 'No room left';
   $('ov-sub').textContent = trail
     ? ((trailLv ? trailLv.name : 'Spring Trail') + ' · ' + ts.objective + ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left. ' : ' pieces left. ') + ts.undoSentence)
-    : modeLabel() + (S.mode === 'daily' ? ' · ' + dayLabel(S.daily) : '') + (won ? ' · 47 / 47 · you opened every spring' : S.mode === 'springs' ? ' · ' + spCount + ' / 47 · none of your pieces fits' : ' · none of your pieces fits');
+    : modeLabel() + (S.mode === 'daily' ? ' · ' + dayLabel(S.daily) : '') + (won ? ' · 47 / 47 · you opened every spring' : S.mode === 'springs' ? ' · ' + spCount + ' / 47 · ' + overNoFitCause() : ' · ' + overNoFitCause());
   const era = ERAS[S.era], ovEra = $('ov-era');
   if (trail) {
     ovEra.textContent = '';
@@ -12239,24 +12242,23 @@ function fillOver(silent = false) {
     if (ts.canRev) rows.push(['Undo star stake', ts.nextStars < ts.curStars ? ts.nextStars + '★ after undo (' + ts.curStars + '★ before)' : ts.nextStars + '★ after undo']);
     rows.push(['Pieces placed', S.placed], ['Groups cleared', S.groups]);
   } else {
-    rows = [['Groups cleared', S.groups], ['Pieces placed', S.placed]];
+    rows = [['Groups cleared', S.groups]];
     rows.push(['Hottest water', S.bestHeat >= 12 ? '143°F (boiling)' : tempF(S.bestHeat) + '°F']);
     if (S.mode === 'classic') rows.push(['Era reached', ERAS[S.era].name]);
     else if (S.mode === 'springs') rows.push(['Act reached', SPRINGS_ACTS[spAct].name]);
     else if (S.mode === 'daily') rows.push(['Era of the Day', era.name]);
     if (S.mode === 'springs') rows.unshift(['Springs opened', won ? '47 / 47' : spCount + ' / 47 (' + spRem + ' left)']);
-    const anchor = rows.findIndex(r => r[0] === 'Era reached' || r[0] === 'Act reached' || r[0] === 'Era of the Day');
-    const at = anchor >= 0 ? anchor + 1 : rows.length;
-    const ptsLabel = n => n.toLocaleString('en-US') + (n === 1 ? ' point' : ' points');
-    const nextEraObj = S.mode === 'classic' ? ERAS[eraFor(S.score) + 1] : null;
-    if (S.mode === 'classic' && !won && nextEraObj) rows.splice(at, 0, ['To ' + nextEraObj.name, ptsLabel(Math.max(0, nextEraObj.at - S.score))]);
-    const prev = UI.prevBest | 0;
-    if (prev > 0) rows.splice(at, 0, UI.newBest ? ['Best beaten by', ptsLabel(S.score - prev)] : ['Short of best by', ptsLabel(prev - S.score)]);
     const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
     if (pp + pc + pb === S.score && S.score > 0) {
-      rows.splice(1, 0, ['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
-      if (pb) rows.splice(3, 0, [(S.mode === 'daily' && S.tufaSwept) || (S.mode === 'springs' && won) ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
+      rows.push(['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
+      if (pb) rows.push([(S.mode === 'daily' && S.tufaSwept) || (S.mode === 'springs' && won) ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
     }
+    rows.push(['Pieces placed', S.placed]);
+    const ptsLabel = n => n.toLocaleString('en-US') + (n === 1 ? ' point' : ' points');
+    const prev = UI.prevBest | 0;
+    if (prev > 0) rows.push(UI.newBest ? ['Best beaten by', ptsLabel(S.score - prev)] : ['Short of best by', ptsLabel(prev - S.score)]);
+    const nextEraObj = S.mode === 'classic' ? ERAS[eraFor(S.score) + 1] : null;
+    if (S.mode === 'classic' && !won && nextEraObj) rows.push(['To ' + nextEraObj.name, ptsLabel(Math.max(0, nextEraObj.at - S.score))]);
     if (S.mode === 'daily') {
       const par = dailyPar(S.score), next = dailyNextPar(S.score);
       const tufaLeft = count(S.board, 7);
@@ -12343,22 +12345,25 @@ function openAwardCards(cardId, fallbackId, openerBtn, linkKey, cardIds = null) 
   const focusTarget = (card && card.querySelector('button.pic-btn')) || card || null;
   if (focusTarget && focusTarget.focus) focusTarget.focus({ preventScroll: true });
 }
-// One line on what to try next, tied to the actual final-tray cause and observed state (S3-12, W6-S2-04, W6-S1-02). Only the game's own rules are quoted.
-function overTip() {
-  const cooled = S.cooled | 0;
+// Concise final-tray no-fit cause for #ov-sub (W6-S1-06: keeps cause in lead subtitle instead of repeating inside #ov-tip).
+function overNoFitCause() {
   const leftTray = (S.tray || []).filter(Boolean);
   const remCount = leftTray.length;
   const anyFit = leftTray.some(t => fitsAnywhere(S.board, t.id));
-  const cause = (remCount > 1 && !anyFit
-    ? 'None of your ' + remCount + ' remaining pieces fit'
+  return remCount > 1 && !anyFit
+    ? 'none of your ' + remCount + ' remaining pieces fit'
     : remCount === 1 && !anyFit
-      ? 'None of your remaining pieces fits (1 left)'
-      : 'None of your remaining pieces fit') + ' — play continues while any remaining piece fits.';
+      ? 'none of your remaining pieces fits (1 left)'
+      : 'none of your remaining pieces fit';
+}
+// One concise line on what to try next, tied to the observed state (S3-12, W6-S2-04, W6-S1-02, W6-S1-06). Only the game's own rules are quoted.
+function overTip() {
+  const cooled = S.cooled | 0;
   if (S.mode === 'springs') {
     const spOp = Math.min(47, S.springs || 0);
     const activeVents = count(S.board, 8), left = Math.max(0, 47 - spOp);
-    if (spOp === 0) return cause + ' In Springs, open vents by filling their row, column, or 3×3 pool — each opened vent adds +1 heat.';
-    if (activeVents >= 4) return cause + ' Active vents (' + activeVents + ' on board) take up room — build rows, columns, or 3×3 pools across them to open them and clear space.';
+    if (spOp === 0) return 'In Springs, open vents by filling their row, column, or 3×3 pool — each opened vent adds +1 heat.';
+    if (activeVents >= 4) return 'Active vents (' + activeVents + ' on board) take up room — build rows, columns, or 3×3 pools across them to open them and clear space.';
     if (springsAct(spOp) === 3) {
       const tactic = left === 1
         ? (activeVents >= 1
@@ -12369,20 +12374,20 @@ function overTip() {
           : activeVents === 1
             ? 'Route a row, column, or 3×3 pool through the active vent while keeping room for harder shapes.'
             : 'Clear open space for harder shapes before the next vents surface.';
-      return cause + ' You reached the Act III surge (' + left + ' vent' + (left === 1 ? '' : 's') + ' left). ' + tactic;
+      return 'You reached the Act III surge (' + left + ' vent' + (left === 1 ? '' : 's') + ' left). ' + tactic;
     }
-    return cause + (activeVents === 1
-      ? ' Aim a row, column, or 3×3 pool across the active vent (' + left + ' left to 47) while keeping an open pocket for larger shapes.'
-      : ' Aim rows, columns, and 3×3 pools across active vents (' + left + ' left to 47) while keeping an open pocket for larger shapes.');
+    return activeVents === 1
+      ? 'Aim a row, column, or 3×3 pool across the active vent (' + left + ' left to 47) while keeping an open pocket for larger shapes.'
+      : 'Aim rows, columns, and 3×3 pools across active vents (' + left + ' left to 47) while keeping an open pocket for larger shapes.';
   }
   if (S.mode === 'daily') {
     const tufaLeft = count(S.board, 7);
-    if (tufaLeft > 0) return cause + ' ' + tufaLeft + ' opening tufa ' + (tufaLeft === 1 ? 'remains' : 'remain') + ' on the board — sweeping all 8 earns +150 bonus and +1 heat while opening space.';
+    if (tufaLeft > 0) return tufaLeft + ' opening tufa ' + (tufaLeft === 1 ? 'remains' : 'remain') + ' on the board — sweeping all 8 earns +150 bonus and +1 heat while opening space.';
   }
-  if (S.groups === 0) return cause + ' Nothing cleared this game — fill a full row, column, or 3×3 pool to clear tiles and keep open room.';
-  if (S.groups > 0 && (S.bestG || 0) <= 1) return cause + ' Try setting up two groups with one piece: 2 at once carries a 72 base (4× the 18 single-group base) before heat — from cold 60°F that heats to 108 group points vs 23 for a single.';
-  if (cooled >= 6 && S.bestHeat < 6) return cause + ' The water cooled ' + cooled + ' times — clearing on back-to-back moves heats cool water faster and lifts clear multipliers.';
-  return cause + ' Leave an open 3×3 pool or wide gap for larger shapes, and use a fitting piece to clear space when other wells are blocked.';
+  if (S.groups === 0) return 'Nothing cleared this game — fill a full row, column, or 3×3 pool to clear tiles and keep open room.';
+  if (S.groups > 0 && (S.bestG || 0) <= 1) return 'Set up two groups at once: a 72 base (4× the 18 single-group base) before heat — from cold 60°F, 108 group points vs 23 for one.';
+  if (cooled >= 6 && S.bestHeat < 6) return 'The water cooled ' + cooled + ' times — clearing on back-to-back moves heats cool water faster and lifts clear multipliers.';
+  return 'Leave an open 3×3 pool or wide gap for larger shapes — play continues while any remaining piece fits, so use a fitting piece to clear space.';
 }
 function cancelCountUp() {
   if (UI.countRaf) { cancelAnimationFrame(UI.countRaf); UI.countRaf = 0; }
