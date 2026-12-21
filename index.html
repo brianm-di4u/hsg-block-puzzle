@@ -595,6 +595,13 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .cards-tabs button[aria-pressed="true"]{background:var(--color-primary);color:var(--color-on-primary);border-color:var(--color-primary)}
 .cards-sec[hidden]{display:none}
 #sec-places>h3{margin-top:4px}
+.cards-sci-ref{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin-top:16px;padding:10px 12px;border:1.5px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-bg)}
+.cards-sci-ref[hidden]{display:none}
+.cards-sci-copy{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cards-sci-copy b{font-family:var(--font-display);font-weight:700;font-size:1em;color:var(--color-primary)}
+.cards-sci-copy span{font-size:.86em;line-height:1.35}
+#b-cards-trail{flex:0 1 auto;min-height:45px;min-width:45px;padding:8px 14px;border:2px solid var(--toggle-border);background:var(--color-surface);color:var(--color-text);font-size:.88em;font-weight:700}
+#b-cards-trail:hover{border-color:var(--color-primary);color:var(--color-primary);background:var(--color-bg)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:12px}
 .card{overflow:hidden;border:2px solid var(--color-border);border-radius:var(--radius-md);padding:12px;background:var(--color-bg)}
 .card:focus-visible,:root.pad-nav .card:focus{outline:3px solid var(--color-highlight);outline-offset:2px}
@@ -1083,6 +1090,13 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
         <h3>Water cards</h3>
         <p class="muted" style="margin-top:0" id="cards-water-sub"></p>
         <div class="cards" id="cards-water"></div>
+      </div>
+      <div class="cards-sci-ref" id="cards-sci-ref" role="region" aria-labelledby="cards-sci-title">
+        <div class="cards-sci-copy">
+          <b id="cards-sci-title">Spring Science facts</b>
+          <span class="muted" id="cards-sci-sub"></span>
+        </div>
+        <button type="button" id="b-cards-trail">Open Spring Trail</button>
       </div>
     </div>
     <div class="row panel-foot"><button data-back>Back</button></div>
@@ -14673,6 +14687,8 @@ function setCardsFilter(cat = 'all') {
     const sec = $(id);
     if (sec) sec.hidden = UI.cardsCat !== 'all' && UI.cardsCat !== k;
   }
+  const sciRef = $('cards-sci-ref');
+  if (sciRef) sciRef.hidden = UI.cardsCat !== 'all' && UI.cardsCat !== 'places';
   const pb = $('sc-cards') && $('sc-cards').querySelector('.panel-body');
   if (pb) { pb.scrollTop = 0; syncScrollCue(pb); }
   const secEras = $('sec-eras');
@@ -14690,6 +14706,16 @@ function fillCards() {
   const withCards = LEVELS.filter(l => CARDS[l.id]);
   $('cards-sub').textContent = withCards.filter(l => SAVE.trail.done.includes(l.id)).length + ' of ' + withCards.length + ' collected. Solve Spring Trail puzzles to collect cards. Water cards, earned in finished Classic, Daily Soak and Springs games, follow below. Where the facts come from is on the Help screen.';
   withCards.forEach(L => box.appendChild(cardEl(L.id, !SAVE.trail.done.includes(L.id))));
+  const ring2 = LEVELS.filter(l => l.ring === 2 && l.fact);
+  const ring2Done = ring2.filter(l => SAVE.trail.done.includes(l.id)).length;
+  const sciSub = $('cards-sci-sub');
+  if (sciSub) {
+    sciSub.textContent = ring2Done >= ring2.length
+      ? 'All ' + ring2.length + ' of ' + ring2.length + ' Ring 2 Spring Science facts unlocked — read them on the Spring Trail.'
+      : ring2Done > 0
+        ? ring2Done + ' of ' + ring2.length + ' Ring 2 Spring Science facts unlocked — read them on the Spring Trail.'
+        : '0 of ' + ring2.length + ' Ring 2 Spring Science facts unlocked — solve Spring Science stops on the Spring Trail to unlock and read them there.';
+  }
   const cc = totalCardsUnlocked(true);
   if ($('ctab-all')) $('ctab-all').textContent = 'All (' + cc.max + ')';
   if ($('ctab-places')) $('ctab-places').textContent = 'Bathhouse Row (' + cc.places + '/' + withCards.length + ')';
@@ -15276,6 +15302,7 @@ function wireDom() {
   $('rd-row-next').addEventListener('click', () => { audioInit(); stepReaderRow(1); });
   $('ov-hero').addEventListener('click', () => { const h = $('ov-hero'); if (S.mode === 'trail' || h.disabled || h.dataset.static === '1') return; audioInit(); sfx('click', { dir: 1 }); openLightbox(Number(h.dataset.era) || 0, h); });
   document.querySelectorAll('#cards-tabs [data-cat]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); setCardsFilter(b.dataset.cat); }));
+  $('b-cards-trail').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); showScene('trail'); });
   $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.continueMode, $('b-continue')); });
   $('b-continue-other').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.otherContinueMode, $('b-continue-other')); });
   $('b-new-springs').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('springs', $('b-new-springs'), UI.titleOffers ? UI.titleOffers.springs : null); });
