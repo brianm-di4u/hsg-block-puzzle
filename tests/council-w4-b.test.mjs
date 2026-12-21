@@ -411,12 +411,12 @@ tests.push(
         t.expect(r.peak < 0.06, 'scene ' + name + ' peak ' + r.peak + ' < 0.06');
       }
       // 3. place > invalid median peak, warn 250 Hz HPF >= 0.20, quiet step <= 0.06 & clearLock <= 0.04.
-      const med = async (cue, opt = {}) => {
+      const med = async (cue, opt = {}, n = 7) => {
         const ps = [];
-        for (let i = 0; i < 7; i++) ps.push((await t.page.evaluate(([c, o]) => window.__game.audioRender('cue:' + c, 2, false, o), [cue, opt])).peak);
-        ps.sort((a, b) => a - b); return ps[3];
+        for (let i = 0; i < n; i++) ps.push((await t.page.evaluate(([c, o]) => window.__game.audioRender('cue:' + c, 2, false, o), [cue, opt])).peak);
+        ps.sort((a, b) => a - b); return ps[(n - 1) >> 1];
       };
-      const placeMed = await med('place'), invMed = await med('invalid'), warnHp = await med('warn', { highpass: 250 });
+      const placeMed = await med('place', {}, 21), invMed = await med('invalid', {}, 21), warnHp = await med('warn', { highpass: 250 });
       const stepMed = await med('step'), lockMed = await med('clearLock');
       t.expect(placeMed > invMed, 'ceramic place (' + placeMed + ') > invalid (' + invMed + ')');
       t.expect(warnHp >= 0.20, 'phone-audible warn 250 Hz HPF peak >= 0.20 (' + warnHp + ')');

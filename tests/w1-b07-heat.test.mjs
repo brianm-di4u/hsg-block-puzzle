@@ -100,6 +100,8 @@ export const tests=[{
       await p.keyboard.press('2');
       const aimed=await snap('aim',false);
       t.expect(aimed.state[6]?.valid,'next preview');
+      // Wait for the 35 ms debounced committed-turn speech delivery before Pause retires pending speech.
+      await p.waitForFunction(()=>notices.some(([,id,s])=>id==='live'&&s.includes('+637')));
       await press('#b-pause');const paused=await snap('pause',shots&&big);
       t.expect(paused.scene==='pause'&&paused.tipMs>0,'lesson timer held');
       await press('#b-resume');await p.waitForSelector('#tip.on');

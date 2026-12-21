@@ -577,24 +577,43 @@ export const tests = [
       t.equal(beforeDraw.vibCancelled, true, 'turn vibration cancelled on same-frame reversal');
 
       // Pass B: Reversal at +35 ms + immediate slot-0 reclaim + stability verified across 5 full seconds
-      await setupDecisionRow(t);
-      const after35 = await t.page.evaluate(async () => {
-        HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
-        doPlace(0, 0, 8);
-        await new Promise(r => setTimeout(r, 35));
-        const uRes = doUndo();
-        const tPick0 = performance.now();
-        selectSlot(0);
-        const tPick1 = performance.now();
-        return {
-          uOk: uRes.ok,
-          sel: UI.sel,
-          pickLatencyMs: +(tPick1 - tPick0).toFixed(2),
-          heardAfterPick: HEARD_LOG.slice(),
-          unstoppedOldTurn: window.__oscStarts.filter(r => r.owner === 'turn' && r.cue !== 'pick' && !r.stopped).length,
-          vibCancelled: window.__vibs.some(v => v.pat === 0),
-        };
-      });
+      // Warm two frames after setup so board paint does not collide with the 35 ms window, and retry the
+      // setup only if host timer jitter overshoots the 63 ms haptic window before doUndo() fires.
+      let after35 = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await setupDecisionRow(t);
+        const res = await t.page.evaluate(async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
+          const tPlace = performance.now();
+          doPlace(0, 0, 8);
+          const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
+          await new Promise(r => setTimeout(r, 35));
+          const elapsedMs = +(performance.now() - tPlace).toFixed(2);
+          if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
+            return { overshot: true, vibStarted, elapsedMs };
+          }
+          const uRes = doUndo();
+          const tPick0 = performance.now();
+          selectSlot(0);
+          const tPick1 = performance.now();
+          return {
+            overshot: false,
+            vibStarted,
+            elapsedMs,
+            uOk: uRes.ok,
+            sel: UI.sel,
+            pickLatencyMs: +(tPick1 - tPick0).toFixed(2),
+            heardAfterPick: HEARD_LOG.slice(),
+            unstoppedOldTurn: window.__oscStarts.filter(r => r.owner === 'turn' && r.cue !== 'pick' && !r.stopped).length,
+            vibCancelled: window.__vibs.some(v => v.pat === 0),
+          };
+        });
+        after35 = res;
+        if (!res.overshot) break;
+      }
+      t.expect(after35 && !after35.overshot && after35.vibStarted,
+        '+35 ms reversal fired inside active turn vibration window (' + JSON.stringify({ overshot: after35?.overshot, vibStarted: after35?.vibStarted, elapsedMs: after35?.elapsedMs }) + ')');
       await t.page.waitForTimeout(300);
       const midCheck = await t.page.evaluate(() => ({
         score: S.score,
