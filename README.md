@@ -13,11 +13,17 @@ Open `index.html` in a browser, or serve the folder (`python -m http.server 8765
 
 ## Develop
 
+The game is maintained directly in the single self-contained `index.html` (there is no `src/` directory or build step).
+
 ```bash
 npm run setup      # installs Playwright and Chromium for the test harness
 npm run preflight  # fast contract & parity checks (trail, tile-spec, manifest, fonts, WCAG)
-npm test           # runs tests/*.test.mjs; screenshots land in screenshots/
+npm run test:save  # Node unit tests for save merge, history, return loop, and progress flags
+npm run check:file # verifies direct file:// boot, 16/16 WebP decode, and <=2 LRU backdrops
+npm test           # runs preflight + test:save + tests/*.test.mjs; screenshots land in screenshots/
 npm run art:verify # verifies assets/manifest.json disk bytes, WebP dims, and tile-spec registration
+npm run solve:trail # DFS-verifies all 24 Spring Trail levels and regenerates tools/solutions.json
+npm run sim:diff   # runs Classic, Daily, and Springs difficulty/balance simulations in Node
 ```
 
 ## Art pipeline
@@ -43,7 +49,7 @@ This repo was split out of the original Hot Springs Games monorepo (kept offline
 corpus, `LESSONS.md` and the session brief. Copies kept here so the game builds and tests on its own:
 
 - `shared/test-harness/`: the Playwright screenshot test runner (`run.mjs`, `art-pack.mjs`, `sheets.mjs`, `gallery.mjs`).
-- `shared/tools/inline.mjs`: bundles `src/` into the single-file `index.html`.
+- `shared/tools/inline.mjs`: vendored collection bundler utility (unused in this repo, which edits the single-file `index.html` directly with no `src/` directory).
 
 Older docs in this repo refer to monorepo paths such as `games/block-puzzle/` and `shared/...`; here the game
 folder is the repo root.

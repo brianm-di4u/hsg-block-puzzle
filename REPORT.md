@@ -32,8 +32,7 @@ start inside the strip. The game had no Back guard. iPhone Chrome has no side-ed
   the next Back leaves. A Back within 700 ms of a card closing is ignored (on Android the swipe's first touch reaches the page and
   can already have closed the card from its backdrop). The title screen, the end of a game (results card, Trail win) and
   "Quit to menu" step off an armed entry, so no dead entry is left behind. New hook `backGuard(opts)` (MECHANICS §10).
-- **Canvas context loss: no change.** The WebGL water already handles `webglcontextlost`/`webglcontextrestored`. The 2D board,
-  backdrop and tile-sprite caches have no context-loss handling; that was out of scope for this fix and is left as a known gap.
+- **Canvas context loss (resolved post-Wave 4):** The WebGL water handles `webglcontextlost`/`webglcontextrestored`. The 2026-12-10 Android fix left 2D caches unchanged; subsequent Wave 4 work added the `SURFACE_2D` registry (`bind2dSurface` / `unbind2dSurface`) binding `contextlost`/`contextrestored` across all ~28 live 2D canvas surfaces (`#cv`, `#bg`, `boardCache`, tile sprites, scratch canvas, steam/glow/beadGlow, hero/lightbox/card thumbnails & fallbacks), verified by `tests/w4-b04-surface-restore.test.mjs`.
 
 **Tests.** New `tests/android-edge.test.mjs` (android-01..04): with `html.android` on, every visible button at the three sizes on
 the title screen, during the first-game tips and in play (tray on the right and on the left) keeps 32 px from both side edges
@@ -53,11 +52,11 @@ scripts, `art.json`), `vendor/fraunces-5.3.0/`, `tests/visual.test.mjs`, `tools/
 `research/backdrop-notes.md`, `research/skyline.json`, `research/bathhouse-row-osm.json`. The v1 sections below describe
 the original build; where they mention vector art, era tile palettes or the side panels, v2 supersedes them.
 
-## What was built
+## What was built (v1 baseline, 2026-10-28 — reconciled with current shipped monolith)
 
 | Area | Delivered |
 |---|---|
-| Format | One hand-written `index.html`: 106 KB, 1,804 lines, no network. Canvas 2D art drawn in code, WebAudio synthesis, system fonts |
+| Format | Current shipped `index.html`: ~1,007 KB, ~17,054 lines, maintained directly as one self-contained single-file monolith (no `src/` build step), zero network requests, painted WebP backdrops & Blender-rendered glazed tiles in `assets/`, WebGL water + `SURFACE_2D` 2D recovery, WebAudio synthesis, embedded Fraunces + system fonts. *(Original v1 baseline: 106 KB, 1,804 lines.)* |
 | Core rules | 9×9 board, three-piece trays, 40 original pieces (each orientation is a separate piece, so no rotation), row/column/3×3 clears, multi-clear `18 × G²` scoring, a heat multiplier up to ×4 (60°F → 143°F, then "Boiling"), a +300 clear-spring bonus, a mercy deal, and game over when no piece fits |
 | Modes | **Classic** (endless, 7 era backgrounds); **Daily Soak** (seeded by date: 8 tufa stones and a fixed piece sequence that does not depend on where you play); **Springs** (spring vents tapped by clearing their group, respawning up to 6, 47 taps to win); **Spring Trail** (12 hand-designed puzzles named for real places, each unlocking a sourced fact card) |
 | Input | Pointer drag with a snapped ghost and a preview of the groups it would clear, with the piece lifted above the finger on touch. Tap a piece, tap the board to preview, tap again to place. Mouse click-select / click-place. Full keyboard play (`1 2 3`, Tab/Q/E, arrows, Enter/Space, U or Ctrl+Z, M, Esc) |
@@ -142,7 +141,7 @@ random legal playouts that win runs from 74% (Ozark, a deliberate breather) to 0
 
 | Metric | Budget | Measured |
 |---|---|---|
-| File size | ≤ 2 MB | 106 KB |
+| File size | ≤ 2 MB | ~1,007 KB (~17,054 lines; v1 baseline: 106 KB) |
 | Time to interactive (hooks ready) | ≤ 2 s | 60–84 ms |
 | Frame rate during multi-clear effects | 60 fps | 60.3–62.1 fps |
 | JS heap | — | 9.5 MB |
@@ -156,8 +155,8 @@ random legal playouts that win runs from 74% (Ozark, a deliberate breather) to 0
   is intended, but human playtesting may show it should be 30 or so, or that vents should respawn faster.
 - **Era thresholds** (0 / 400 / 1,000 / 2,000 / 3,500 / 5,500 / 8,000) were tuned against a simple greedy
   bot (about 15 points a move), not against people.
-- **Large text** scales DOM text only. Canvas text scales with the viewport but ignores the setting.
-- **Daily Soak** has no share or leaderboard (out of scope: no network).
+- **Large text (resolved):** `SAVE.settings.bigText` scales both DOM UI text (125%) and canvas HUD, info-strip, thermometer, tray, gain, popup, and banner typography.
+- **Hosted scores & sharing (resolved via optional portal bridge):** The standalone game remains 100% offline with zero network requests; when embedded in the same-origin `/play/block-puzzle/` portal frame, an optional opt-in `hsg-scores-v1` `postMessage` bridge provides High Scores viewing and per-finish Share Score / Share Stars (keeping offline solo and 3-undo Relaxed/Standard runs independent).
 - Every hex color is an estimate inherited from `shared/design` (see its caveats).
 
 ## Harness requests

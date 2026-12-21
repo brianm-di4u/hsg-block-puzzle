@@ -103,7 +103,7 @@ Synthesized WebAudio throughout, zero external audio assets:
 - Text contrast ≥ 4.5:1 in both themes (tokens are pre-checked; HUD text sits on solid panels).
 - Colorblind-safe: patterns on every tile color, on by default; clears are signaled by shape and motion too.
 - `prefers-reduced-motion` honored by default (setting: system / reduced / full).
-- Large-text setting scales all DOM text by 125%; the canvas scales with the viewport.
+- Large-text setting (`SAVE.settings.bigText`) scales DOM text by 125% and scales canvas HUD, info-strip, thermometer, tray, gain, popup, and banner typography alongside viewport scaling.
 - A polite ARIA live region announces placements, clears, score and game over.
 
 ## 10. Mobile and touch
@@ -120,7 +120,7 @@ Synthesized WebAudio throughout, zero external audio assets:
 
 ## 12. Save / load
 
-Settings, difficulty/mode bests, daily scores and streak calendar, Trail completions and 3-star ratings, earned goals, eraMax, recent histories, and lifetime stats go to `localStorage['hs-thermal-blocks-v1']` via a monotonic multi-tab merge core (try/catch; game works without storage). Classic resumes live in `SAVE.resume`, while Daily Soak, Springs, and per-level Spring Trail runs persist in non-colliding sub-slots under `localStorage['hs-thermal-blocks-run-v1']`.
+Settings, difficulty/mode bests, daily scores and streak calendar, Trail completions and 3-star ratings, earned goals, eraMax, recent histories, and lifetime stats go to `localStorage['hs-thermal-blocks-v1']` (`STORE_KEY`) via a monotonic multi-tab merge core (try/catch; game works without storage). Classic resumes live in `SAVE.resume`, while Daily Soak, Springs, and per-level Spring Trail runs persist in non-colliding sub-slots under `localStorage['hs-thermal-blocks-v1-run']` (`RUN_KEY`).
 
 ## 13. Acceptance criteria
 
@@ -161,5 +161,5 @@ Settings, difficulty/mode bests, daily scores and streak calendar, Trail complet
 
 ## 14. Out of scope
 
-Online leaderboards or sharing; accounts; piece rotation; hold/swap slot; countdown timers; ads or purchases;
+Standalone accounts, in-game cloud backends, compulsory leaderboards, or automatic sharing (the standalone game makes zero network requests; when embedded in the same-origin `/play/block-puzzle/` portal frame, an optional opt-in `hsg-scores-v1` `postMessage` bridge provides High Scores viewing and per-finish Share Score / Share Stars while offline solo stays complete); piece rotation; hold/swap slot; countdown timers; ads or purchases;
 fire or flood hazard modes; localization beyond English; external network dependencies or third-party trackers.
