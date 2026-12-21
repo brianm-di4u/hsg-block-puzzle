@@ -301,7 +301,7 @@ export const tests = [
       }
       await t.game('act', 'pause');
       const pauseTxt = await t.page.textContent('#pause-goal');
-      t.expect(pauseTxt.includes('Hint: ' + fordyce.hint), 'Pause persistently shows Trail L.hint: ' + pauseTxt);
+      t.expect(pauseTxt.includes('Clue: ' + fordyce.hint), 'Pause persistently shows Trail L.hint with Clue: prefix: ' + pauseTxt);
       t.equal(await t.page.locator('#b-pause-trail').isVisible(), true, 'Pause shows Spring Trail shortcut in Trail');
       await t.page.click('#b-pause-trail');
       t.equal((await t.state()).scene, 'trail', 'Pause Spring Trail shortcut returns straight to #sc-trail');
@@ -315,7 +315,7 @@ export const tests = [
       await t.game('newGame', { mode: 'trail', level: 'hale-bathhouse' });
       const hale = levels.find(l => l.id === 'hale-bathhouse');
       await t.game('setState', { tray: [null, null, null], queue: [], over: true, won: false, scene: 'over' });
-      t.expect((await t.page.textContent('#ov-tip')).includes('Hint: ' + hale.hint), 'Trail loss shows L.hint in #ov-tip');
+      t.expect((await t.page.textContent('#ov-tip')).includes('Clue: ' + hale.hint), 'Trail loss shows L.hint in #ov-tip with Clue: prefix');
       t.equal(await t.page.locator('#b-ov-trail').isVisible(), true, 'Trail loss shows Spring Trail shortcut');
       await t.page.click('#b-ov-trail');
       t.equal((await t.state()).scene, 'trail', 'Trail loss shortcut jumps back to #sc-trail');

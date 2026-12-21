@@ -486,7 +486,9 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .ov-hero.on{display:block}
 .ov-hero:hover{border-color:#F7CF62}
 .ov-hero:active:not(:disabled){transform:none}
+.ov-hero.static,.ov-hero.static:disabled,.ov-hero.static:hover{cursor:default;border-style:solid;border-color:rgba(201,162,63,.65);background:#1F5F6B}
 .ov-hero-tag{position:absolute;z-index:1;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:rgba(8,24,28,.9);color:#F4F2EC;border:1px solid rgba(240,207,117,.6);font-size:.75em;font-weight:700;letter-spacing:.02em;pointer-events:none}
+.ov-hero-tag[hidden]{display:none}
 .ov-hero-tag svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #b-ovundo{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;border-color:var(--brass-ink);font-weight:700}
 #b-ovundo .undo-cost{font-size:.86em;font-weight:700;color:var(--color-highlight)}
@@ -12102,7 +12104,7 @@ function fillOver(silent = false) {
   const trailLv = ts ? ts.lv : null;
   $('ov-title').textContent = won ? 'All 47 springs flowing!' : trail ? ts.reason : 'No room left';
   $('ov-sub').textContent = trail
-    ? ((trailLv ? trailLv.name : 'Spring Trail') + ' · ' + ts.objective + ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left. ' : ' pieces left. ') + ts.undoSentence)
+    ? (trailLv ? 'Spring Trail · ' + trailLv.name : 'Spring Trail')
     : modeLabel() + (S.mode === 'daily' ? ' · ' + dayLabel(S.daily) : '') + (won ? ' · 47 / 47 · you opened every spring' : S.mode === 'springs' ? ' · ' + spCount + ' / 47 · ' + overNoFitCause() : ' · ' + overNoFitCause());
   const era = ERAS[S.era], ovEra = $('ov-era');
   if (trail) {
@@ -12136,8 +12138,8 @@ function fillOver(silent = false) {
     if (ovRec) {
       ovRec.hidden = false;
       ovRec.textContent = ts.nextStars < ts.curStars
-        ? 'Undo available · drops rating to ' + ts.nextStars + '★'
-        : 'Undo available · keeps ' + ts.nextStars + '★ rating';
+        ? 'Undo last move drops rating to ' + ts.nextStars + '★ (from ' + ts.curStars + '★)'
+        : 'Undo last move keeps ' + ts.nextStars + '★ rating';
     }
   } else if (canRevNow) {
     const leftNow = Math.max(1, S.undoLeft | 0);
@@ -12154,7 +12156,7 @@ function fillOver(silent = false) {
   const ovTrailBtn = $('b-ov-trail');
   if (ovTrailBtn) ovTrailBtn.style.display = trail ? '' : 'none';
   $('b-again').textContent = trail ? 'Try again' : 'Play again';
-  const hero = $('ov-hero'), heroCv = $('ov-hero-cv'), curEraId = eraId(), eraName = 'era-' + curEraId;
+  const hero = $('ov-hero'), heroCv = $('ov-hero-cv'), heroTag = hero.querySelector('.ov-hero-tag'), tagTxt = $('ov-hero-txt'), curEraId = eraId(), eraName = 'era-' + curEraId;
   const heroOk = ART.on && !ART.failed.includes(eraName);
   hero.classList.toggle('on', heroOk);
   hero.style.backgroundImage = '';
@@ -12167,21 +12169,43 @@ function fillOver(silent = false) {
       heroCv.dataset.eraId = curEraId;
       if (!paintThumbCanvas(heroCv, eraName, curEraId) && !ART.img[eraName]) queueThumbPreview(eraName);
     }
-    const heroIdx = Math.max(0, ERAS.findIndex(e => e.id === curEraId));
-    const heroEra = ERAS[heroIdx] || ERAS[0];
-    const heroPreview = heroIdx > effectiveEraReachedForView();
-    hero.dataset.era = String(heroIdx);
-    hero.dataset.preview = heroPreview ? '1' : '';
-    const tagTxt = $('ov-hero-txt');
-    if (tagTxt) tagTxt.textContent = heroPreview ? 'Preview painting' : 'View postcard';
-    hero.setAttribute('aria-label', heroPreview
-      ? 'Preview ' + heroEra.name + ' painting (unlocks at ' + heroEra.at.toLocaleString('en-US') + ' points in Classic)'
-      : 'View ' + heroEra.name + ' postcard full size');
+    if (trail) {
+      // W6-S1-03 / CD-WF6-10: keep #ov-hero visible below recovery on Trail loss without Classic Preview prompt or lightbox routing.
+      hero.disabled = true;
+      hero.classList.add('static');
+      hero.dataset.static = '1';
+      hero.dataset.era = '';
+      hero.dataset.preview = '';
+      hero.setAttribute('aria-hidden', 'true');
+      hero.removeAttribute('aria-label');
+      if (heroTag) heroTag.hidden = true;
+      if (tagTxt) tagTxt.textContent = '';
+    } else {
+      const heroIdx = Math.max(0, ERAS.findIndex(e => e.id === curEraId));
+      const heroEra = ERAS[heroIdx] || ERAS[0];
+      const heroPreview = heroIdx > effectiveEraReachedForView();
+      hero.disabled = false;
+      hero.classList.remove('static');
+      hero.dataset.static = '';
+      hero.dataset.era = String(heroIdx);
+      hero.dataset.preview = heroPreview ? '1' : '';
+      hero.removeAttribute('aria-hidden');
+      if (heroTag) heroTag.hidden = false;
+      if (tagTxt) tagTxt.textContent = heroPreview ? 'Preview painting' : 'View postcard';
+      hero.setAttribute('aria-label', heroPreview
+        ? 'Preview ' + heroEra.name + ' painting (unlocks at ' + heroEra.at.toLocaleString('en-US') + ' points in Classic)'
+        : 'View ' + heroEra.name + ' postcard full size');
+    }
   } else {
     hero.style.backgroundPosition = '';
     if (heroCv) { heroCv.dataset.thumb = ''; heroCv.dataset.eraId = ''; heroCv.dataset.thumbState = ''; }
+    hero.disabled = false;
+    hero.classList.remove('static');
+    hero.dataset.static = '';
     hero.dataset.era = '';
     hero.dataset.preview = '';
+    hero.removeAttribute('aria-hidden');
+    if (heroTag) heroTag.hidden = false;
   }
   const scoreWrap = $('ov-score-wrap'), ovNew = $('ov-new'), trailGoalEl = $('ov-trail-goal');
   const redOver = silent || reducedMotion();
@@ -12196,8 +12220,8 @@ function fillOver(silent = false) {
     ovNew.style.removeProperty('--shine-delay');
     ovNew.style.animationDelay = '';
     trailGoalEl.hidden = false;
-    trailGoalEl.textContent = ts.objective + (ts.leftPieces > 0 ? ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left' : ' pieces left') : '') + (ts.canRev ? ' · Next undo: ' + ts.nextStars + '★' : '');
-    $('sc-over').setAttribute('aria-describedby', ['ov-sub', 'ov-trail-goal', trailLv && trailLv.hint ? 'ov-tip' : ''].filter(Boolean).join(' '));
+    trailGoalEl.textContent = ts.objective + (ts.leftPieces > 0 ? ' · ' + ts.leftPieces + (ts.leftPieces === 1 ? ' piece left' : ' pieces left') : '');
+    $('sc-over').setAttribute('aria-describedby', ['ov-sub', 'ov-trail-goal', ts.canRev ? 'ov-recovery' : '', trailLv && trailLv.hint ? 'ov-tip' : ''].filter(Boolean).join(' '));
   } else {
     trailGoalEl.hidden = true;
     trailGoalEl.textContent = '';
@@ -12238,9 +12262,7 @@ function fillOver(silent = false) {
   }
   let rows;
   if (trail) {
-    rows = [['Remaining goal', ts.objective], ['Pieces left', ts.leftPieces]];
-    if (ts.canRev) rows.push(['Undo star stake', ts.nextStars < ts.curStars ? ts.nextStars + '★ after undo (' + ts.curStars + '★ before)' : ts.nextStars + '★ after undo']);
-    rows.push(['Pieces placed', S.placed], ['Groups cleared', S.groups]);
+    rows = [['Pieces placed', S.placed], ['Groups cleared', S.groups]];
   } else {
     rows = [['Groups cleared', S.groups]];
     rows.push(['Hottest water', S.bestHeat >= 12 ? '143°F (boiling)' : tempF(S.bestHeat) + '°F']);
@@ -12285,7 +12307,7 @@ function fillOver(silent = false) {
   if (S.mode === 'classic' && !dailyDays().has(todayStr()) && !savedRun('daily', todayStr())) {
     rows.push(['Daily Soak', 'Play today’s board →', { daily: true, linkKey: 'action:daily' }]);
   }
-  $('ov-tip').textContent = won ? '' : trail ? (trailLv && trailLv.hint ? 'Hint: ' + trailLv.hint : '') : overTip();
+  $('ov-tip').textContent = won ? '' : trail ? (trailLv && trailLv.hint ? 'Clue: ' + trailLv.hint : '') : overTip();
   const dl = $('ov-stats'); dl.innerHTML = '';
   const redRow = silent || reducedMotion();
   dl.classList.toggle('settled', redRow);
@@ -12641,7 +12663,7 @@ function syncFailedEraUi(eraName) {
     }
   }
   const hero = $('ov-hero'), heroCv = $('ov-hero-cv');
-  if (hero && hero.classList.contains('on') && ERAS[+hero.dataset.era]?.id === id) {
+  if (hero && hero.classList.contains('on') && ((heroCv && heroCv.dataset.eraId === id) || (hero.dataset.era !== '' && ERAS[+hero.dataset.era]?.id === id))) {
     const wasFocused = document.activeElement === hero;
     hero.classList.remove('on');
     hero.style.backgroundImage = '';
@@ -15059,7 +15081,7 @@ function wireDom() {
   $('rd-undo').addEventListener('click', () => { audioInit(); doUndo(); });
   $('rd-row-prev').addEventListener('click', () => { audioInit(); stepReaderRow(-1); });
   $('rd-row-next').addEventListener('click', () => { audioInit(); stepReaderRow(1); });
-  $('ov-hero').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); openLightbox(Number($('ov-hero').dataset.era) || 0, $('ov-hero')); });
+  $('ov-hero').addEventListener('click', () => { const h = $('ov-hero'); if (S.mode === 'trail' || h.disabled || h.dataset.static === '1') return; audioInit(); sfx('click', { dir: 1 }); openLightbox(Number(h.dataset.era) || 0, h); });
   document.querySelectorAll('#cards-tabs [data-cat]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); setCardsFilter(b.dataset.cat); }));
   $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.continueMode, $('b-continue')); });
   $('b-continue-other').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.otherContinueMode, $('b-continue-other')); });
@@ -15167,7 +15189,7 @@ function wireDom() {
 function goalSentence() {
   if (S.mode === 'trail') {
     const L = LEVELS.find(l => l.id === S.level);
-    return 'Goal: ' + (L ? goalLabel(L.goal) : 'solve the puzzle') + ' (' + goalText() + '). ' + trailStarStatus(S.undosUsed || 0) + (L && L.hint ? ' Hint: ' + L.hint : '');
+    return 'Goal: ' + (L ? goalLabel(L.goal) : 'solve the puzzle') + ' (' + goalText() + '). ' + trailStarStatus(S.undosUsed || 0) + (L && L.hint ? ' Clue: ' + L.hint : '');
   }
   if (S.mode === 'springs') {
     const op = Math.min(47, S.springs || 0), rem = Math.max(0, 47 - op), act = springsAct(op);

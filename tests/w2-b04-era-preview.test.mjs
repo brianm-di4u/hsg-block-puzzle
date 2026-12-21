@@ -33,23 +33,42 @@ export const tests = [
       }, KEY);
       await t.reload();
 
-      // 1. Lose Display Spring (era 3 = Roaring Spa Town, threshold 800).
+      // 1. Lose Display Spring (Trail stop): W6-S1-03 keeps #ov-hero visible as static scenery without Classic Preview/lightbox.
       await t.game('newGame', { mode: 'trail', level: 'display-spring' });
-      // Place all 3 pieces away from bottom row so goal ('vents') is not met -> Out of pieces loss.
       t.equal((await t.game('act', 'place', 0, 0, 0)).ok, true, 'place i3h at 0,0');
       t.equal((await t.game('act', 'place', 1, 2, 0)).ok, true, 'place o4 at 2,0');
       t.equal((await t.game('act', 'place', 2, 4, 0)).ok, true, 'place o1 at 4,0');
       await p.waitForSelector('#sc-over.on', { timeout: 6000 });
 
-      const dsHero = await p.evaluate(() => ({
+      const dsHero = await p.evaluate(() => {
+        const h = $('ov-hero'), tag = h.querySelector('.ov-hero-tag');
+        h.click();
+        return {
+          on: h.classList.contains('on'),
+          disabled: h.disabled,
+          tagHidden: !!(tag && tag.hidden),
+          lbOn: $('sc-lightbox').classList.contains('on'),
+          eraMax: SAVE.eraMax,
+        };
+      });
+      t.equal([dsHero.on, dsHero.disabled, dsHero.tagHidden, dsHero.lbOn, dsHero.eraMax], [true, true, true, false, 0],
+        'Display Spring Trail loss keeps static #ov-hero visible with zero Classic Preview prompt or lightbox');
+
+      // 1b. Daily Soak 2026-11-25 (Roaring Spa Town, era 3, threshold 800): verify Preview label, threshold, spoken text, stepping & focus return!
+      await t.game('newGame', { mode: 'daily', date: '2026-11-25' });
+      await t.game('setState', { board: doomedBoard(), tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 20, placed: 5, over: false, won: false });
+      t.equal((await t.game('act', 'place', 0, 0, 1)).ok, true, 'Daily 2026-11-25 final placement ends game');
+      await p.waitForSelector('#sc-over.on', { timeout: 6000 });
+
+      const dailyHero = await p.evaluate(() => ({
         era: $('ov-hero').dataset.era,
         tag: document.querySelector('#ov-hero .ov-hero-tag').textContent.trim(),
         aria: $('ov-hero').getAttribute('aria-label') || '',
         eraMax: SAVE.eraMax,
       }));
-      t.equal(dsHero.era, '3', 'Display Spring result hero is era 3');
-      t.expect(/preview/i.test(dsHero.tag), 'Display Spring unearned hero tag says Preview: ' + dsHero.tag);
-      t.expect(/preview/i.test(dsHero.aria) && /800/.test(dsHero.aria), 'unearned hero aria-label names Preview and 800 threshold: ' + dsHero.aria);
+      t.equal(dailyHero.era, '3', 'Daily 2026-11-25 result hero is era 3');
+      t.expect(/preview/i.test(dailyHero.tag), 'Daily unearned hero tag says Preview: ' + dailyHero.tag);
+      t.expect(/preview/i.test(dailyHero.aria) && /800/.test(dailyHero.aria), 'unearned hero aria-label names Preview and 800 threshold: ' + dailyHero.aria);
 
       // Open lightbox from #ov-hero and inspect Preview label, threshold, spoken text, and stepping.
       await p.click('#ov-hero');

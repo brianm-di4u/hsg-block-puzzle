@@ -36,6 +36,8 @@ async function readOverSnapshot(t) {
     const newVis = !$('ov-new').hidden && getComputedStyle($('ov-new')).display !== 'none';
     const trailGoal = $('ov-trail-goal');
     const trailGoalVis = trailGoal ? !trailGoal.hidden && getComputedStyle(trailGoal).display !== 'none' : false;
+    const recEl = $('ov-recovery');
+    const recTxt = recEl && !recEl.hidden ? recEl.textContent.trim() : '';
     const shareVis = !$('ov-share-row').hidden && !!$('b-ov-share');
     const visText = dlg.innerText;
     const rows = [...document.querySelectorAll('#ov-stats dt')].map(d => [d.textContent, d.nextElementSibling?.textContent || '']);
@@ -51,6 +53,7 @@ async function readOverSnapshot(t) {
       newVis,
       trailGoalTxt: trailGoal ? trailGoal.textContent.trim() : '',
       trailGoalVis,
+      recTxt,
       tip: $('ov-tip').textContent.trim(),
       shareVis,
       descIds,
@@ -92,10 +95,10 @@ export const tests = [
 
       const exh = await readOverSnapshot(t);
       t.equal(exh.title, 'Out of pieces', 'exhaustion title is Out of pieces');
-      t.expect(/vent/i.test(exh.sub) && /1/.test(exh.sub), 'sub names unmet vent: ' + exh.sub);
-      t.expect(/2 star/i.test(exh.sub), 'sub states prospective 2-star Undo cost: ' + exh.sub);
+      t.expect(/Display Spring/i.test(exh.sub), 'sub identifies Display Spring cleanly: ' + exh.sub);
       t.equal(exh.trailGoalVis, true, 'Trail goal summary block is visible');
-      t.expect(/1 vent left/i.test(exh.trailGoalTxt) && /2★/.test(exh.trailGoalTxt), 'Trail goal block shows 1 vent left and 2★ cost: ' + exh.trailGoalTxt);
+      t.expect(/1 vent left/i.test(exh.trailGoalTxt), 'Trail goal block shows 1 vent left cleanly: ' + exh.trailGoalTxt);
+      t.expect(/2★/.test(exh.recTxt), 'recovery line states prospective 2★ Undo cost: ' + exh.recTxt);
       t.equal([exh.scoreVis, exh.newVis, exh.countActive, exh.shareVis, exh.eraHidden], [false, false, false, false, true],
         'score wrap, Best line, count-up, Share Score, and era text are hidden/inactive on Trail loss');
       t.equal([exh.scoreTxt, exh.countTxt, exh.newTxt], ['', '', ''], 'score, count, and Best text are cleared on Trail loss');
@@ -103,7 +106,7 @@ export const tests = [
         'Trail #sc-over aria-describedby omits ov-score and ov-new: ' + JSON.stringify(exh.descIds));
       t.expect(/1 vent/i.test(exh.descText) && /2 star|2★/i.test(exh.descText) && !/Best:|Score/i.test(exh.descText),
         'Trail accessible description reports unmet vent & Undo cost with zero Score/Best: ' + exh.descText);
-      t.expect(exh.tip.includes('Hint: Fill the gap in the bottom row to open the vent.'), 'authored clue kept in #ov-tip: ' + exh.tip);
+      t.expect(exh.tip.includes('Clue: Fill the gap in the bottom row to open the vent.'), 'authored clue kept in #ov-tip with Clue: prefix: ' + exh.tip);
       t.expect(!/\bBest:\s*0\b|\bHottest water\b|\bPoints from\b|\bShare Score\b/.test(exh.visText),
         'visible Trail loss omits Best: 0, Heat, Points, and Share Score');
       t.equal(exh.hintBtnHidden, true, 'solver Hint button remains hidden in Trail');
@@ -150,7 +153,8 @@ export const tests = [
         'blocked Trail committed speech names No room left, unmet vent, and 2-star Undo cost: ' + JSON.stringify(blkLog));
       const blk = await readOverSnapshot(t);
       t.equal(blk.title, 'No room left', 'blocked Trail title is No room left');
-      t.expect(/1 vent left/i.test(blk.sub) && /2 pieces left/i.test(blk.sub), 'blocked Trail sub names unmet vent & 2 pieces left: ' + blk.sub);
+      t.expect(/Display Spring/i.test(blk.sub), 'blocked Trail sub identifies Display Spring cleanly: ' + blk.sub);
+      t.expect(/1 vent left/i.test(blk.trailGoalTxt) && /2 pieces left/i.test(blk.trailGoalTxt), 'blocked Trail goal block names unmet vent & 2 pieces left: ' + blk.trailGoalTxt);
       t.equal([blk.scoreVis, blk.newVis, blk.trailGoalVis, blk.shareVis], [false, false, true, false],
         'blocked Trail hides score/Best/Share and shows Trail goal block');
       t.expect(!blk.descIds.includes('ov-score') && !blk.descIds.includes('ov-new'),
