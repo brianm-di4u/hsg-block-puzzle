@@ -5428,7 +5428,7 @@ function noticeCopy(el,title,body) {
   else if (title === 'Try Undo') detail = 'These pieces won’t all fit';
   else if (title === 'Undo used') detail = body.includes('star') ? body.replace('This puzzle is ','') : 'Refills next tray';
   else if (title.includes(' · Act III')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Harder shapes' : 'Harder shapes surge'; }
-  else if (title.includes(' · Act ')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Two vents' : 'Two vents each round'; }
+  else if (title.includes(' · Act ')) { const m = body.match(/\((\d+ left)\)/); detail = m ? m[1] + ' · Two vents/round' : 'Two vents each round'; }
   else if (S.mode === 'trail') detail = 'Open Clue to read';
   el.notice = { title, body, shortTitle, detail, preserveHead: !!era };
   el.setAttribute('aria-label',title+(body?'. '+body:'')+' Dismiss');
@@ -11186,7 +11186,7 @@ function doPlace(slot, r, c) {
     const fr = springsFatigueRound(S);
     if (actNow > actPrev) {
       const info = SPRINGS_ACTS[actNow], remNow = Math.max(0, 47 - Math.min(47, S.springs));
-      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): harder shapes arrive across the valley.' : 'Valley pressure rises (' + remNow + ' left): up to two vents surface each round.', 4800);
+      toast(info.name + ' · Act ' + ['', 'I', 'II', 'III'][actNow], actNow === 3 ? 'Act III surge (' + remNow + ' left): harder shapes arrive across the valley.' : 'Valley pressure rises (' + remNow + ' left): two vents surface every round, and heavier shapes arrive.', 4800);
       bgKey = ''; boardKey = '';
       if (!S.over) audioMood();
     } else if (res.newRound && !S.over && (S.round || 0) === fr && (snap.round || 0) < fr) {
