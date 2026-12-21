@@ -84,9 +84,9 @@ export const tests = [
       const ovUndoDesc = await p.evaluate(() => $('b-ovundo').getAttribute('aria-description') || '');
       t.expect(/forfeits.*Pure Soak/i.test(ovUndoDesc), 'post-loss Undo discloses Pure Soak forfeiture: ' + ovUndoDesc);
 
-      // (B) Hint-only finish -> forfeits Pure Soak (zero blocking confirm dialogs on Hint!)
+      // (B) Hint-only finish -> forfeits Pure Soak on a playable tray (zero blocking confirm dialogs on Hint!; doomed 0-undo trays stay protected per W6-S3-04)
       await t.game('newGame', { mode: 'daily', date: '2026-12-14' });
-      await t.game('setState', { board: bFin.slice(), tray: [{ id: 'o1' }, { id: 'o9' }, { id: 'o9' }], score: 3000, placed: 12, undosUsed: 0, hintsUsed: 0 });
+      await t.game('setState', { board: EMPTY(), tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], score: 3000, placed: 12, undosUsed: 0, hintsUsed: 0, hintRound: -1, round: 5 });
       const hintRes = await t.game('act', 'hint');
       t.equal([hintRes.ok, await p.evaluate(() => !UI.confirm && !$('sc-confirm').classList.contains('on'))], [true, true], 'Hint works in one activation without blocking confirm');
       t.equal(await p.evaluate(() => [dailyPureEligible(), S.hintsUsed, S.undosUsed]), [false, 1, 0], 'accepted Hint forfeits Pure Soak');
@@ -94,6 +94,7 @@ export const tests = [
       const ctAfterHint = await t.game('act', 'canvasText');
       t.expect(!/Pure Soak/i.test(ctAfterHint.texts.map(x => x.text).join(' | ')), 'canvas drops Pure Soak once forfeited');
       await t.shot('w2-b03-pure-forfeited');
+      await t.game('setState', { board: bFin.slice(), tray: [{ id: 'o1' }, { id: 'o9' }, { id: 'o9' }], score: 3000, placed: 12, undosUsed: 0, hintsUsed: 1 });
       await t.game('act', 'place', 0, 0, 0);
       await p.waitForFunction(() => window.__game.getState().scene === 'over', null, { timeout: 4000 });
       const ovHint = await p.textContent('#ov-stats');

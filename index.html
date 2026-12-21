@@ -11466,13 +11466,20 @@ function saveResume() {
   }
   return 'unchanged';
 }
-// Hint (S2-12 / W1-S4-02 / CD-WF1-06), Classic, Daily Soak and Springs: one per tray. Compares candidates lexicographically:
+// Hint (S2-12 / W1-S4-02 / W6-S3-04 / CD-WF1-06), Classic, Daily Soak and Springs: one per tray. Compares candidates lexicographically:
 // immediate goal victory, then current-tray winning prefix, then viable remaining-tray survival, then tactical score (clears,
-// vents/tufa, snugness, avoiding isolated holes) with deterministic slot/row/col tie order. Trail has no move-solver hint.
+// vents/tufa, Springs non-clearing vent alignment, snugness, avoiding isolated holes) with deterministic slot/row/col tie order. Trail has no move-solver hint.
 function findHint(g) {
   const nb = (b, cells, r, c) => { const x = b.slice(); for (const [dr, dc] of cells) x[(r + dr) * 9 + c + dc] = 1; return x; };
   const goal = g.mode === 'trail' ? trailGoalStr(g) : g.goal;
   let best = null;
+  const vRow = new Uint8Array(9), vCol = new Uint8Array(9), vBox = new Uint8Array(9);
+  if (g.mode === 'springs') {
+    for (let i = 0; i < 81; i++) if (g.board[i] === 8) {
+      const rr = (i / 9) | 0, cc = i % 9;
+      vRow[rr]++; vCol[cc]++; vBox[((rr / 3) | 0) * 3 + ((cc / 3) | 0)]++;
+    }
+  }
   g.tray.forEach((tr, k) => {
     if (!tr) return;
     const p = PIECES[tr.id], rest = g.tray.filter((x, j) => x && j !== k).map(x => x.id);
@@ -11502,7 +11509,15 @@ function findHint(g) {
       const stoneW = g.mode === 'daily' ? 60 : 30;
       const clearSpring = G > 0 && after.every(v => !v) ? 400 : 0;
       const tufaSweep = g.mode === 'daily' && stones > 0 && !g.tufaSwept && count(after, 7) === 0 ? 150 : 0;
-      const tactical = G * G * 120 + gone.size + vents * ventW + stones * stoneW + clearSpring + tufaSweep + snug * 3 - holes * 25;
+      let ventAlign = 0;
+      if (g.mode === 'springs' && G === 0) {
+        for (const [dr, dc] of p.cells) {
+          const rr = r + dr, cc = c + dc;
+          ventAlign += vRow[rr] + vCol[cc] + vBox[((rr / 3) | 0) * 3 + ((cc / 3) | 0)];
+        }
+      }
+      const holeW = (g.mode === 'springs' && G === 0) ? 60 : 25;
+      const tactical = G * G * 120 + gone.size + vents * ventW + stones * stoneW + clearSpring + tufaSweep + ventAlign * 3 + snug * 3 - holes * holeW;
       const score = (wins ? 50000 : canWinAfter ? 25000 : 0) + (survives ? 1000 : 0) + tactical;
       if (!best || rank > best.rank || (rank === best.rank && tactical > best.tactical)) {
         best = { slot: k, id: p.id, r, c, score, tactical, wins, canWinAfter, survives, rank };
@@ -11541,12 +11556,20 @@ function useHint() {
   if (!hintAvail()) { sfx('invalid', { src: 'hint' }); announce((currentHintRound() >= S.round ? 'You have used the hint for this tray.' : 'No piece has room for a hint.') + (dailyPureEligible() ? ' Pure Soak still eligible.' : '')); return { ok: false }; }
   const h = findHint(S);
   const fit = trayFitState();
-  if ((fit.doomed || fit.unfinishable || !h || !h.survives) && !fit.canWin && undoAvail() && !(h && (h.wins || h.canWinAfter))) {
+  const unfinishableNoWin = (fit.doomed || fit.unfinishable || !h || !h.survives) && !fit.canWin && !(h && (h.wins || h.canWinAfter));
+  if (unfinishableNoWin && undoAvail()) {
     sfx('warn');
     toast('Try Undo', 'These pieces won’t all fit — undo your last move to rethink.', 4200);
     announce('Not all of these pieces will fit. Use Undo to rethink your last move.' + (dailyPureEligible() ? ' Pure Soak is still eligible; using Undo forfeits it.' : ''));
     updateHud(); dirty = true;
     return { ok: false, adviseUndo: true };
+  }
+  if (unfinishableNoWin && S.mode === 'daily' && dailyPureEligible()) {
+    sfx('warn');
+    toast('No full-tray fit', 'These pieces won’t all fit — Pure Soak stays eligible.', 4200);
+    announce('No full-tray sequence fits these pieces. Pure Soak is still eligible.');
+    updateHud(); dirty = true;
+    return { ok: false, unfinishable: true };
   }
   if (!h) { sfx('invalid', { src: 'hint' }); return { ok: false }; }
   cancelDrag({ animate: false });
@@ -11557,7 +11580,8 @@ function useHint() {
   scheduleHintConnectorExpire(h.t0);
   saveResume();
   if (S.mode === 'daily' && wasPure) toast('Pure Soak forfeited', 'Hint used — today’s score still counts.', 2800);
-  sfx('hint'); announce('Hint: piece ' + (h.slot + 1) + ', ' + PIECES[h.id].name + ', goes at ' + ghostDesc({ slot: h.slot, r: h.r, c: h.c, valid: true }) + (wasPure ? ' Pure Soak badge forfeited.' : ''));
+  else if (unfinishableNoWin) toast('No full-tray fit', 'Not all pieces can fit — showing the best remaining move.', 4200);
+  sfx('hint'); announce((unfinishableNoWin ? 'No full-tray sequence fits. Best remaining move: ' : 'Hint: ') + 'piece ' + (h.slot + 1) + ', ' + PIECES[h.id].name + ', goes at ' + ghostDesc({ slot: h.slot, r: h.r, c: h.c, valid: true }) + (wasPure ? ' Pure Soak badge forfeited.' : ''));
   updateHud(); dirty = true;
   return { ok: true, ...h };
 }
