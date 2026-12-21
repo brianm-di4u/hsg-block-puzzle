@@ -551,6 +551,7 @@ export const tests = [
           else await p.click('#lb-done');
           await p.waitForFunction(() => !$('sc-lightbox').classList.contains('on'));
           t.equal(await p.evaluate(() => document.activeElement?.classList.contains('pic-btn')), true, 'closing lightbox returns focus to invoking postcard button');
+          if (!mobile) { await p.mouse.move(2, 2); await t.waitFrames(1); }
         }
 
         const st = await p.evaluate(id => {
