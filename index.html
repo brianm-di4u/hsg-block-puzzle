@@ -537,11 +537,12 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 #b-trail-resume,.trail-lead{margin:0 0 10px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:10px 14px;min-height:48px}
 #b-trail-resume[hidden],.trail-lead[hidden]{display:none}
 .trail-lead .lead-sub{font-size:.78em;font-weight:500;opacity:1;line-height:1.2}
-.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:10px;align-items:start}
-.levels .lv-card{display:flex;flex-direction:column;gap:6px;min-width:0}
-.levels .lv-card>button{flex:0 0 auto}
-.levels .lv-fact-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:45px;min-width:44px;padding:6px 10px;border-radius:var(--radius-md);border:2px solid var(--toggle-border);background:var(--color-bg);color:var(--color-text);font-size:.86em;font-weight:700;text-decoration:none;text-align:center;line-height:1.2;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform var(--dur-tap) var(--ease-press),border-color 120ms ease-out,background-color 120ms ease-out}
-.levels .lv-fact-btn:hover{border-color:var(--color-primary);color:var(--color-primary);background:var(--color-surface)}
+.levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:10px;align-items:stretch}
+.levels .lv-card{display:flex;flex-direction:column;gap:0;min-width:0;height:100%}
+.levels .lv-card>button{flex:1 1 auto;min-height:76px;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-width:1px}
+.levels .lv-card>button:focus-visible,:root.pad-nav .levels .lv-card>button:focus,.levels .lv-fact-btn:focus-visible,:root.pad-nav .levels .lv-fact-btn:focus{position:relative;z-index:2}
+.levels .lv-fact-btn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:45px;min-width:44px;padding:6px 10px;border-radius:0 0 var(--radius-md) var(--radius-md);border:2px solid var(--toggle-border);border-top:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);font-size:.86em;font-weight:700;text-decoration:none;text-align:center;line-height:1.2;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform var(--dur-tap) var(--ease-press),border-color 120ms ease-out,background-color 120ms ease-out}
+.levels .lv-fact-btn:hover{border-color:var(--color-primary);color:var(--color-primary);background:var(--color-bg)}
 .levels .lv-fact-btn:active{transform:none;box-shadow:inset 0 2px 0 rgba(31,42,36,.18)}
 .levels button{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:6px;min-height:84px;min-width:0;padding:10px}
 .levels .lv-top{display:flex;align-items:flex-start;gap:9px;min-width:0}
