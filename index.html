@@ -1574,49 +1574,98 @@ const PRESSURE_AT = [0, 400, 1000, 2000, 3500, 5500, 8000];
 function pressureEra(score) { let e = 0; for (let i = 0; i < PRESSURE_AT.length; i++) if (score >= PRESSURE_AT[i]) e = i; return e; }
 function count(board, code) { let n = 0; for (const v of board) if (v === code) n++; return n; }
 
-// Can these pieces all be placed, in some order, on this board, honouring the clears each placement makes? (S1-01 / W6-S3-07)
-// Ordered largest-first with exact single-remaining-piece and max-group-fill pruning so synthetic boards never trip budget false positives.
+// Per-piece upper bounds on cells contributed to any single row, column, or 3x3 pool, plus shared clear-reachability helpers (W6-S3-06).
+const PIECE_MAX_GROUP = Object.fromEntries(PIECE_IDS.map(id => {
+  const p = PIECES[id];
+  const rc = new Int8Array(p.h), cc = new Int8Array(p.wd);
+  for (const [dr, dc] of p.cells) { rc[dr]++; cc[dc]++; }
+  let maxR = 0, maxC = 0, maxB = 0;
+  for (let i = 0; i < rc.length; i++) if (rc[i] > maxR) maxR = rc[i];
+  for (let i = 0; i < cc.length; i++) if (cc[i] > maxC) maxC = cc[i];
+  for (let r0 = 0; r0 < 3; r0++) for (let c0 = 0; c0 < 3; c0++) {
+    const bc = new Int8Array(9);
+    for (const [dr, dc] of p.cells) {
+      const bi = Math.floor((r0 + dr) / 3) * 3 + Math.floor((c0 + dc) / 3);
+      if (++bc[bi] > maxB) maxB = bc[bi];
+    }
+  }
+  return [id, { r: maxR, c: maxC, b: maxB }];
+}));
+function groupCounts(b) {
+  const rc = new Int8Array(9), cc = new Int8Array(9), bc = new Int8Array(9);
+  let preFull = false, maxR = 0, maxC = 0, maxB = 0;
+  for (let r = 0; r < 9; r++) {
+    const br = Math.floor(r / 3) * 3;
+    for (let c = 0; c < 9; c++) {
+      if (b[r * 9 + c]) { rc[r]++; cc[c]++; bc[br + Math.floor(c / 3)]++; }
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    if (rc[i] > maxR) maxR = rc[i];
+    if (cc[i] > maxC) maxC = cc[i];
+    if (bc[i] > maxB) maxB = bc[i];
+    if (rc[i] === 9 || cc[i] === 9 || bc[i] === 9) preFull = true;
+  }
+  return { rc, cc, bc, maxR, maxC, maxB, preFull };
+}
+function couldHelpClear(p, r, c, gc, addR = 0, addC = 0, addB = 0) {
+  if (gc.preFull) return true;
+  const cells = p.cells;
+  for (let j = 0; j < cells.length; j++) {
+    const rr = r + cells[j][0], cc = c + cells[j][1];
+    const bi = Math.floor(rr / 3) * 3 + Math.floor(cc / 3);
+    let dr = 0, dc = 0, db = 0;
+    for (let m = 0; m < cells.length; m++) {
+      const r2 = r + cells[m][0], c2 = c + cells[m][1];
+      if (r2 === rr) dr++;
+      if (c2 === cc) dc++;
+      if (Math.floor(r2 / 3) * 3 + Math.floor(c2 / 3) === bi) db++;
+    }
+    if (gc.rc[rr] + dr + addR >= 9 || gc.cc[cc] + dc + addC >= 9 || gc.bc[bi] + db + addB >= 9) return true;
+  }
+  return false;
+}
+function couldClear(p, r, c, gc) { return couldHelpClear(p, r, c, gc, 0, 0, 0); }
+
+// Can these pieces all be placed, in some order, on this board, honouring the clears each placement makes? (S1-01 / W6-S3-06 / W6-S3-07)
+// Ordered largest-first with exact single-remaining-piece and pre-budget clear-reachability pruning so sparse-blocker !allFit trays never trip budget false positives.
 function jointlyPlaceable(board, ids) {
   let budget = 1500;
-  const maxGroupFill = b => {
-    let m = 0;
-    for (let i = 0; i < 9; i++) {
-      let rc = 0, cc = 0, bc = 0;
-      const br = Math.floor(i / 3) * 3, bc0 = (i % 3) * 3;
-      for (let k = 0; k < 9; k++) {
-        if (b[i * 9 + k]) rc++;
-        if (b[k * 9 + i]) cc++;
-        if (b[(br + Math.floor(k / 3)) * 9 + bc0 + (k % 3)]) bc++;
-      }
-      if (rc > m) m = rc; if (cc > m) m = cc; if (bc > m) m = bc;
-    }
-    return m;
-  };
   const ordered = ids.slice().sort((a, b) => (PIECES[b].n - PIECES[a].n) || (PIECES[b].h * PIECES[b].wd - PIECES[a].h * PIECES[a].wd));
   const go = (b, left) => {
     if (!left.length) return true;
     if (left.length === 1) return fitsAnywhere(b, left[0]);
     const fits = left.map(id => fitsAnywhere(b, id));
-    if (!fits.every(Boolean)) {
-      const totalCells = left.reduce((s, id) => s + PIECES[id].n, 0);
-      const maxF = maxGroupFill(b);
+    const allFit = fits.every(Boolean);
+    let gc = null, fitSumR = 0, fitSumC = 0, fitSumB = 0, fitCount = 0;
+    if (!allFit) {
       for (let i = 0; i < left.length; i++) {
-        if (!fits[i] && maxF + (totalCells - PIECES[left[i]].n) < 9) return false;
+        if (!fits[i]) continue;
+        fitCount++;
+        const mg = PIECE_MAX_GROUP[left[i]];
+        fitSumR += mg.r; fitSumC += mg.c; fitSumB += mg.b;
       }
+      if (!fitCount) return false;
+      gc = groupCounts(b);
+      if (!gc.preFull && gc.maxR + fitSumR < 9 && gc.maxC + fitSumC < 9 && gc.maxB + fitSumB < 9) return false;
     }
     for (let i = 0; i < left.length; i++) {
       if (!fits[i]) continue;
       if (left.indexOf(left[i]) < i) continue;
       const p = PIECES[left[i]], rest = left.filter((_, j) => j !== i);
       const restOne = rest.length === 1;
-      const restFits = restOne ? fits[i === 0 ? 1 : 0] : true;
+      const mg = !allFit ? PIECE_MAX_GROUP[p.id] : null;
+      const addR = !allFit ? fitSumR - mg.r : 0;
+      const addC = !allFit ? fitSumC - mg.c : 0;
+      const addB = !allFit ? fitSumB - mg.b : 0;
       for (let r = 0; r <= 9 - p.h; r++) for (let c = 0; c <= 9 - p.wd; c++) {
         if (!canPlace(b, p.id, r, c)) continue;
+        if (!allFit && !couldHelpClear(p, r, c, gc, addR, addC, addB)) continue;
         if (--budget < 0) return true;
         const nb = b.slice();
         for (const [dr, dc] of p.cells) nb[(r + dr) * 9 + c + dc] = 1;
         const clears = findClears(nb);
-        if (restOne && !restFits && !clears.length) continue;
+        if (restOne && !allFit && !clears.length) continue;
         for (const gr of clears) for (const x of gr.cells) nb[x] = 0;
         if (restOne) { if (fitsAnywhere(nb, rest[0])) return true; continue; }
         if (go(nb, rest)) return true;
@@ -1642,47 +1691,8 @@ function trayCanWin(board, ids, mode, goal, springs, groups) {
   if (goalMetValues(board, mode, goal, sp0, gr0)) return true;
   const needGoal = (b, sp, remCells) => {
     if (mode === 'springs' && sp + count(b, 8) < 47) return false;
-    let maxF = 0;
-    for (let i = 0; i < 9; i++) {
-      let rc = 0, cc = 0, bc = 0;
-      const br = Math.floor(i / 3) * 3, bc0 = (i % 3) * 3;
-      for (let k = 0; k < 9; k++) {
-        if (b[i * 9 + k]) rc++;
-        if (b[k * 9 + i]) cc++;
-        if (b[(br + Math.floor(k / 3)) * 9 + bc0 + (k % 3)]) bc++;
-      }
-      if (rc > maxF) maxF = rc; if (cc > maxF) maxF = cc; if (bc > maxF) maxF = bc;
-    }
-    return maxF + remCells >= 9;
-  };
-  const groupCounts = b => {
-    const rc = new Int8Array(9), cc = new Int8Array(9), bc = new Int8Array(9);
-    let preFull = false;
-    for (let r = 0; r < 9; r++) {
-      const br = Math.floor(r / 3) * 3;
-      for (let c = 0; c < 9; c++) {
-        if (b[r * 9 + c]) { rc[r]++; cc[c]++; bc[br + Math.floor(c / 3)]++; }
-      }
-    }
-    for (let i = 0; i < 9; i++) if (rc[i] === 9 || cc[i] === 9 || bc[i] === 9) preFull = true;
-    return { rc, cc, bc, preFull };
-  };
-  const couldClear = (p, r, c, gc) => {
-    if (gc.preFull) return true;
-    const cells = p.cells;
-    for (let j = 0; j < cells.length; j++) {
-      const rr = r + cells[j][0], cc = c + cells[j][1];
-      const bi = Math.floor(rr / 3) * 3 + Math.floor(cc / 3);
-      let dr = 0, dc = 0, db = 0;
-      for (let m = 0; m < cells.length; m++) {
-        const r2 = r + cells[m][0], c2 = c + cells[m][1];
-        if (r2 === rr) dr++;
-        if (c2 === cc) dc++;
-        if (Math.floor(r2 / 3) * 3 + Math.floor(c2 / 3) === bi) db++;
-      }
-      if (gc.rc[rr] + dr === 9 || gc.cc[cc] + dc === 9 || gc.bc[bi] + db === 9) return true;
-    }
-    return false;
+    const gc = groupCounts(b);
+    return Math.max(gc.maxR, gc.maxC, gc.maxB) + remCells >= 9;
   };
   const applyStep = (b, p, r, c, sp, grCount) => {
     const nb = b.slice();
