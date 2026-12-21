@@ -846,9 +846,11 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 .cal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:0 0 6px;padding:6px}
 @media (max-width:499px){.cal{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}}
 .cal button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:44px;min-height:45px;padding:4px 2px;border-radius:6px;border:1.5px solid var(--color-border);background:var(--color-bg);color:var(--color-text);font-size:.78em;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
-.cal button .cal-mark{font-size:.82em;line-height:1;color:var(--color-muted)}
+.cal button .cal-mark{font-size:.82em;line-height:1;color:var(--color-muted);white-space:nowrap}
 .cal button.on{background:#C9A23F;border-color:#8C6A22;color:#1F2A24;font-weight:800}
 .cal button.on .cal-mark{color:#1F2A24}
+.cal button.pure{background:#DFB858;border-color:#1F5F6B;color:#1F2A24;font-weight:800}
+.cal button.pure .cal-mark{color:#1F2A24;letter-spacing:-0.04em}
 .cal button.today{box-shadow:inset 0 0 0 2px var(--color-primary)}
 .cal button[aria-pressed="true"]{border-color:var(--color-highlight);box-shadow:0 0 0 2px var(--color-highlight)}
 .cal-detail{margin:4px 0 6px;font-size:.88em;min-height:1.4em;color:var(--color-text);font-variant-numeric:tabular-nums}
@@ -2252,7 +2254,7 @@ const STORE_KEY = 'hs-thermal-blocks-v1';
 function defaultSave() {
   return { v: 1, settings: { sound: true, volume: 0.7, sfx: true, music: true, musicVol: 0.5, ambience: true, ambVol: 0.5, motion: 'system', patterns: 'relief', undo: 1, bigText: false, theme: 'system', effects: 'full', traySide: 'right', tapPlace: false, tipsSeen: false, haptics: true, difficulty: 'standard' },
     best: { classic: 0, springs: 0, daily: {}, diff: { relaxed: { classic: 0, springs: 0 }, master: { classic: 0, springs: 0 } } }, trail: { done: [], stars: {} }, stats: { games: 0, lines: 0, bestHeat: 0, springs: 0, bestCombo: 0, longest: 0, recent: { classic: [], springs: [], daily: [] }, recentDiff: { relaxed: { classic: [], springs: [] }, master: { classic: [], springs: [] } } },
-    daily: { longest: 0, played: [] }, ach: {}, goals: { boiled: 0 }, eraMax: 0, hints: {}, resume: null };
+    daily: { longest: 0, played: [], pure: [] }, ach: {}, goals: { boiled: 0 }, eraMax: 0, hints: {}, resume: null };
 }
 // SAVE MERGE CORE (portable regression extracts this same function)
 function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
@@ -2337,6 +2339,9 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (def.daily) {
       const d = object(data.daily) ? data.daily : {};
       out.daily = { longest: number(d.longest) ? Math.floor(d.longest) : 0, played: [...new Set(Array.isArray(d.played) ? d.played.filter(day) : [])].sort().slice(-120) };
+      if (Array.isArray(def.daily.pure)) {
+        out.daily.pure = [...new Set(Array.isArray(d.pure) ? d.pure.filter(validDay) : [])].sort().slice(-120);
+      }
     }
     if (def.ach) out.ach = Object.fromEntries(Object.entries(object(data.ach) ? data.ach : {}).filter(([id, when]) => id.length < 40 && day(when)));
     // The furthest era any game has reached (S4-17), 0 to 6. Missing or damaged reads as 0.
@@ -2457,6 +2462,9 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
       if (newer) return;
       Object.assign(value.ach, latest.ach);
       value.daily.played = [...new Set([...value.daily.played, ...latest.daily.played])].sort().slice(-120);
+      if (Array.isArray(value.daily.pure) && Array.isArray(latest.daily.pure)) {
+        value.daily.pure = [...new Set([...value.daily.pure, ...latest.daily.pure.filter(validDay)])].sort().slice(-120);
+      }
       value.daily.longest = Math.max(value.daily.longest || 0, latest.daily.longest || 0, longestDayRun(distinctDays(value)));
     } catch { /* keep in-memory progress */ }
   }
@@ -2536,6 +2544,11 @@ function createSaveStore(storage, defaults, revision, known = { save: 1 }) {
     if (def.daily && value.daily) {
       merged.daily.longest = Math.max(merged.daily.longest, value.daily.longest);
       merged.daily.played = [...new Set([...merged.daily.played, ...value.daily.played])].sort().slice(-120);
+      if (Array.isArray(def.daily.pure)) {
+        const mp = Array.isArray(merged.daily.pure) ? merged.daily.pure : [];
+        const vp = Array.isArray(value.daily.pure) ? value.daily.pure.filter(validDay) : [];
+        merged.daily.pure = [...new Set([...mp, ...vp])].sort().slice(-120);
+      }
     }
     if (def.ach && value.ach) for (const [id, when] of Object.entries(value.ach)) if (!Object.hasOwn(merged.ach, id)) put(merged.ach, id, when);
     if (Object.hasOwn(def, 'hints')) for (const id of Object.keys(value.hints)) if (!Object.hasOwn(merged.hints, id) && Object.keys(merged.hints).length < 30) put(merged.hints, id, true);
@@ -11487,6 +11500,7 @@ function goalsOnEnd(boiledNow = false, target = SAVE, ctx = null, run = S) {
 }
 function addDays(day, n) { const [y, m, d] = day.split('-').map(Number); return todayStr(new Date(y, m - 1, d + n)); }
 function dailyDays() { return new Set([...SAVE.daily.played, ...Object.keys(SAVE.best.daily)]); }
+function dailyPureDays() { return new Set(Array.isArray(SAVE.daily?.pure) ? SAVE.daily.pure : []); }
 function dailyRunThrough(day, daysSet = dailyDays()) {
   if (!day || !daysSet.has(day)) return 0;
   let n = 1;
@@ -11766,6 +11780,9 @@ function commitPendingEnd(pe = S?.pendingEnd, showLive = false) {
   }
   if (pe.mode === 'daily' && pe.daily) {
     SAVE.daily.played = [...new Set([...SAVE.daily.played, pe.daily])].sort().slice(-120);
+    if (pe.pureEarned) {
+      SAVE.daily.pure = [...new Set([...(Array.isArray(SAVE.daily.pure) ? SAVE.daily.pure : []), pe.daily])].sort().slice(-120);
+    }
   }
   const pRes = persistDetail(pe.mode === 'classic' || pe.hadLegacySpringsSave ? 'clear' : 'none', {
     reconcile: (merged, ctx) => goalsOnEnd(pe.boiledNow, merged, ctx, pe),
@@ -11833,6 +11850,7 @@ function endGame(res) {
     ledger: { ...L },
   };
   const boiledNow = op.boiled && !L.boiled;
+  const pureEarned = S.mode === 'daily' && !!S.daily && dailyPureEligible(S) && S.placed > 0;
   let hadStoredSave = false, hadResumeGen = false;
   try {
     const rawNow = localStorage.getItem(STORE_KEY);
@@ -11864,6 +11882,7 @@ function endGame(res) {
     hadLegacySpringsSave,
     op,
     boiledNow,
+    pureEarned,
     ledger: L,
     provisionalGoals: [],
     provisionalWater: [],
@@ -14355,7 +14374,7 @@ function fillRecords() {
     : 'Water’s age: ' + yrs.toLocaleString('en-US') + ' of 4,400 years underground (each group from finished Classic, Daily Soak and Springs games counts 10 years). Most Hot Springs water is about 4,400 years old.';
   const rows = [['Classic best', SAVE.best.classic.toLocaleString('en-US')], ['Springs best', SAVE.best.springs.toLocaleString('en-US')],
     ['Today’s Daily Soak', (SAVE.best.daily[todayStr()] || 0).toLocaleString('en-US')], ['Spring Trail', trailDoneCount() + ' / ' + LEVELS.length + (trailTitle() ? ' · ' + trailTitle() : '')], ['Trail stars', trailStarTotal() + ' / ' + LEVELS.length * 3],
-    ['Best Daily Soak', Math.max(0, ...Object.values(SAVE.best.daily)).toLocaleString('en-US')], ['Daily Soaks played', dailyDays().size],
+    ['Best Daily Soak', Math.max(0, ...Object.values(SAVE.best.daily)).toLocaleString('en-US')], ['Daily Soaks played', dailyDays().size], ['Pure Soaks earned', dailyPureDays().size],
     ...diffBestRows(),
     ['Games played', st.games], ['Longest game (pieces placed)', st.longest], ['Biggest clear (groups at once)', st.bestCombo], ['Groups cleared (lifetime)', st.lines.toLocaleString('en-US')], ['Hottest water', st.bestHeat >= 12 ? '143°F' : tempF(st.bestHeat) + '°F'],
     ['Springs opened (lifetime)', st.springs], ['Games that reached Boiling', SAVE.goals.boiled]];
@@ -14396,10 +14415,11 @@ function fillRecent() {
   }
 }
 function calDetailText(dayIso, today) {
-  const sc = SAVE.best.daily[dayIso], played = dailyDays().has(dayIso);
+  const sc = SAVE.best.daily[dayIso], played = dailyDays().has(dayIso), pure = dailyPureDays().has(dayIso);
   const label = dayLabel(dayIso) + (dayIso === today ? ' (Today)' : '');
-  if (sc > 0) return label + ' · Daily Soak best: ' + sc.toLocaleString('en-US') + '.';
-  if (played) return label + ' · Daily Soak completed.';
+  const pureNote = pure ? ' · Pure Soak earned.' : '.';
+  if (sc > 0) return label + ' · Daily Soak best: ' + sc.toLocaleString('en-US') + pureNote;
+  if (played) return label + ' · Daily Soak completed' + pureNote;
   return label + (dayIso === today ? ' · Not played yet today.' : ' · Not played on this device.');
 }
 function selectCalDay(dayIso, today) {
@@ -14411,27 +14431,29 @@ function selectCalDay(dayIso, today) {
 }
 function fillDaily() {
   const focused = document.activeElement?.dataset.day;
-  const today = todayStr(), days = dailyDays(), run = dailyStreak(), cal = $('rec-cal'); cal.innerHTML = '';
-  let n = 0, lastPlayed = '';
+  const today = todayStr(), days = dailyDays(), pureDays = dailyPureDays(), run = dailyStreak(), cal = $('rec-cal'); cal.innerHTML = '';
+  let n = 0, pureCount = 0, lastPlayed = '';
   const allDays = [];
   for (let k = 29; k >= 0; k--) {
-    const d = addDays(today, -k), on = days.has(d), sc = SAVE.best.daily[d] || 0;
+    const d = addDays(today, -k), on = days.has(d), isPure = pureDays.has(d), sc = SAVE.best.daily[d] || 0;
     allDays.push(d);
     if (on) { n++; lastPlayed = d; }
+    if (isPure) pureCount++;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.dataset.day = d;
     if (on) btn.classList.add('on');
+    if (isPure) btn.classList.add('pure');
     if (k === 0) { btn.classList.add('today'); btn.setAttribute('aria-current', 'date'); }
     const num = document.createElement('span'); num.textContent = String(Number(d.slice(8)));
-    const mark = document.createElement('span'); mark.className = 'cal-mark'; mark.setAttribute('aria-hidden', 'true'); mark.textContent = on ? '✓' : '·';
+    const mark = document.createElement('span'); mark.className = 'cal-mark'; mark.setAttribute('aria-hidden', 'true'); mark.textContent = isPure ? '✓★' : on ? '✓' : '·';
     btn.append(num, mark);
-    btn.setAttribute('aria-label', dayLabel(d) + (k === 0 ? ', today' : '') + (sc > 0 ? ', played, best ' + sc.toLocaleString('en-US') : on ? ', played' : ', not played'));
+    btn.setAttribute('aria-label', dayLabel(d) + (k === 0 ? ', today' : '') + (sc > 0 ? ', played, best ' + sc.toLocaleString('en-US') : on ? ', played' : ', not played') + (isPure ? ', Pure Soak' : ''));
     btn.setAttribute('aria-pressed', 'false');
     btn.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1, soft: 0.6 }); selectCalDay(d, today); });
     cal.appendChild(btn);
   }
-  cal.setAttribute('aria-label', 'Daily Soak played on ' + n + ' of the last 30 days. Today is the last square.');
+  cal.setAttribute('aria-label', 'Daily Soak played on ' + n + ' of the last 30 days' + (pureCount ? ', ' + pureCount + ' Pure Soak' : '') + '. Today is the last square.');
   const longest = dailyLongest();
   $('rec-streak').textContent = (run ? 'Streak: ' + run + (run === 1 ? ' day' : ' days') + (days.has(today) ? '.' : '. Play today to keep it.') : 'No streak yet. Finish a Daily Soak to start one.') + ' Longest: ' + longest + (longest === 1 ? ' day.' : ' days.');
   const dailyCta = $('b-rec-daily');

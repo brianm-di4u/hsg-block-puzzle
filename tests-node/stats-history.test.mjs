@@ -207,3 +207,36 @@ test('duplicated resumed run credits once across tabs, preserves stronger finish
     assert.deepEqual(store.saved.stats.recent[mode], [620, 500]);
   }
 });
+
+// Wave 5 (W6-S3-04): v1-compatible monotonic SAVE.daily.pure defaults, validation, 120-day cap, and cross-tab union merge.
+test('SAVE.daily.pure defaults to [] on older v1 saves, validates calendar ISO dates, caps at 120, and merges via set union across tabs', () => {
+  const old = copy(defaultSave());
+  delete old.daily.pure;
+  const loadedOld = rig(old).tab().load();
+  assert.deepEqual(loadedOld.daily.pure, []);
+
+  const bad = copy(defaultSave());
+  bad.daily.pure = ['2026-12-10', '2026-02-31', 'invalid', 42, '2026-12-10', '2026-12-08'];
+  const loadedBad = rig(bad).tab().load();
+  assert.deepEqual(loadedBad.daily.pure, ['2026-12-08', '2026-12-10']);
+
+  const r = rig(), a = r.tab(), b = r.tab();
+  a.load(); b.load();
+  a.value.daily.played.push('2026-12-10'); a.value.daily.pure.push('2026-12-10'); a.persist();
+  b.value.daily.played.push('2026-12-11'); b.value.daily.pure.push('2026-12-11'); b.persist();
+  assert.deepEqual(r.saved.daily.pure, ['2026-12-10', '2026-12-11']);
+
+  // Cap at latest 120 valid calendar ISO dates.
+  const rCap = rig(), tabCap = rCap.tab();
+  tabCap.load();
+  const many = [];
+  for (let i = 0; i < 150; i++) {
+    const dt = new Date(Date.UTC(2026, 0, 1 + i));
+    many.push(dt.toISOString().slice(0, 10));
+  }
+  tabCap.value.daily.pure = many;
+  tabCap.persist();
+  assert.equal(rCap.saved.daily.pure.length, 120);
+  assert.equal(rCap.saved.daily.pure[0], many[30]);
+  assert.equal(rCap.saved.daily.pure.at(-1), many.at(-1));
+});
