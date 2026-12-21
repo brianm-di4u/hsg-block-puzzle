@@ -1599,8 +1599,11 @@ function effectiveEraReached(g = S) {
 function previewingPendingOver() {
   return !!(S && S.over && (S.scene === 'over' || (S.scene === 'cards' && UI.returnTo === 'over')));
 }
+function previewingPendingRun() {
+  return !!(S && !S.over && S.mode === 'classic' && S.scene === 'cards' && UI.returnTo === 'pause');
+}
 function effectiveEraReachedForView() {
-  return previewingPendingOver() ? effectiveEraReached(S) : eraReached();
+  return (previewingPendingOver() || previewingPendingRun()) ? effectiveEraReached(S) : eraReached();
 }
 function hasPendingAch(id, g = S) {
   if (!g || !Array.isArray(g.undoStack)) return false;
