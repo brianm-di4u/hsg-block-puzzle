@@ -648,4 +648,188 @@ export const tests = [
       }
     },
   },
+  {
+    name: 'W6-S6-01 hosted PORTAL.open keeps WebAudio suspended across stray input, storage sync, mood & SFX, then resumes <= 150 ms on close',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const baseUrl = p.url();
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+
+      try {
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        const f = host.f;
+        await f.evaluate(() => {
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', true);
+          setSetting('sfx', true);
+          setSetting('music', true);
+          setSetting('ambience', true);
+          setSetting('volume', 0.7);
+          setSetting('musicVol', 0.5);
+          setSetting('ambVol', 0.5);
+        });
+        await host.send('ready');
+        await host.settle();
+
+        // Unlock live WebAudio via real gesture opening Records.
+        if (mobile) await f.tap('#b-records');
+        else await f.click('#b-records');
+        await f.waitForSelector('#sc-records.on', { timeout: 5000 });
+        await f.waitForSelector('#b-rec-scores', { state: 'visible', timeout: 5000 });
+        await f.waitForFunction(() => !!(AU.ctx && AU.ctx.state === 'running' && AU.kit && !AU.kit.held), null, { timeout: 5000 });
+
+        // Install spies inside iframe for createOscillator, createBufferSource, ctx.resume, statechange, and close latency.
+        await f.evaluate(() => {
+          const spy = window.__w6AudioSpy = {
+            armed: false,
+            sources: 0,
+            resumes: 0,
+            runningSeen: 0,
+            closedAt: 0,
+            resumedAt: 0,
+          };
+          const origOsc = AU.ctx.createOscillator.bind(AU.ctx);
+          const origBuf = AU.ctx.createBufferSource.bind(AU.ctx);
+          const origRes = AU.ctx.resume.bind(AU.ctx);
+          AU.ctx.createOscillator = function (...a) {
+            if (spy.armed && PORTAL.open) spy.sources++;
+            return origOsc(...a);
+          };
+          AU.ctx.createBufferSource = function (...a) {
+            if (spy.armed && PORTAL.open) spy.sources++;
+            return origBuf(...a);
+          };
+          AU.ctx.resume = function (...a) {
+            if (spy.armed && PORTAL.open) spy.resumes++;
+            return origRes(...a);
+          };
+          AU.ctx.addEventListener('statechange', () => {
+            if (spy.armed && PORTAL.open && AU.ctx.state === 'running') spy.runningSeen++;
+            if (spy.closedAt && !spy.resumedAt && !PORTAL.open && AU.ctx.state === 'running') {
+              spy.resumedAt = performance.now();
+            }
+          });
+        });
+
+        const verifyPortalAudioIsolation = async (label, openTrigger, nextVol, nextMusicVol) => {
+          await f.locator(openTrigger).scrollIntoViewIfNeeded();
+          if (mobile) await f.tap(openTrigger);
+          else await f.click(openTrigger);
+          await f.waitForFunction(() => PORTAL.open === true && AU.ctx && AU.ctx.state === 'suspended', null, { timeout: 4000 });
+
+          // Arm spies & check immediate silence right after PORTAL.open suspends audio.
+          const rightAfterOpen = await f.evaluate(() => {
+            const spy = window.__w6AudioSpy;
+            spy.armed = true;
+            spy.sources = 0;
+            spy.resumes = 0;
+            spy.runningSeen = 0;
+            spy.closedAt = 0;
+            spy.resumedAt = 0;
+            HEARD_LOG.length = 0;
+            return {
+              state: AU.ctx.state,
+              held: AU.kit.held,
+              timerOn: AU.kit.running,
+              smooth: AU.smooth ? AU.smooth.gain.value : -1,
+            };
+          });
+          t.equal(rightAfterOpen.state, 'suspended', `${label}: AU.ctx suspended on PORTAL.open`);
+          t.equal(rightAfterOpen.held, true, `${label}: AU.kit.held true on PORTAL.open`);
+          t.equal(rightAfterOpen.timerOn, false, `${label}: kit scheduler stopped on PORTAL.open`);
+          t.expect(rightAfterOpen.smooth <= 0.001, `${label}: AU.smooth.gain.value <= 0.001 on open (${rightAfterOpen.smooth})`);
+
+          // Hammer capture-phase input, cross-tab storage audio settings, audioMood, sfx, menuLatch, and syncRunningAudio while PORTAL.open === true.
+          await f.evaluate(([k, vol, mvol]) => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+            window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse' }));
+            window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse' }));
+            const raw = localStorage.getItem(k);
+            const sv = raw ? JSON.parse(raw) : defaultSave();
+            sv.settings = { ...sv.settings, volume: vol, musicVol: mvol };
+            const nextRaw = JSON.stringify(sv);
+            localStorage.setItem(k, nextRaw);
+            window.dispatchEvent(new StorageEvent('storage', { key: k, oldValue: raw, newValue: nextRaw }));
+            audioMood();
+            sfx('click');
+            menuLatch(1);
+            syncRunningAudio();
+          }, [KEY, nextVol, nextMusicVol]);
+
+          // Give any accidental async resume/ramp a window to surface.
+          await p.waitForTimeout(120);
+
+          const duringOpen = await f.evaluate(() => ({
+            portalOpen: PORTAL.open,
+            state: AU.ctx.state,
+            held: AU.kit.held,
+            timerOn: AU.kit.running,
+            smooth: AU.smooth ? AU.smooth.gain.value : -1,
+            sources: window.__w6AudioSpy.sources,
+            resumes: window.__w6AudioSpy.resumes,
+            runningSeen: window.__w6AudioSpy.runningSeen,
+            heard: HEARD_LOG.slice(),
+          }));
+          t.equal(duringOpen.portalOpen, true, `${label}: portal still open`);
+          t.equal(duringOpen.state, 'suspended', `${label}: AU.ctx stays suspended after stray input & storage`);
+          t.equal(duringOpen.runningSeen, 0, `${label}: AU.ctx never entered running while PORTAL.open`);
+          t.equal(duringOpen.resumes, 0, `${label}: zero AU.ctx.resume() calls while PORTAL.open`);
+          t.equal(duringOpen.held, true, `${label}: AU.kit.held stays true while PORTAL.open`);
+          t.equal(duringOpen.timerOn, false, `${label}: kit scheduler stays stopped while PORTAL.open`);
+          t.expect(duringOpen.smooth <= 0.001, `${label}: AU.smooth.gain.value stays <= 0.001 (${duringOpen.smooth})`);
+          t.equal(duringOpen.sources, 0, `${label}: zero new audio sources started while PORTAL.open`);
+          t.equal(duringOpen.heard, [], `${label}: zero heard SFX cues while PORTAL.open`);
+
+          // Valid parent 'closed' -> audio cleanly resumes within 150 ms with updated cross-tab settings.
+          await f.evaluate(() => { window.__w6AudioSpy.closedAt = performance.now(); window.__w6AudioSpy.resumedAt = 0; });
+          await host.send('closed');
+          await f.waitForFunction(() => AU.ctx && AU.ctx.state === 'running' && AU.kit && !AU.kit.held && AU.smooth && AU.smooth.gain.value >= targetMasterGain() * 0.8, null, { timeout: 3000 });
+          const afterClose = await f.evaluate(() => {
+            const spy = window.__w6AudioSpy;
+            spy.armed = false;
+            return {
+              portalOpen: PORTAL.open,
+              state: AU.ctx.state,
+              held: AU.kit.held,
+              timerOn: AU.kit.running,
+              resumeMs: spy.resumedAt && spy.closedAt ? Math.round(spy.resumedAt - spy.closedAt) : -1,
+              smooth: AU.smooth ? AU.smooth.gain.value : -1,
+              targetMaster: targetMasterGain(),
+              vol: SAVE.settings.volume,
+              musicVol: SAVE.settings.musicVol,
+            };
+          });
+          t.equal([afterClose.portalOpen, afterClose.state, afterClose.held, afterClose.timerOn],
+            [false, 'running', false, true], `${label}: audio cleanly resumes after valid closed`);
+          t.expect(afterClose.resumeMs >= 0 && afterClose.resumeMs <= 150,
+            `${label}: AU.ctx resumed within 150 ms (${afterClose.resumeMs} ms)`);
+          t.equal([afterClose.vol, afterClose.musicVol], [nextVol, nextMusicVol],
+            `${label}: cross-tab volume/musicVol synced cleanly`);
+          t.expect(afterClose.smooth >= afterClose.targetMaster * 0.8,
+            `${label}: AU.smooth ramped back toward updated target (${afterClose.smooth.toFixed(3)} vs ${afterClose.targetMaster.toFixed(3)})`);
+        };
+
+        // 1. Test on #sc-records via #b-rec-scores.
+        await verifyPortalAudioIsolation('records', '#b-rec-scores', 0.85, 0.75);
+
+        // 2. Test on #sc-over via #b-ov-share.
+        await f.evaluate(b => {
+          newGame({ mode: 'classic', seed: 740 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 250, ptsPlace: 250, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        await f.waitForSelector('#b-ov-share', { state: 'visible', timeout: 5000 });
+        await f.waitForFunction(() => AU.ctx && AU.ctx.state === 'running' && AU.kit && !AU.kit.held, null, { timeout: 4000 });
+        await verifyPortalAudioIsolation('over', '#b-ov-share', 0.65, 0.45);
+      } finally {
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
 ];

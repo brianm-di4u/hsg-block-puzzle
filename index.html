@@ -3126,6 +3126,11 @@ let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
 const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, fxFreezeAllowPending: false, fxAnchor: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endGoalsEarned: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], endTimerMeta: [], turnTimers: [], warnTimer: 0, vibEndsAt: 0, vibOwner: '', lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const PORTAL = {
+  active: false, ready: false, open: false, listenerBound: false,
+  from: null, scrollEl: null, scrollTop: 0, pausedBefore: null,
+  blockRepeatUntil: 0, heldKeys: new Set(),
+};
 function bumpUiSettle(ms) {
   if (reducedMotion()) return;
   const until = performance.now() + ms;
@@ -3232,15 +3237,22 @@ function rampSmooth(target, durSec = 0.015) {
     g.linearRampToValueAtTime(target, t + Math.max(0.005, durSec));
   } catch (_) {}
 }
+// Shared WebAudio suspension invariant (W6-S6-01 / CD-WF6-13):
+// Keep audio suspended whenever the document is hidden, a hosted portal dialog owns focus,
+// or a suspend ramp is in flight; pass includePause=true at auto-resume gates so Pause stays quiet.
+function audioBlocked(includePause = false) {
+  return !!(document.hidden || PORTAL.open || AU.suspendTimer || (includePause && S.scene === 'pause'));
+}
 function syncRunningAudio() {
-  if (!AU.ctx || AU.ctx.state !== 'running' || document.hidden || AU.suspendTimer) return;
+  if (!AU.ctx || AU.ctx.state !== 'running' || audioBlocked()) return;
   rampSmooth(targetMasterGain(), 0.035);
   audioMood();
   if (AU.kit && !AU.kit.held) AU.kit.start();
 }
 function audioInit() {
+  if (PORTAL.open) return;
   if (AU.ctx) {
-    if (AU.ctx.state !== 'running' && !document.hidden && !AU.suspendTimer && S.scene !== 'pause' && SAVE.settings.sound) {
+    if (AU.ctx.state !== 'running' && !audioBlocked(true) && SAVE.settings.sound) {
       AU.ctx.resume().then(syncRunningAudio).catch(() => {});
     }
     return;
@@ -3257,7 +3269,7 @@ function audioInit() {
     AU.duck = AU.ctx.createGain();   // dips for a moment before the end-of-game cues
     const initGain = targetMasterGain();
     AU.master.gain.value = initGain;
-    AU.smooth.gain.value = document.hidden ? 0.0001 : initGain;
+    AU.smooth.gain.value = audioBlocked() ? 0.0001 : initGain;
     AU.sum.connect(AU.smooth); AU.smooth.connect(AU.duck); AU.duck.connect(lim.input); AU.limiter.connect(AU.ctx.destination);
     const rev = makeBathhouseReverb(AU.ctx, AU.sum, 0.12);
     AU.reverb = rev ? rev.conv : null;
@@ -3270,14 +3282,18 @@ function audioInit() {
       const st = AU.ctx.state;
       if (st === 'running') {
         AU.everRunning = true;
-        if (!document.hidden && !AU.suspendTimer) {
+        if (PORTAL.open) {
+          suspendAudioCleanly(true);
+          return;
+        }
+        if (!audioBlocked()) {
           syncRunningAudio();
           if (AU.pendingResumeSfx && S.scene === 'game') {
             AU.pendingResumeSfx = false;
             sfx('resume');
           }
         }
-        if (AU.pendingMotif && S.scene === 'title' && !document.hidden) {
+        if (AU.pendingMotif && S.scene === 'title' && !audioBlocked()) {
           AU.pendingMotif = false;
           sfx('motif');
         }
@@ -3289,16 +3305,17 @@ function audioInit() {
     });
     applyVolume(true);
     audioMood();
-    AU.kit.start();
+    if (!audioBlocked() && !AU.kit.held) AU.kit.start();
   } catch (e) { AU.ctx = null; AU.kit = null; }
 }
 // The first gesture anywhere (pointerdown, pointerup, touchend on iOS Safari, or keydown) starts audio so the title has its
 // music at once. The very first gesture on bare title ground plays the three-note motif once (deferred onto resume() if suspended).
 const onControl = el => !!(el && el.closest && el.closest('button, a, input, select, textarea, label, [role="button"]'));
 for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.addEventListener(ev, e => {
+  if (audioBlocked()) return;
   const first = !AU.ctx;
   audioInit();
-  if (!first && AU.ctx && !document.hidden && !AU.suspendTimer && S.scene !== 'pause' && SAVE.settings.sound) {
+  if (!first && AU.ctx && !audioBlocked(true) && SAVE.settings.sound) {
     if (AU.ctx.state !== 'running') AU.ctx.resume().then(syncRunningAudio).catch(() => {});
     else if (AU.smooth && Math.abs(AU.smooth.gain.value - targetMasterGain()) > 0.02) syncRunningAudio();
   }
@@ -3307,7 +3324,7 @@ for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown']) window.add
     else {
       AU.pendingMotif = true;
       AU.ctx.resume().then(() => {
-        if (AU.pendingMotif && AU.ctx && AU.ctx.state === 'running' && S.scene === 'title' && !document.hidden) {
+        if (AU.pendingMotif && AU.ctx && AU.ctx.state === 'running' && S.scene === 'title' && !audioBlocked()) {
           AU.pendingMotif = false;
           sfx('motif');
         }
@@ -3320,7 +3337,7 @@ function ambienceLevel() { const s = SAVE.settings; return s.ambience ? Math.min
 function applyVolume(immediate = false) {
   const target = targetMasterGain();
   if (AU.master) AU.master.gain.value = target;   // synchronous mirror for polish.test.mjs & council-w2-a (CD-WF4-06)
-  if (AU.smooth && AU.ctx && !document.hidden) {
+  if (AU.smooth && AU.ctx && !audioBlocked()) {
     if (immediate) AU.smooth.gain.value = target;
     else rampSmooth(target, 0.015);
   }
@@ -3333,6 +3350,11 @@ const OUTDOOR_ERAS = new Set(['ancient', 'frontier']);
 function audioMood(opts = {}) {
   const k = AU.kit;
   if (!k) return;
+  if (PORTAL.open) {
+    if (!k.held) k.hold(0.025);
+    k.stop();
+    return;
+  }
   const sc = S.scene, era = eraId();
   const isTerminalGame = sc === 'game' && !!S.over;
   const calmEnd = sc === 'over' || sc === 'win' || isTerminalGame;
@@ -3365,16 +3387,16 @@ function audioMood(opts = {}) {
   else audioPressure();
   // Keep AU.kit.hold() active across Pause -> Help/Cards/Records/Trail (releasing on Pause -> Settings only while auditioning Music/Ambience, W6-S5-01).
   const pausedSub = sc !== 'game' && sc !== 'title' && sc !== 'over' && sc !== 'win' && UI.returnTo === 'pause';
-  const hold = document.hidden || sc === 'pause' || (pausedSub && !(sc === 'settings' && UI.auditionAudio));
+  const hold = audioBlocked() || sc === 'pause' || (pausedSub && !(sc === 'settings' && UI.auditionAudio));
   if (hold && !k.held) k.hold();
   else if (!hold && k.held) k.release();
-  if (!hold && !document.hidden && !AU.suspendTimer && AU.ctx && SAVE.settings.sound) {
+  if (!hold && !audioBlocked() && AU.ctx && SAVE.settings.sound) {
     if (AU.ctx.state === 'running') {
       rampSmooth(targetMasterGain(), 0.035);
       if (!k.held) k.start();
     } else if (AU.ctx.state === 'suspended' || AU.ctx.state === 'interrupted') {
       AU.ctx.resume().then(() => {
-        if (!document.hidden && !AU.suspendTimer && S.scene !== 'pause') {
+        if (!audioBlocked(true)) {
           rampSmooth(targetMasterGain(), 0.035);
           if (AU.kit && !AU.kit.held) AU.kit.start();
         }
@@ -3896,7 +3918,7 @@ function scheduleWarn(delayMs, turnId, tok, wasBlocked, wasDoomed) {
   cancelWarn();
   UI.warnTimer = setTimeout(() => {
     UI.warnTimer = 0;
-    if (UI.turnSeq !== turnId || AU.runToken !== tok || S.scene !== 'game' || S.over || UI.pausedAt != null || document.hidden) return;
+    if (UI.turnSeq !== turnId || AU.runToken !== tok || S.scene !== 'game' || S.over || UI.pausedAt != null || audioBlocked()) return;
     const fit = trayFitState();
     UI.doomed = fit.doomed;
     audioPressure();
@@ -3938,6 +3960,7 @@ function makeCueBus(c, name, pan, out, revSend, startAt = null) {
   return { inNode: g, outNode: busOut };
 }
 function sfx(name, o = {}) {
+  if (PORTAL.open) return;
   const nowMs = performance.now();
   if (name === 'step') { if (nowMs - AU.lastStep < STEP_GAP) return; AU.lastStep = nowMs; }
   if (name === 'clearLock') { if (nowMs - AU.lastClearLock < CLEAR_LOCK_GAP) return; AU.lastClearLock = nowMs; }
@@ -3955,9 +3978,9 @@ function sfx(name, o = {}) {
     lastInvalidBySrc[src] = nowMs;
   }
   hapticFor(name, o);
-  if (!AU.ctx || !SAVE.settings.sound || !SAVE.settings.sfx) return;
+  if (!AU.ctx || !SAVE.settings.sound || !SAVE.settings.sfx || audioBlocked()) return;
   if (AU.ctx.state !== 'running') {
-    if (!document.hidden && !AU.suspendTimer && S.scene !== 'pause') AU.ctx.resume().then(syncRunningAudio).catch(() => {});
+    if (!audioBlocked(true)) AU.ctx.resume().then(syncRunningAudio).catch(() => {});
     return;
   }
   try {
@@ -4008,7 +4031,7 @@ function sfx(name, o = {}) {
 // Centralized glazed-ceramic / antique-brass menu latch for intentional user-initiated menu activations & dismissals (W4-S5-10).
 // Keeps mute (sound/sfx) strictly authoritative: zero AudioContext wake, CUE_LOG, HEARD_LOG, or scheduled oscillators when muted.
 function menuLatch(dir = -1) {
-  if (!SAVE.settings.sound || !SAVE.settings.sfx) return false;
+  if (!SAVE.settings.sound || !SAVE.settings.sfx || audioBlocked()) return false;
   audioInit();
   sfx('click', { dir });
   return true;
@@ -13037,11 +13060,6 @@ const SCORE_CHANNEL = 'hsg-scores-v1';
 const SCORE_GAME = 'block-puzzle';
 const SCORE_MAX_POINTS = 10000000;
 const SCORE_TRAIL_IDS = new Set(LEVELS.map(l => l.id));
-const PORTAL = {
-  active: false, ready: false, open: false, listenerBound: false,
-  from: null, scrollEl: null, scrollTop: 0, pausedBefore: null,
-  blockRepeatUntil: 0, heldKeys: new Set(),
-};
 function isHostedPlayerFrame() {
   try {
     if (window.parent === window) return false;
@@ -15183,10 +15201,10 @@ function pauseGame() { if (S.scene === 'game' && !S.over) { AU.pendingResumeSfx 
 function resumeGame() {
   showScene('game');
   audioInit();
-  if (AU.ctx && AU.ctx.state !== 'running' && !document.hidden && !AU.suspendTimer && SAVE.settings.sound && SAVE.settings.sfx) {
+  if (AU.ctx && AU.ctx.state !== 'running' && !audioBlocked() && SAVE.settings.sound && SAVE.settings.sfx) {
     AU.pendingResumeSfx = true;
     AU.ctx.resume().then(() => {
-      if (AU.ctx && AU.ctx.state === 'running' && !document.hidden && !AU.suspendTimer) {
+      if (AU.ctx && AU.ctx.state === 'running' && !audioBlocked()) {
         syncRunningAudio();
         if (AU.pendingResumeSfx && S.scene === 'game') {
           AU.pendingResumeSfx = false;
@@ -16204,18 +16222,27 @@ function suspendAudioCleanly(immediate = false) {
   if (!AU.ctx) return;
   AU.pendingResumeSfx = false;
   clearTimeout(AU.suspendTimer); AU.suspendTimer = 0;
-  rampSmooth(0.0001, 0.035);
-  if (AU.kit) { AU.kit.hold(0.025); AU.kit.stop(); }
   if (immediate) {
+    if (AU.smooth) {
+      try {
+        const t = AU.ctx.currentTime, g = AU.smooth.gain;
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(0.0001, t);
+        g.value = 0.0001;
+      } catch (_) {}
+    }
+    if (AU.kit) { AU.kit.hold(0.025); AU.kit.stop(); }
     fadeGainNodes(AU.turnCues, true);
     fadeGainNodes(AU.eraCues, true);
     fadeGainNodes(AU.warnCues, true);
     fadeGainNodes(AU.uiCues, true);
     if (AU.ctx.state === 'running') AU.ctx.suspend().catch(() => {});
   } else {
+    rampSmooth(0.0001, 0.035);
+    if (AU.kit) { AU.kit.hold(0.025); AU.kit.stop(); }
     AU.suspendTimer = setTimeout(() => {
       AU.suspendTimer = 0;
-      if (document.hidden && AU.ctx && AU.ctx.state === 'running') {
+      if ((document.hidden || PORTAL.open) && AU.ctx && AU.ctx.state === 'running') {
         fadeGainNodes(AU.turnCues, true);
         fadeGainNodes(AU.eraCues, true);
         fadeGainNodes(AU.warnCues, true);
@@ -16227,7 +16254,7 @@ function suspendAudioCleanly(immediate = false) {
 }
 function restoreAudioOnVisible() {
   clearTimeout(AU.suspendTimer); AU.suspendTimer = 0;
-  if (!AU.ctx || document.hidden || PORTAL.open) return;
+  if (!AU.ctx || audioBlocked()) return;
   // Pause-only tab-return audio hold (W6-S6-03 / CD-WF6-04 / wf-4:149):
   // keep Title, Settings, Game, Over & Win alive on tab/bfcache return, but never spuriously resume while paused.
   if (S.scene !== 'pause' && SAVE.settings.sound) {
