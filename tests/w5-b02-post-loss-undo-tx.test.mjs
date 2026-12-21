@@ -6,12 +6,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const OUT_DIR = process.env.W5_B02_OUT || '';
+const OUT_DIR = process.env.W6_B02_OUT || process.env.W5_B02_OUT || '';
 const KEY = 'hs-thermal-blocks-v1';
 
-async function saveShot(t, name) {
+async function saveShot(t, name, sub = 'w6-p-n01') {
   if (!OUT_DIR) return;
-  const dir = path.join(OUT_DIR, 'frames', 'w6-p-n01', t.viewport);
+  const dir = path.join(OUT_DIR, 'frames', sub, t.viewport);
   fs.mkdirSync(dir, { recursive: true });
   await t.page.screenshot({ path: path.join(dir, name + '.png') });
 }
@@ -343,6 +343,271 @@ export const tests = [
       }, KEY);
       t.equal(afterReload, { lines: 4, boiled: 0, bestHeat: 11, boilingAch: false, boilingGot: false },
         'after reload, Records and localStorage keep lines=4, boiled=0, bestHeat=11, and Boiling Point unearned');
+    },
+  },
+  {
+    name: 'W6-P-N01 (bfcache_daily_reversible_over_no_phantom_pure): pagehide/pageshow keeps persisted Daily Game Over reversible with zero premature writes, and non-persisted pagehide retires #b-ovundo cleanly',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const pressBtn = async sel => { if (mobile) await p.locator(sel).tap(); else await p.locator(sel).click(); };
+      await p.evaluate(() => {
+        localStorage.clear();
+        loadSave();
+        setSetting('tipsSeen', true);
+        setSetting('motion', 'reduced');
+        setSetting('sound', false);
+      });
+
+      const today = await p.evaluate(() => todayStr());
+      await t.game('newGame', { mode: 'daily', date: today });
+      await t.game('setState', {
+        board: row0OrNonClearFinishBoard(),
+        tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'o9' }],
+        score: 580,
+        heat: 4,
+        bestHeat: 4,
+        groups: 3,
+        placed: 18,
+        undoLeft: 1,
+        undoStack: [],
+      });
+
+      // Part A: Persisted bfcache pagehide -> pageshow on reversible Daily Game Over (Pure Soak eligible).
+      const pl1 = await t.game('act', 'place', 0, 0, 0);
+      t.equal([pl1.ok, pl1.G, (await t.state()).over], [true, 1, true],
+        'Daily move clears row 0 and triggers reversible Game Over');
+      await p.waitForSelector('#sc-over.on', { timeout: 5000 });
+
+      const afterBfcache = await p.evaluate(([k, day]) => {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        const raw = JSON.parse(localStorage.getItem(k) || 'null');
+        return {
+          ovUndoVisible: getComputedStyle($('b-ovundo')).display !== 'none',
+          pendingExists: !!(S.pendingEnd && !S.pendingEnd.committed),
+          memPlayed: SAVE.daily.played.slice(),
+          memPure: (SAVE.daily.pure || []).slice(),
+          memBest: SAVE.best.daily[day] || 0,
+          memLines: SAVE.stats.lines,
+          memGames: SAVE.stats.games,
+          storedPlayed: raw ? raw.daily.played.slice() : [],
+          storedPure: raw && Array.isArray(raw.daily.pure) ? raw.daily.pure.slice() : [],
+          storedBest: raw && raw.best && raw.best.daily ? (raw.best.daily[day] || 0) : 0,
+          storedLines: raw && raw.stats ? raw.stats.lines : 0,
+          storedGames: raw && raw.stats ? raw.stats.games : 0,
+        };
+      }, [KEY, today]);
+
+      t.equal(afterBfcache.ovUndoVisible, true, '#b-ovundo stays visible after persisted bfcache pageshow');
+      t.equal(afterBfcache.pendingExists, true, 'S.pendingEnd stays deferred across persisted bfcache pagehide/pageshow');
+      t.equal([
+        afterBfcache.memPlayed, afterBfcache.memPure, afterBfcache.memBest, afterBfcache.memLines, afterBfcache.memGames,
+        afterBfcache.storedPlayed, afterBfcache.storedPure, afterBfcache.storedBest, afterBfcache.storedLines, afterBfcache.storedGames,
+      ], [[], [], 0, 0, 0, [], [], 0, 0, 0],
+        'persisted bfcache pagehide/pageshow writes zero SAVE.daily.played/pure/best/stats before Undo is declined');
+      await saveShot(t, 'bfcache-daily-over-reversible');
+
+      // Click #b-ovundo and finish irreversibly on a lower non-clearing placement (score 581, lines 3, Pure Soak forfeited).
+      await pressBtn('#b-ovundo');
+      await p.waitForFunction(() => window.__game.getState().scene === 'game' && !window.__game.getState().over, null, { timeout: 5000 });
+      t.equal((await t.state()).undoLeft, 0, 'Post-Loss Undo after bfcache consumes undoLeft to 0');
+      const pl2 = await t.game('act', 'place', 0, 2, 1);
+      t.equal([pl2.ok, pl2.G, (await t.state()).score, (await t.state()).over], [true, 0, 581, true],
+        'refinished Daily run ends irreversibly at lower score 581 with 0 clears');
+      await p.waitForSelector('#sc-over.on', { timeout: 5000 });
+
+      const afterFinal = await p.evaluate(([k, day]) => {
+        const raw = JSON.parse(localStorage.getItem(k));
+        return {
+          mem: { played: SAVE.daily.played.slice(), pure: (SAVE.daily.pure || []).slice(), best: SAVE.best.daily[day] || 0, lines: SAVE.stats.lines, games: SAVE.stats.games },
+          stored: { played: raw.daily.played.slice(), pure: (raw.daily.pure || []).slice(), best: raw.best.daily[day] || 0, lines: raw.stats.lines, games: raw.stats.games },
+        };
+      }, [KEY, today]);
+      t.equal(afterFinal.mem, { played: [today], pure: [], best: 581, lines: 3, games: 1 },
+        'in-memory SAVE records exact lower Daily refinish without phantom Pure Soak');
+      t.equal(afterFinal.stored, { played: [today], pure: [], best: 581, lines: 3, games: 1 },
+        'localStorage records exact lower Daily refinish without phantom Pure Soak');
+
+      // Part B: Non-persisted pagehide commits S.pendingEnd, clears S.undoStack, and hides #b-ovundo so it can never be undone.
+      await p.evaluate(() => {
+        localStorage.clear();
+        loadSave();
+        setSetting('tipsSeen', true);
+        setSetting('motion', 'reduced');
+        setSetting('sound', false);
+      });
+      await t.game('newGame', { mode: 'daily', date: today });
+      await t.game('setState', {
+        board: row0OrNonClearFinishBoard(),
+        tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'o9' }],
+        score: 580, heat: 4, bestHeat: 4, groups: 3, placed: 18, undoLeft: 1, undoStack: [],
+      });
+      await t.game('act', 'place', 0, 0, 0);
+      await p.waitForSelector('#sc-over.on', { timeout: 5000 });
+      const afterNonPersisted = await p.evaluate(([k, day]) => {
+        $('b-ovundo').focus();
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+        const undoAttempt = doUndo();
+        const raw = JSON.parse(localStorage.getItem(k));
+        return {
+          ovUndoVisible: getComputedStyle($('b-ovundo')).display !== 'none',
+          ovRecHidden: $('ov-recovery').hidden,
+          activeId: document.activeElement?.id || '',
+          undoStackLen: S.undoStack.length,
+          undoAttemptOk: undoAttempt.ok,
+          scene: S.scene,
+          storedPlayed: raw.daily.played.slice(),
+          storedPure: (raw.daily.pure || []).slice(),
+          storedBest: raw.best.daily[day] || 0,
+          storedLines: raw.stats.lines,
+        };
+      }, [KEY, today]);
+      t.equal([afterNonPersisted.ovUndoVisible, afterNonPersisted.ovRecHidden, afterNonPersisted.undoStackLen, afterNonPersisted.undoAttemptOk, afterNonPersisted.scene],
+        [false, true, 0, false, 'over'],
+        'non-persisted pagehide retires #b-ovundo and S.undoStack so committed Daily result cannot be undone');
+      t.equal(afterNonPersisted.activeId, 'b-again', 'hiding focused #b-ovundo restores focus safely to #b-again');
+      t.equal([afterNonPersisted.storedPlayed, afterNonPersisted.storedPure, afterNonPersisted.storedLines], [[today], [today], 4],
+        'non-persisted pagehide commits Daily result cleanly once');
+      t.expect(afterNonPersisted.storedBest > 581, 'non-persisted pagehide committed cleared Daily score (' + afterNonPersisted.storedBest + ')');
+      await saveShot(t, 'nonpersisted-daily-over-retired');
+    },
+  },
+  {
+    name: 'W6-P-N01 (bfcache_classic_reversible_over_no_phantom_era_goal): pagehide/pageshow keeps persisted Classic Frontier/Boiling loss cleanly reversible across reload, and non-persisted pagehide retires #b-ovundo',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const pressBtn = async sel => { if (mobile) await p.locator(sel).tap(); else await p.locator(sel).click(); };
+      await p.evaluate(() => {
+        localStorage.clear();
+        loadSave();
+        setSetting('tipsSeen', true);
+        setSetting('motion', 'reduced');
+        setSetting('sound', false);
+        setSetting('undo', 1);
+      });
+
+      await t.game('newGame', { mode: 'classic', seed: 307 });
+      await t.game('setState', {
+        board: row0OrNonClearFinishBoard(),
+        tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'o9' }],
+        score: 148,
+        heat: 11,
+        bestHeat: 11,
+        groups: 4,
+        placed: 20,
+        undoLeft: 1,
+        undoStack: [],
+      });
+
+      // Timeline A: Clear row 0 -> crosses 150 (Frontier Springs) and reaches heat 12 (Boiling Point), ending in reversible Game Over.
+      const rA = await t.game('act', 'place', 0, 0, 0);
+      const stA = await t.state();
+      t.equal([rA.ok, rA.G, stA.heat, stA.era, stA.over], [true, 1, 12, 1, true],
+        'Classic move crosses Frontier Springs (era 1) and heat 12 (Boiling Point) into reversible Game Over');
+      t.expect(stA.score >= 150, 'Classic score crossed 150 threshold (' + stA.score + ')');
+      await p.waitForSelector('#sc-over.on', { timeout: 5000 });
+
+      // Dispatch persisted bfcache pagehide -> pageshow and confirm zero premature commits.
+      const afterBfcache = await p.evaluate(k => {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        const raw = JSON.parse(localStorage.getItem(k) || 'null');
+        return {
+          ovUndoVisible: getComputedStyle($('b-ovundo')).display !== 'none',
+          pendingExists: !!(S.pendingEnd && !S.pendingEnd.committed),
+          memEraMax: SAVE.eraMax,
+          memBoiling: !!SAVE.ach.boiling,
+          memBestHeat: SAVE.stats.bestHeat,
+          memLines: SAVE.stats.lines,
+          storedEraMax: raw ? raw.eraMax : 0,
+          storedBoiling: !!(raw && raw.ach && raw.ach.boiling),
+          storedBestHeat: raw && raw.stats ? raw.stats.bestHeat : 0,
+          storedLines: raw && raw.stats ? raw.stats.lines : 0,
+        };
+      }, KEY);
+      t.equal([afterBfcache.ovUndoVisible, afterBfcache.pendingExists], [true, true],
+        'persisted bfcache pagehide/pageshow keeps Classic Game Over deferred and #b-ovundo active');
+      t.equal([
+        afterBfcache.memEraMax, afterBfcache.memBoiling, afterBfcache.memBestHeat, afterBfcache.memLines,
+        afterBfcache.storedEraMax, afterBfcache.storedBoiling, afterBfcache.storedBestHeat, afterBfcache.storedLines,
+      ], [0, false, 0, 0, 0, false, 0, 0],
+        'persisted bfcache pagehide/pageshow leaks zero Frontier eraMax, Boiling goal, bestHeat, or lines');
+
+      // Take Post-Loss Undo -> finish irreversibly at score=149, heat<12 -> reload and verify Records + Fact Cards!
+      await pressBtn('#b-ovundo');
+      await p.waitForFunction(() => window.__game.getState().scene === 'game' && !window.__game.getState().over, null, { timeout: 5000 });
+      const rB = await t.game('act', 'place', 0, 2, 1);
+      const stB = await t.state();
+      t.equal([rB.ok, rB.G, stB.score, stB.over], [true, 0, 149, true],
+        'rescued Classic run finishes irreversibly at score=149 with 0 clears');
+      t.expect(stB.heat < 12 && stB.bestHeat === 11, 'rescued Classic run stays below heat 12 (heat=' + stB.heat + ', bestHeat=' + stB.bestHeat + ')');
+      await p.waitForSelector('#sc-over.on', { timeout: 5000 });
+
+      await t.reload();
+      await t.game('scene', 'records');
+      const recAfterReload = await p.evaluate(k => {
+        const raw = JSON.parse(localStorage.getItem(k));
+        const boilingGot = [...document.querySelectorAll('#rec-goals li')].find(li => li.querySelector('b')?.textContent === 'Boiling Point')?.classList.contains('got');
+        return {
+          eraMax: raw.eraMax,
+          boilingAch: !!raw.ach.boiling,
+          bestHeat: raw.stats.bestHeat,
+          lines: raw.stats.lines,
+          bestClassic: raw.best.classic,
+          boilingGot,
+        };
+      }, KEY);
+      t.equal(recAfterReload, { eraMax: 0, boilingAch: false, bestHeat: 11, lines: 4, bestClassic: 149, boilingGot: false },
+        'after reload, Classic localStorage and Records keep eraMax=0, boiling unset, bestHeat=11, lines=4, best=149');
+
+      await t.game('scene', 'cards');
+      const cardsAfterReload = await p.evaluate(() => {
+        const frontier = document.querySelector('#cards-era article[data-card-id="era:frontier"]');
+        return {
+          exists: !!frontier,
+          locked: frontier ? frontier.classList.contains('locked') : null,
+          eraMax: SAVE.eraMax,
+        };
+      });
+      t.equal(cardsAfterReload, { exists: true, locked: true, eraMax: 0 },
+        'Fact Cards keeps Frontier Springs locked after bfcache Undo and lower refinish');
+      await saveShot(t, 'bfcache-classic-cards-frontier-locked');
+
+      // Non-persisted Classic pagehide commits Frontier + Boiling once and retires #b-ovundo cleanly.
+      await p.evaluate(() => {
+        localStorage.clear();
+        loadSave();
+        setSetting('tipsSeen', true);
+        setSetting('motion', 'reduced');
+        setSetting('sound', false);
+        setSetting('undo', 1);
+      });
+      await t.game('newGame', { mode: 'classic', seed: 308 });
+      await t.game('setState', {
+        board: row0OrNonClearFinishBoard(),
+        tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'o9' }],
+        score: 148, heat: 11, bestHeat: 11, groups: 4, placed: 20, undoLeft: 1, undoStack: [],
+      });
+      await t.game('act', 'place', 0, 0, 0);
+      await p.waitForSelector('#sc-over.on', { timeout: 5000 });
+      const nonPersistedClassic = await p.evaluate(k => {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+        const raw = JSON.parse(localStorage.getItem(k));
+        return {
+          ovUndoVisible: getComputedStyle($('b-ovundo')).display !== 'none',
+          undoStackLen: S.undoStack.length,
+          undoOk: doUndo().ok,
+          eraMax: raw.eraMax,
+          boiling: !!(raw.ach && raw.ach.boiling),
+          bestHeat: raw.stats.bestHeat,
+        };
+      }, KEY);
+      t.equal(nonPersistedClassic, { ovUndoVisible: false, undoStackLen: 0, undoOk: false, eraMax: 1, boiling: true, bestHeat: 12 },
+        'non-persisted Classic pagehide commits once and retires #b-ovundo so committed Frontier/Boiling cannot be undone');
     },
   },
 ];

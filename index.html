@@ -16857,7 +16857,7 @@ document.addEventListener('visibilitychange', () => {
   scheduleOverTimer();
   if (needsLoop()) wakeLoop();
 });
-window.addEventListener('pagehide', () => {
+window.addEventListener('pagehide', e => {
   PORTAL.heldKeys.clear();
   cancelScheduledLoop();
   clearOverTimer();
@@ -16869,7 +16869,10 @@ window.addEventListener('pagehide', () => {
   discardTickerSwap();
   if (S.over || S.scene === 'over' || S.scene === 'win') cancelEndCues();
   cancelTurnTimers();
-  if (S.over) {
+  // Transactional Post-Loss Undo across bfcache (W6-P-N01 / CD-WF6-04 / CD-WF6-13 / CD-WF6-18):
+  // Keep S.pendingEnd deferred on persisted bfcache freezes; when non-persisted pagehide commits,
+  // immediately retire S.undoStack and refresh #sc-over so an already-committed result cannot be undone.
+  if (S.over && !(e && e.persisted)) {
     let storageReset = false;
     const pe = S.pendingEnd;
     if (pe && !pe.committed) {
@@ -16883,8 +16886,16 @@ window.addEventListener('pagehide', () => {
       } catch { /* storage blocked */ }
     }
     if (!storageReset) {
-      flushUnreachableTurnUnlocks(true);
-      if (S.pendingEnd) commitPendingEnd(S.pendingEnd, false);
+      const flushed = flushUnreachableTurnUnlocks(true);
+      const committed = !!(S.pendingEnd && commitPendingEnd(S.pendingEnd, false));
+      if (flushed || committed) {
+        S.undoStack = [];
+        if (S.scene === 'over') {
+          const hadUndoFocus = document.activeElement === $('b-ovundo');
+          fillOver(true);
+          if (hadUndoFocus && isVisibleControl($('b-again'))) $('b-again').focus({ preventScroll: true });
+        }
+      }
     }
   }
   if (S.scene === 'game') saveResume();
@@ -16895,6 +16906,16 @@ window.addEventListener('pageshow', () => {
   syncTickerTimer();
   resumeNotices();
   restoreAudioOnVisible();
+  if (S.over && S.scene === 'over') {
+    if (!S.pendingEnd && !S.provBest && S.undoStack.length) S.undoStack = [];
+    const ovUndo = $('b-ovundo');
+    const undoShown = !!(ovUndo && ovUndo.style.display !== 'none');
+    if (undoShown !== undoAvail()) {
+      const hadUndoFocus = document.activeElement === ovUndo;
+      fillOver(true);
+      if (hadUndoFocus && !undoAvail() && isVisibleControl($('b-again'))) $('b-again').focus({ preventScroll: true });
+    }
+  }
   if (!document.hidden) { scheduleOverTimer(); wakeLoop(true); }
 });
 
