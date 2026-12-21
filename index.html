@@ -10496,9 +10496,14 @@ function deferToast() {
   chan1Active = 'none'; chan1ToastCur = null;
   $('toast').classList.remove('on');
 }
+// Shared notice-suspension invariant (W6-S6-02 / CD-WF6-13):
+// Keep suspended notice timers paused while hidden or covered by confirm, hosted portal, clue, or board-reader dialogs.
+function noticesBlocked() {
+  return !!(document.hidden || UI.confirm || PORTAL.open || ($('clue-sheet') && $('clue-sheet').open) || UI.reader);
+}
 function chan1Next() {
-  if (chan1Active !== 'none' || S.scene !== 'game' || UI.confirm || document.hidden ||
-      teachesHeat() || $('toast').classList.contains('above') || $('clue-sheet').open) return;
+  if (chan1Active !== 'none' || S.scene !== 'game' || noticesBlocked() ||
+      teachesHeat() || $('toast').classList.contains('above')) return;
   if (goalQueue.length && !goalBusy) { showGoalToast(); return; }
   if (chan1ToastQueue.length) {
     const q = chan1ToastQueue.shift();
@@ -10631,7 +10636,7 @@ function suspendNotices(hideChannel1 = true) {
   }
 }
 function resumeNotices() {
-  if (document.hidden || UI.confirm) return;
+  if (noticesBlocked()) return;
   const now = performance.now();
   const tel = $('toast');
   if (pausedAboveRem > 0 && tel && tel.classList.contains('on') && tel.classList.contains('above')) {
@@ -13218,6 +13223,7 @@ function beginPortalDialog(triggerEl, payload) {
     PORTAL.pausedBefore = null;
     syncInertness();
     syncTickerTimer();
+    resumeNotices();
     restoreAudioOnVisible();
     scheduleOverTimer();
     if (needsLoop()) wakeLoop();
@@ -13261,6 +13267,7 @@ function onPortalMessage(e) {
     if (hadPause == null && S.scene !== 'pause') UI.pausedAt = null;
     syncInertness();
     syncTickerTimer();
+    resumeNotices();
     restoreAudioOnVisible();
     if (scrollEl && document.contains(scrollEl)) scrollEl.scrollTop = scrollTop;
     try { window.focus(); } catch (_) {}

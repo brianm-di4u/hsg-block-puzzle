@@ -298,10 +298,11 @@ export const tests = [
       const baseUrl = p.url();
       const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
       if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+      let f = null;
 
       try {
         const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
-        const f = host.f;
+        f = host.f;
         await f.evaluate(() => { setSetting('tipsSeen', true); setSetting('motion', 'reduced'); });
         await host.send('ready');
         await host.settle();
@@ -429,10 +430,11 @@ export const tests = [
       const baseUrl = p.url();
       const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
       if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+      let f = null;
 
       try {
         const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
-        const f = host.f;
+        f = host.f;
         await f.evaluate(k => {
           localStorage.clear();
           const sv = defaultSave();
@@ -656,10 +658,11 @@ export const tests = [
       const baseUrl = p.url();
       const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
       if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+      let f = null;
 
       try {
         const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
-        const f = host.f;
+        f = host.f;
         await f.evaluate(() => {
           setSetting('tipsSeen', true);
           setSetting('motion', 'reduced');
@@ -827,6 +830,156 @@ export const tests = [
         await f.waitForFunction(() => AU.ctx && AU.ctx.state === 'running' && AU.kit && !AU.kit.held, null, { timeout: 4000 });
         await verifyPortalAudioIsolation('over', '#b-ov-share', 0.65, 0.45);
       } finally {
+        await p.unroute('**/play/block-puzzle/').catch(() => {});
+        await p.setViewportSize(origVp);
+      }
+    },
+  },
+  {
+    name: 'W6-S6-02 hosted PORTAL.open & #clue-sheet pause notices across visibility toggles and resume/clear .above notices on close or postMessage error',
+    async run(t) {
+      const p = t.page;
+      const mobile = t.viewport === 'mobile';
+      const baseUrl = p.url();
+      const origVp = mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 };
+      if (mobile) await p.setViewportSize({ width: 320, height: 568 });
+      let f = null;
+
+      try {
+        const host = await mountHostedParent(p, baseUrl, '/play/block-puzzle/');
+        f = host.f;
+        await f.evaluate(() => {
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', false);
+        });
+        await host.send('ready');
+        await host.settle();
+
+        const setHidden = h => f.evaluate(hidden => {
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }, h);
+
+        // 1. #sc-records with active .above toast (2,500 ms TTL) -> open High Scores -> hide/show -> wait 1,200 ms -> valid 'closed' -> resumes & clears, unblocking Channel 1!
+        await f.click('#b-records');
+        await f.waitForSelector('#sc-records.on', { timeout: 5000 });
+        await f.waitForSelector('#b-rec-scores', { state: 'visible', timeout: 5000 });
+
+        await f.evaluate(() => { toast('Saved notice', 'Paused while hosted dialog is open.', 1200, { above: true }); });
+        await p.waitForTimeout(150);
+        if (mobile) await f.tap('#b-rec-scores');
+        else await f.click('#b-rec-scores');
+        await f.waitForFunction(() => PORTAL.open === true, null, { timeout: 4000 });
+
+        // Hide/show visibility cycle while PORTAL.open === true must NOT resume the .above timer!
+        await setHidden(true);
+        await setHidden(false);
+        await p.waitForTimeout(1200);
+
+        const duringOpen = await f.evaluate(() => ({
+          portalOpen: PORTAL.open,
+          on: $('toast').classList.contains('on'),
+          above: $('toast').classList.contains('above'),
+          timer: toastTimer,
+          rem: pausedAboveRem,
+        }));
+        t.equal([duringOpen.portalOpen, duringOpen.on, duringOpen.above, duringOpen.timer],
+          [true, true, true, 0], 'records: .above toast stays visible and paused across visibility toggle while PORTAL.open');
+        t.expect(duringOpen.rem >= 400, `records: remaining TTL preserved in pausedAboveRem (${duringOpen.rem})`);
+
+        // Queue a normal Channel 1 toast while .above is blocking it.
+        await f.evaluate(() => { toast('Queued channel 1', 'Displays once above clears.', 900); });
+        t.equal(await f.evaluate(() => chan1ToastQueue.length > 0), true, 'records: Channel 1 toast queued while .above active');
+
+        // Send valid 'closed' -> .above countdown resumes immediately and clears automatically!
+        await host.send('closed');
+        await f.waitForFunction(() => !PORTAL.open, null, { timeout: 4000 });
+        const rightAfterClose = await f.evaluate(() => ({
+          portalOpen: PORTAL.open,
+          timer: toastTimer,
+          rem: pausedAboveRem,
+          on: $('toast').classList.contains('on'),
+          above: $('toast').classList.contains('above'),
+        }));
+        t.equal(rightAfterClose.portalOpen, false, 'records: portal closed');
+        t.expect(rightAfterClose.timer !== 0 || !rightAfterClose.above,
+          `records: .above timer resumed on closed (timer=${rightAfterClose.timer}, rem=${rightAfterClose.rem}, above=${rightAfterClose.above})`);
+        t.equal(rightAfterClose.rem, 0, 'records: pausedAboveRem consumed on resume');
+
+        // Wait for resumed TTL to expire and remove .on/.above automatically.
+        await f.waitForFunction(() => !$('toast').classList.contains('on') && !$('toast').classList.contains('above'), null, { timeout: 3000 });
+        // Confirm Channel 1 is unblocked: a normal Channel 1 toast displays cleanly now.
+        const ch1Check = await f.evaluate(() => {
+          toast('Channel 1 ready', 'Unblocked after above cleared.', 800);
+          return {
+            on: $('toast').classList.contains('on'),
+            above: $('toast').classList.contains('above'),
+            txt: $('toast').textContent,
+          };
+        });
+        t.equal([ch1Check.on, ch1Check.above], [true, false], 'records: Channel 1 displays cleanly once .above clears');
+        await f.evaluate(() => hideToast(true));
+
+        // 2. #sc-over with active .above toast -> postMessage throws (catch rollback) -> .above resumes & clears!
+        await f.evaluate(b => {
+          newGame({ mode: 'classic', seed: 741 });
+          window.__game.setState({ scene: 'game', board: b, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 260, ptsPlace: 260, placed: 12, undoLeft: 1, over: false, won: false });
+          window.__game.act('place', 0, 0, 1);
+        }, doomedBoard());
+        await f.waitForSelector('#sc-over.on', { timeout: 6000 });
+        await f.waitForSelector('#b-ov-share', { state: 'visible', timeout: 5000 });
+
+        await f.evaluate(() => {
+          toast('Error rollback notice', 'Should clear after postMessage catch.', 800, { above: true });
+          const origPM = window.parent.postMessage;
+          window.parent.postMessage = () => {
+            window.parent.postMessage = origPM;
+            throw new Error('simulated postMessage failure');
+          };
+          portalShareResult($('b-ov-share'));
+        });
+        const afterCatch = await f.evaluate(() => ({
+          portalOpen: PORTAL.open,
+          timer: toastTimer,
+          rem: pausedAboveRem,
+          above: $('toast').classList.contains('above'),
+        }));
+        t.equal(afterCatch.portalOpen, false, 'over catch: PORTAL.open reset to false');
+        t.expect(afterCatch.timer !== 0 && afterCatch.rem === 0,
+          `over catch: .above timer resumed on postMessage error (timer=${afterCatch.timer}, rem=${afterCatch.rem})`);
+        await f.waitForFunction(() => !$('toast').classList.contains('on') && !$('toast').classList.contains('above'), null, { timeout: 2500 });
+
+        // 3. Spring Trail #clue-sheet open -> visibilitychange hide/show must NOT resume suspended notices behind #clue-sheet!
+        await f.evaluate(() => {
+          newGame({ mode: 'trail', level: 'display-spring' });
+          hideToast(true);
+          clearGoalToasts();
+          goalQueue.push(GOALS[0]);
+          showGoalToast(900);
+          readClue();
+        });
+        await f.waitForFunction(() => $('clue-sheet').open === true, null, { timeout: 3000 });
+        await setHidden(true);
+        await setHidden(false);
+        await p.waitForTimeout(200);
+        const duringClue = await f.evaluate(() => ({
+          clueOpen: $('clue-sheet').open,
+          achOn: $('achtoast').classList.contains('on'),
+          hasPausedGoal: !!pausedGoal,
+          goalTimer,
+        }));
+        t.equal([duringClue.clueOpen, duringClue.achOn, duringClue.hasPausedGoal, duringClue.goalTimer],
+          [true, false, true, 0], 'clue-sheet: suspended notice stays paused across visibility toggle while clue dialog is open');
+
+        // Closing #clue-sheet resumes the suspended goal notice cleanly.
+        await f.evaluate(() => closeClue(true));
+        await f.waitForFunction(() => !$('clue-sheet').open && $('achtoast').classList.contains('on'), null, { timeout: 2500 });
+        await f.waitForFunction(() => !$('achtoast').classList.contains('on'), null, { timeout: 3000 });
+      } finally {
+        if (f) await f.evaluate(() => {
+          try { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); } catch (_) {}
+        }).catch(() => {});
         await p.unroute('**/play/block-puzzle/').catch(() => {});
         await p.setViewportSize(origVp);
       }
