@@ -5431,6 +5431,7 @@ function noticeCopy(el,title,body) {
   }
   else if (eraExact) detail = eraExact.years;
   else if (dailyToast) { detail = 'Clear 8 tufa (rows/cols/pools, +150) · Device daily'; detailShort = 'Clear 8 tufa (+150) · ' + dayLabel(S.daily); }
+  else if (title === 'Pure Soak forfeited') { detail = 'Today’s score still counts'; detailShort = 'Score still counts'; }
   else if (title === 'Springs') detail = 'Open all 47 vents';
   else if (title === 'Drag to place') detail = 'Tap to place in Settings';
   else if (title === 'The water cooled') detail = 'Clear to heat it up';
@@ -11455,6 +11456,7 @@ function useHint() {
   UI.hint = h; UI.inviteSlot = -1; S.hintRound = Math.max(currentHintRound(), S.round); S.hintsUsed = (S.hintsUsed | 0) + 1; UI.hintRound = S.hintRound; UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.lastInput = h.t0;
   scheduleHintConnectorExpire(h.t0);
   saveResume();
+  if (S.mode === 'daily' && wasPure) toast('Pure Soak forfeited', 'Hint used — today’s score still counts.', 2800);
   sfx('hint'); announce('Hint: piece ' + (h.slot + 1) + ', ' + PIECES[h.id].name + ', goes at ' + ghostDesc({ slot: h.slot, r: h.r, c: h.c, valid: true }) + (wasPure ? ' Pure Soak badge forfeited.' : ''));
   updateHud(); dirty = true;
   return { ok: true, ...h };
@@ -11572,7 +11574,15 @@ function doUndo() {
   if (teachesHeat()) dismissTip();
   const wasPure = dailyPureEligible();
   S.undosUsed = used + 1;
-  if (S.mode !== 'trail') { S.undoLeft = left - 1; S.undoSpent = true; if (hintOnce('undo')) toast('Undo used', 'Undo refills with each new tray.', 3500); }
+  if (S.mode !== 'trail') {
+    S.undoLeft = left - 1; S.undoSpent = true;
+    const firstUndo = hintOnce('undo');
+    if (S.mode === 'daily' && wasPure) {
+      toast('Pure Soak forfeited', firstUndo ? 'Undo used (refills next tray) — today’s score still counts.' : 'Undo used — today’s score still counts.', 2800);
+    } else if (firstUndo) {
+      toast('Undo used', 'Undo refills with each new tray.', 3500);
+    }
+  }
   else {
     const was = trailStars(used), now = trailStars(used + 1);
     if (now < was) toast('Undo used', 'This puzzle is now worth ' + now + (now === 1 ? ' star.' : ' stars.'), 2500);
