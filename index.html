@@ -10073,7 +10073,8 @@ function dragVisLift(d, now) {
   return -0.12 * LAY.board.cell * q;
 }
 // where the carried piece is painted: its top-left converges to the ghost's (0.0 px residual when centered, S1-06);
-// touch visual lift eases over 90 ms while dragGhost() hit-tests at 0 ms, desktop grab offset damps over 100 ms, and magnetic snap pulls gently toward valid targets.
+// displacement-coupled lift/scale/grab progression (W6-S5-01 / CD-WF6-12) keeps gentle <=20 px touch pickups smooth over 90 ms
+// while aligning fast board-crossing drags with the snap ghost in <25 ms, preserving exact Frame-0 continuity up to 12 px.
 function dragBody(d, now) {
   const t = d && S.tray[d.slot];
   if (!t) return null;
@@ -10081,11 +10082,14 @@ function dragBody(d, now) {
   const gm = slotPieceGeom(d.slot) || { s: cell };
   const startS = Number.isFinite(d.startS) ? d.startS : gm.s;
   const elapsed = Math.max(0, now - (d.t1 || now));
-  const qScale = red ? 1 : easeOut(clamp01(elapsed / 120));
+  const rawDist = (Number.isFinite(d.sx) && Number.isFinite(d.sy)) ? Math.hypot(d.x - d.sx, d.y - d.sy) : 0;
+  const dist = Math.max(Number.isFinite(d.maxDist) ? d.maxDist : 0, rawDist);
+  const qDist = clamp01((dist - 12) / (1.5 * cell));
+  const qScale = red ? 1 : Math.max(easeOut(clamp01(elapsed / 120)), qDist);
   const s = startS + (cell - startS) * qScale;
   const lift = dragLift(d, p, cell);
-  const qLift = (red || !d.touch) ? 1 : easeOut(clamp01(elapsed / 90));
-  const qGrab = red ? 1 : easeOut(clamp01(elapsed / (d.touch ? 90 : 100)));
+  const qLift = (red || !d.touch) ? 1 : Math.max(easeOut(clamp01(elapsed / 90)), qDist);
+  const qGrab = red ? 1 : Math.max(easeOut(clamp01(elapsed / (d.touch ? 90 : 100))), qDist);
   const pressDy = (d.pressDy || 0) * (1 - qScale);
   const x = d.x - p.wd * cell / 2 - (d.grabOx || 0) * (1 - qGrab);
   const y = d.y - p.h * cell / 2 - lift * qLift - (d.grabOy || 0) * (1 - qGrab) + pressDy;
@@ -15684,7 +15688,9 @@ cv.addEventListener('pointermove', e => {
   if (d && e.pointerId === d.id) {
     if (!S.tray[d.slot]) { cancelDrag({ animate: false }); return; }
     d.x = p.x; d.y = p.y;
-    if (!d.moved && Math.hypot(p.x - d.sx, p.y - d.sy) > 8) {
+    const moveDist = Math.hypot(p.x - d.sx, p.y - d.sy);
+    if (moveDist > (d.maxDist || 0)) d.maxDist = moveDist;
+    if (!d.moved && moveDist > 8) {
       d.moved = true; d.t1 = performance.now();
       const gm1 = slotPieceGeom(d.slot);
       const pr = slotPressTransform(d, d.t1);
@@ -16619,7 +16625,12 @@ window.__game = {
       case 'hintState': return { hint: UI.hint ? { ...UI.hint } : null, avail: hintAvail(), round: currentHintRound() };
       case 'cues': return CUE_LOG.slice();
       case 'heardCues': return HEARD_LOG.slice();
-      case 'dragBody': return UI.drag && UI.drag.moved && S.tray[UI.drag.slot] ? dragBody(UI.drag, performance.now() + 1000) : null;
+      case 'dragBody': {
+        const settled = a[0] === 'settled' || !!(a[0] && a[0].settled);
+        return UI.drag && UI.drag.moved && S.tray[UI.drag.slot]
+          ? dragBody(UI.drag, performance.now() + (settled ? 1000 : 0))
+          : null;
+      }
       case 'clearCues': CUE_LOG.length = 0; HEARD_LOG.length = 0; return true;
       case 'audioState': {
         const k = AU.kit; if (!k) return { kit: false };
