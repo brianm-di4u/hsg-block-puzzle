@@ -1625,6 +1625,7 @@ function pickFittingPiece(rngState, t, fitIds) {
 const HEAT_SLOW_BELOW = 6, HEAT_SLOW_DRY = 2, HEAT_CHAIN_BELOW = 8;
 const HEAT_SPRINGS_SLOW_BELOW = 0, HEAT_SPRINGS_COOL_AT = 6;
 function heatMult(heat) { return 1 + heat * 0.25; }
+function formatMult(mult) { return '×' + mult.toFixed(2).replace(/0$/, ''); }
 function tempF(heat) { return Math.round(60 + heat * 83 / 12); }
 // Era postcards (S4-17 / W6-S1-01 / CD-WF1-04 / CD-WF6-13): Classic exclusively owns the 7-era climb & Era Postcards.
 // Mid-run eraMax and placement achievements stay deferred on S.undoStack entries while within undo reach and commit monotonically past undo reach.
@@ -7314,6 +7315,14 @@ function drawTrailInfo(lv) {
     }
   }
 }
+function hudBestBase() {
+  const saved = bestFor(S.mode);
+  return (S.over && S.bestCommitted && Number.isFinite(S.priorBest)) ? Math.min(saved, S.priorBest) : saved;
+}
+function hudBestText(scoreVal = S.score, animating = !!(UI.scoreAnim && !reducedMotion())) {
+  if (S.mode === 'trail') return trailDoneCount() + '/' + LEVELS.length;
+  return Math.max(animating ? hudBestBase() : bestFor(S.mode), Math.round(scoreVal)).toLocaleString('en-US');
+}
 function syncGauges(snap = false, opts = null) {
   const red = reducedMotion(), trail = S.mode === 'trail';
   const now = fxClockNow();
@@ -7326,7 +7335,10 @@ function syncGauges(snap = false, opts = null) {
       scEl.classList.remove('pop');
       if (!trail) scEl.textContent = S.score.toLocaleString('en-US');
     }
-    if (hbEl) hbEl.classList.remove('gleam');
+    if (hbEl) {
+      hbEl.classList.remove('gleam');
+      if (!trail) hbEl.textContent = hudBestText(S.score, false);
+    }
     if (undo) {
       const prevBestVal = Number.isFinite(S.priorBest) ? S.priorBest : 0;
       if (!(prevBestVal > 0 && S.score > prevBestVal)) UI.bestGleamed = false;
@@ -7366,22 +7378,27 @@ function syncGauges(snap = false, opts = null) {
       scEl.classList.remove('pop');
       scEl.textContent = S.score.toLocaleString('en-US');
     }
+    if (hbEl) hbEl.textContent = hudBestText(S.score, false);
   }
 }
 function stepHudScore(now) {
   const a = UI.scoreAnim;
   if (!a || S.mode === 'trail') return;
+  const hb = $('h-best');
   if (reducedMotion()) {
     UI.dispScore = S.score; UI.scoreAnim = null;
     $('h-score').textContent = S.score.toLocaleString('en-US');
+    if (hb) hb.textContent = hudBestText(S.score, false);
     return;
   }
   const q = clamp01((fxNow(now) - a.t0) / a.dur);
   UI.dispScore = a.from + (a.to - a.from) * easeOut(q);
   $('h-score').textContent = Math.round(UI.dispScore).toLocaleString('en-US');
+  if (hb) hb.textContent = hudBestText(UI.dispScore, true);
   if (q >= 1 && UI.fxFrozen == null && UI.pausedAt == null) {
     UI.dispScore = S.score; UI.scoreAnim = null;
     $('h-score').textContent = S.score.toLocaleString('en-US');
+    if (hb) hb.textContent = hudBestText(S.score, false);
   }
 }
 function drawInfo(now) {
@@ -7404,7 +7421,7 @@ function drawInfo(now) {
     UI.heatPulseAt = 0;
   }
   const I = LAY.info, frac = clamp01(UI.dispHeat / 12), mult = heatMult(S.heat), boiling = S.heat >= 12, hot = heatCol(frac);
-  const temp = boiling ? 'Boiling' : tempF(S.heat) + '°F', mtxt = '×' + mult.toFixed(2).replace(/0$/, '');
+  const temp = boiling ? 'Boiling' : tempF(S.heat) + '°F', mtxt = formatMult(mult);
   const era = ERAS[S.era];
   if (LAY.land) {
     // Thermometer header & tier capsules strictly clamped inside [I.y, I.y + I.h] (0px bleed into #hud at 568x320, W6-S5-06).
@@ -9064,7 +9081,7 @@ function clearFeedback(res, cx, cy, prevHeat, turnId = UI.turnSeq) {
   const springsWin = S.mode === 'springs' && S.won;
   const word = heatWord(S.heat), rose = word && word !== heatWord(prevHeat);
   const head = COMBO_WORDS[Math.min(5, res.G)], banner = !springsWin && !!(head || rose || res.bonus);
-  const mStr = res.mult.toFixed(2).replace(/0$/, '');
+  const mStr = formatMult(res.mult).slice(1);
   const pts = '+' + res.points.toLocaleString('en-US'), psize = Math.max(12, Math.round(cell * 0.62 + res.G * 3));
   let ac = 0, ar = 0; for (const { i } of res.cleared) { ac += i % 9 + 0.5; ar += Math.floor(i / 9) + 0.5; }
   ac /= res.cleared.length; ar /= res.cleared.length;
@@ -11512,7 +11529,7 @@ function doPlace(slot, r, c) {
   if (S.mode === 'trail') msg += goalText() + '. ';
   else {
     if (res.G) msg += '+'+res.points+' points. '+pointParts(res).map(part=>part.join(' ')).join(', ')+'. ';
-    msg += 'Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees. ×'+res.mult.toFixed(2).replace(/0$/,'')+'. ';
+    msg += 'Score ' + S.score + '. Heat ' + tempF(S.heat) + ' degrees. ' + formatMult(res.mult) + '. ';
     if (S.mode === 'springs' && res.vents) {
       const spOp = Math.min(47, S.springs || 0), spRem = Math.max(0, 47 - spOp);
       const actChanged = !S.won && springsAct(spOp) > springsAct(snap.springs || 0);
@@ -14209,7 +14226,7 @@ function updateHud() {
     const m = heatMult(S.heat);
     const showMult = !trail && m > 1;
     multEl.hidden = !showMult;
-    if (showMult) multEl.textContent = '×' + m.toFixed(2).replace(/\.?0+$/, '');
+    if (showMult) multEl.textContent = formatMult(m);
   }
   const prevBestVal = Number.isFinite(S.priorBest) ? S.priorBest : 0;
   if (!trail && prevBestVal > 0 && S.score > prevBestVal && !UI.bestGleamed) {
@@ -14217,15 +14234,16 @@ function updateHud() {
     const hb = $('h-best');
     if (hb && !reducedMotion()) { hb.classList.remove('gleam'); void hb.offsetWidth; hb.classList.add('gleam'); }
   }
-  $('h-best').textContent = trail ? (trailDoneCount() + '/' + LEVELS.length) : Math.max(bestFor(S.mode), S.score).toLocaleString('en-US');
+  const targetBestTxt = trail ? (trailDoneCount() + '/' + LEVELS.length) : hudBestText(S.score, false);
+  $('h-best').textContent = (UI.scoreAnim && !reducedMotion() && !trail) ? hudBestText(UI.dispScore, true) : targetBestTxt;
   $('h-best-lbl').textContent = trail ? 'Solved' : 'Best';
   const modeEl = $('h-mode');
   modeEl.textContent = trail ? (LEVELS.find(l => l.id === S.level) || {}).name || '' : modeLabel();
   modeEl.classList.toggle('hintable', trail);
   modeEl.title = trail ? 'Click to re-read this puzzle’s clue' : '';
   const gl = hudGoal(); $('h-goal').hidden = !gl; $('hud').classList.toggle('hasgoal', !!gl);
-  $('hud').classList.toggle('long', Math.max(trail ? 0 : targetScoreTxt.length, $('h-best').textContent.length) > 5);
-  $('hud').classList.toggle('extended', !trail && Math.max(targetScoreTxt.length, $('h-best').textContent.length) > 6);
+  $('hud').classList.toggle('long', Math.max(trail ? 0 : targetScoreTxt.length, targetBestTxt.length) > 5);
+  $('hud').classList.toggle('extended', !trail && Math.max(targetScoreTxt.length, targetBestTxt.length) > 6);
   const mixedGoal = !!(gl && gl[2]);
   $('hud').classList.toggle('mixed', mixedGoal);
   $('h-goal-lbl').classList.toggle('done-part', mixedGoal && count(S.board, 7) === 0);

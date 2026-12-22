@@ -1312,7 +1312,7 @@ export const tests = [
       t.expect(wideHud.hudW <= 1180 && wideHud.hudCenterDelta <= 2, '1920x1080 #hud capped <=1180px and centered (' + wideHud.hudW + 'px)');
       t.expect(wideHud.undoSoundGap >= 6, 'Undo-to-Sound separation >= 6px (' + wideHud.undoSoundGap.toFixed(1) + 'px)');
       t.equal(wideHud.multHidden, false, 'heated wide HUD shows multiplier badge');
-      t.equal(wideHud.multText, '×4', 'Boiling HUD multiplier badge reads ×4');
+      t.equal(wideHud.multText, '×4.0', 'Boiling HUD multiplier badge reads ×4.0');
       t.expect(wideHud.slashOff !== 'none' && wideHud.slashOn === 'none', '#snd-slash toggles cleanly opposite #snd-wave');
 
       // 6. 320x568 :root.big (mandatory WF-6 regression): 0px horizontal overflow across ALL screens + ~1.18x canvas scaling + warning pill clearance on tall i5v.
