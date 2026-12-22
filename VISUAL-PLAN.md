@@ -1,20 +1,21 @@
 # Thermal Blocks: visual enhancement plan (v2)
 
-Baseline: `screenshots/visual-before/` (50/50 tests). Benchmarks: Blockudoku, Woodoku, Block Blast!, 1010! (store
-screenshots) and Tetris Effect: Connected (Steam) in `benchmarks/` (git-ignored, review only).
+Baseline: `screenshots/visual-before/` (50/50 tests). Benchmarks: four top-rated 9×9 and 10×10 block-placement
+mobile puzzles (store screenshots) and a reactive particle-and-audio falling-block puzzle (PC storefront) in
+`benchmarks/` (git-ignored, review only).
 
 ## Baseline review (independent adversarial reviewer, before any change)
 
-| Axis | Ours | Best benchmark |
+| Axis | Ours | Best genre benchmark |
 |---|---|---|
-| Block and board materials | 4 | Woodoku 9 |
-| Lighting and depth | 3 | Tetris Effect 10 (in genre: Woodoku 8) |
-| Animation and game feel | 3 | Block Blast 9 |
-| UI layout and HUD | 4 | Block Blast 9 |
-| Typography | 4 | Woodoku 9 |
-| Board readability | 6 | Blockudoku 9 |
-| Mobile layout | 5 | Block Blast / Woodoku 9 |
-| Sense of place | 3 | none place-specific; Woodoku journey scenes 7 |
+| Block and board materials | 4 | Wood-material 9×9 block puzzle 9 |
+| Lighting and depth | 3 | Reactive particle falling-block puzzle 10 (in genre: wood-material 9×9 puzzle 8) |
+| Animation and game feel | 3 | Arcade combo block-placement puzzle 9 |
+| UI layout and HUD | 4 | Arcade combo block-placement puzzle 9 |
+| Typography | 4 | Wood-material 9×9 block puzzle 9 |
+| Board readability | 6 | Pool-clearing 9×9 block puzzle 9 |
+| Mobile layout | 5 | Arcade combo / wood-material 9×9 puzzles 9 |
+| Sense of place | 3 | none place-specific; wood-material journey scenes 7 |
 
 Top gaps, in the reviewer's order: clear effects look like a rendering bug (ghost tiles and thin ellipses, popups
 clipped); giant mostly empty side panels and tray boxes; tray pieces lost in their slots; backgrounds are generic shapes

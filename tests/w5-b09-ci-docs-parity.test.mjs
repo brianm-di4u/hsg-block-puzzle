@@ -1,15 +1,69 @@
 // W5-B09 / W6-S6-03 (absorbs W6-S1-07): GitHub Actions CI gates npm run check:file,
 // and canonical repository docs (README.md, PRD.md, MECHANICS.md, REPORT.md) match
 // live index.html and package.json runtime facts with zero contradictions.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadRules } from '../tools/rules-node.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function readRepo(rel) {
   return fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 }
+
+function listTrackedTextFiles() {
+  const extRe = /\.(md|html|mjs|js|py|json|yml|yaml|txt)$/i;
+  if (fs.existsSync(path.join(REPO_ROOT, '.git'))) {
+    const out = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' });
+    return out.split(/\r?\n/).map(s => s.trim()).filter(s => s && extRe.test(s) && fs.existsSync(path.join(REPO_ROOT, s)));
+  }
+  const found = [];
+  const walk = (relDir) => {
+    const abs = relDir ? path.join(REPO_ROOT, relDir) : REPO_ROOT;
+    for (const ent of fs.readdirSync(abs, { withFileTypes: true })) {
+      if (ent.name === 'node_modules' || ent.name === '.git' || ent.name === 'screenshots') continue;
+      const rel = relDir ? `${relDir}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) walk(rel);
+      else if (extRe.test(ent.name)) found.push(rel);
+    }
+  };
+  walk('');
+  return found.sort();
+}
+
+// Encoded patterns so this audit test itself contains zero prohibited third-party product/studio strings verbatim.
+const BANNED_NAME_RES = [
+  'XGJCbG9ja3Vkb2t1XGI=',
+  'XGJXb29kb2t1XGI=',
+  'XGJCbG9ja1xzK0JsYXN0IT8=',
+  'XGIxMDEwIQ==',
+  'XGJUZXRyaXMoPzpccytFZmZlY3QpP1xi',
+  'XChTdGVhbVwp',
+  'XGJTdXBlcmdpYW50XGI=',
+  'XGJOaW50ZW5kb1xi',
+  'XGJFYXN5YnJhaW5cYg==',
+  'XGJUcmlwbGVkb3RcYg==',
+  'XGJIdW5ncnlccytTdHVkaW9cYg==',
+  'XGJHcmFtXHMrR2FtZXNcYg==',
+  'XGJQbGF5cml4XGI=',
+  'XGJaeW5nYVxi',
+  'XGJSb3Zpb1xi',
+  'XGJQb3BDYXBcYg==',
+  'XGJNb251bWVudFxzK1ZhbGxleVxi',
+  'XGJDYW5keVxzK0NydXNoXGI=',
+  'XGJUd29ccytEb3RzXGI=',
+  'XGJCZWpld2VsZWRcYg==',
+  'XGJMdW1pbmVzXGI=',
+  'XGJEcm9wN1xi',
+  'XGJUaHJlZXMh',
+  'XGJXb3JkbGVcYg==',
+  'XGJQdXlvXHMrUHV5b1xi',
+  'XGJEclwuXHMrTWFyaW9cYg==',
+  'XGJaZWxkYVxi',
+  'XGJIYWRlc1xi',
+].map(b64 => new RegExp(Buffer.from(b64, 'base64').toString('utf8'), 'i'));
 
 export const tests = [
   {
@@ -123,6 +177,103 @@ export const tests = [
 
       // 6. Tufa variants consistency across docs
       t.expect(!/3 un-rotated Tufa variants/i.test(mech), 'MECHANICS.md does not contradict 4 un-rotated Tufa variants');
+    },
+  },
+  {
+    name: 'W6-S6-05 (w6_s6_05_doc_parity_and_naming_audit): zero commercial game or studio names appear in tracked repository docs, code, comments, or tests',
+    node: true,
+    async run(t) {
+      const files = listTrackedTextFiles();
+      t.expect(files.length >= 20, `scanned ${files.length} tracked repository text files`);
+      const hits = [];
+      for (const rel of files) {
+        const text = readRepo(rel);
+        const lines = text.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          for (const re of BANNED_NAME_RES) {
+            const m = line.match(re);
+            if (m) hits.push(`${rel}:${i + 1} (${m[0]})`);
+          }
+        }
+      }
+      t.equal(hits, [], `tracked repo docs/code/tests contain zero commercial product/studio names (found ${hits.length})`);
+    },
+  },
+  {
+    name: 'W6-S6-05 (w6_s6_05_doc_parity_and_naming_audit): REPORT.md current shipped counts match live index.html and tests/ with archived v1 snapshots clearly separated',
+    node: true,
+    async run(t) {
+      const htmlPath = path.join(REPO_ROOT, 'index.html');
+      const html = readRepo('index.html');
+      const report = readRepo('REPORT.md');
+      const R = loadRules(htmlPath);
+
+      const erasCount = [...html.match(/const ERAS = \[[\s\S]*?\];/)[0].matchAll(/\{\s*id\s*:\s*'[^']+'/g)].length;
+      const placeCardsCount = [...html.match(/const CARDS = \{[\s\S]*?\n\};/)[0].matchAll(/^\s*'[^']+'\s*:\s*\{/gm)].length;
+      const waterCardsCount = [...html.match(/const WATER_CARDS = \[[\s\S]*?\n\];/)[0].matchAll(/\{\s*id\s*:\s*'[^']+'/g)].length;
+      const totalCards = placeCardsCount + erasCount + waterCardsCount;
+      const tickerCount = [...html.match(/const TICKER = \[[\s\S]*?\n\];/)[0].matchAll(/^\s*'[^']+'/gm)].length;
+      const cueCount = [...html.match(/const CUE_INVENTORY = \[[\s\S]*?\n\];/)[0].matchAll(/\{\s*name\s*:\s*'[^']+'/g)].length;
+      const scoresCount = [...html.match(/const SCORES = \{[\s\S]*?\n\};/)[0].matchAll(/^\s*(?:'[^']+'|[a-zA-Z_]\w*)\s*:\s*\{\s*bpm:/gm)].length;
+      const scenesCount = [...html.match(/const SCENES = \{[\s\S]*?\n\};/)[0].matchAll(/^\s*'bath-[^']+'\s*:\s*\{/gm)].length;
+
+      t.equal(R.LEVELS.length, 24, 'live index.html defines 24 Spring Trail levels');
+      t.equal(totalCards, 27, 'live index.html defines 27 Fact Cards (12 Place + 7 Era + 8 Water)');
+      t.equal(tickerCount, 14, 'live index.html defines 14 ticker facts');
+      t.equal(cueCount, 28, 'live index.html defines 28 audio cues');
+      t.equal(scoresCount, 10, 'live index.html defines 10 generative scores');
+      t.equal(scenesCount, 7, 'live index.html defines 7 bathhouse ambiences');
+
+      const testFiles = fs.readdirSync(path.join(REPO_ROOT, 'tests')).filter(f => f.endsWith('.test.mjs')).sort();
+      let liveTests = 0;
+      for (const f of testFiles) {
+        const mod = await import(pathToFileURL(path.join(REPO_ROOT, 'tests', f)).href);
+        for (const item of mod.tests || []) {
+          if (item.slow) continue;
+          liveTests += item.node ? 1 : (item.viewports || ['desktop', 'mobile']).length;
+        }
+      }
+
+      // REPORT.md must cleanly separate Current shipped state from Archived October 2026 v1 snapshots.
+      const archiveIdx = report.search(/^##\s+Archived October 2026 v1/im);
+      t.expect(archiveIdx > 0, 'REPORT.md cleanly separates an explicit "Archived October 2026 v1..." section');
+      const currentSection = archiveIdx > 0 ? report.slice(0, archiveIdx) : report;
+
+      // Exact live feature/content/audio count parity in the current shipped section.
+      const trailM = currentSection.match(/\b(\d+)\s+hand-designed\b|\b(\d+)\s+Spring Trail puzzles\b|\b(\d+)\s+Trail puzzles\b/i);
+      const docTrail = trailM ? Number(trailM[1] || trailM[2] || trailM[3]) : null;
+      t.equal(docTrail, R.LEVELS.length, `REPORT.md current Trail puzzle count (${docTrail}) matches live LEVELS.length (${R.LEVELS.length})`);
+
+      const cardsM = currentSection.match(/\b(\d+)\s+(?:sourced\s+)?[Ff]act [Cc]ards\b/);
+      const docCards = cardsM ? Number(cardsM[1]) : null;
+      t.equal(docCards, totalCards, `REPORT.md current Fact Cards count (${docCards}) matches live totalCards (${totalCards})`);
+
+      const tickerM = currentSection.match(/\b(\d+)\s+(?:distinct\s+)?(?:sourced\s+)?ticker facts\b/i);
+      const docTicker = tickerM ? Number(tickerM[1]) : null;
+      t.equal(docTicker, tickerCount, `REPORT.md current ticker count (${docTicker}) matches live TICKER.length (${tickerCount})`);
+
+      const audioM = currentSection.match(/\b(\d+)\s+(?:procedural\s+)?(?:audio\s+)?cues\s*\+\s*(\d+)\s+(?:generative\s+)?scores\s*\+\s*(\d+)\s+(?:bathhouse\s+)?ambiences\b/i);
+      t.expect(!!audioM, 'REPORT.md current section states exact cues + scores + ambiences counts');
+      if (audioM) {
+        t.equal([Number(audioM[1]), Number(audioM[2]), Number(audioM[3])], [cueCount, scoresCount, scenesCount],
+          'REPORT.md current audio counts match live index.html (28 cues + 10 scores + 7 ambiences)');
+      }
+
+      const suiteM = currentSection.match(/\b(\d+)\s+test files\s*\/\s*([\d,]+)\s+(?:Playwright\+Node\s+harness\s+)?tests\b/i);
+      t.expect(!!suiteM, 'REPORT.md current section states current test file count / total tests');
+      if (suiteM) {
+        const docFiles = Number(suiteM[1]);
+        const docTests = Number(suiteM[2].replace(/,/g, ''));
+        t.expect(docFiles >= 149 && Math.abs(docFiles - testFiles.length) <= 5,
+          `REPORT.md current test files (${docFiles}) tracks live tests/*.test.mjs (${testFiles.length})`);
+        t.expect(docTests >= 972 && Math.abs(docTests - liveTests) <= 25,
+          `REPORT.md current harness tests (${docTests}) tracks live test count (${liveTests})`);
+      }
+
+      // Obsolete v1 counts must NOT appear inside the current shipped section (only inside Archived v1).
+      t.expect(!/\b50 of 50 tests\b|\b50\/50 passed\b|\b65\/65 passed\b|\ball 11 sounds\b|\b8 test files\b/i.test(currentSection),
+        'REPORT.md current section does not mix obsolete v1 50/50, 65/65, 8-file, or 11-sound counts into current shipped rows');
     },
   },
 ];

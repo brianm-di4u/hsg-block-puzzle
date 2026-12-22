@@ -21,6 +21,7 @@ npm run preflight  # fast contract & parity checks (trail, tile-spec, manifest, 
 npm run test:save  # Node unit tests for save merge, history, return loop, and progress flags
 npm run check:file # verifies direct file:// boot, 16/16 WebP decode, and <=2 LRU backdrops
 npm test           # runs preflight + test:save + tests/*.test.mjs; screenshots land in screenshots/
+npm run test:parallel # runs non-timing browser tests across bounded --workers 6 (perf/timing stay serial)
 npm run art:verify # verifies assets/manifest.json disk bytes, WebP dims, and tile-spec registration
 npm run solve:trail # DFS-verifies all 24 Spring Trail levels and regenerates tools/solutions.json
 npm run sim:diff   # runs Classic, Daily, and Springs difficulty/balance simulations in Node
