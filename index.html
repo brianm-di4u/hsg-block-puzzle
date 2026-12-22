@@ -780,9 +780,9 @@ table.keys td{padding:4px 6px;border-bottom:1px solid var(--color-border);vertic
 #toast:focus-visible,#achtoast:focus-visible{outline:3px solid #7ADCC9;outline-offset:-4px}
 :root body :is(#toast.on:not(.above),#achtoast.on){padding-right:24px}
 :is(#toast.on:not(.above),#achtoast.on)::after{content:'×';position:absolute;right:8px;top:5px;color:#F7CF62;font:600 16px/1 var(--font-sans)}
-:root:not(.lay-land) :is(#toast.on:not(.above),#achtoast.on){height:var(--info-h);white-space:nowrap}
+:root:not(.lay-land) :is(#toast.on:not(.above),#achtoast.on){height:var(--info-h);white-space:nowrap;animation:none}
+:root:not(.lay-land) :is(#toast.on:not(.above),#achtoast.on)>:is(b,span){animation:railIn var(--dur-toast) var(--ease-settle) both}
 :root.lay-land :is(#toast.on:not(.above),#achtoast.on){min-height:44px;justify-content:safe center}
-#toast.on:not(.above),#achtoast.on{animation:railIn var(--dur-toast) var(--ease-settle) both}
 #toast b,#achtoast b{font-family:var(--font-display);color:#F7CF62;display:block;font-size:1.06em}
 #achtoast span{display:block;color:#F4F2EC}
 :root.lay-land #toast:not(.above),:root.lay-land #achtoast{top:var(--rail-top);max-height:var(--notice-room);overflow:auto;bottom:auto;transform:none;min-height:0;text-align:left;padding:8px 12px}
@@ -926,13 +926,13 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 /* Reduced motion, settled non-replaying reveals & explicit :root.motion-full CSS override (CD-WF5-05, CD-WF5-06, W3-P-N01) */
 .newbest.hit.settled::after{animation:none;opacity:0}
 #ov-stats.settled>dt,#ov-stats.settled>dd,#win-stars.settled .star.lit{animation:none;opacity:1;transform:none}
-.screen.overlay.on.settled::before,.screen.overlay.on.settled .panel,#sc-title.on.settled .brand,#sc-title.on.settled .panel,:is(:root.lay-land.tray-left,:root) :is(#toast,#achtoast,#tip).on.settled{animation:none}
+.screen.overlay.on.settled::before,.screen.overlay.on.settled .panel,#sc-title.on.settled .brand,#sc-title.on.settled .panel,:is(:root.lay-land.tray-left,:root) :is(#toast,#achtoast,#tip).on.settled,:root:not(.lay-land) :is(#toast.on:not(.above),#achtoast.on).settled>:is(b,span){animation:none}
 @media (prefers-reduced-motion:reduce){
   :root:not(.motion-full){--dur-tap:0ms;--dur-control:0ms;--dur-panel:0ms;--dur-scrim:0ms;--dur-toast:0ms}
   :root:not(.motion-full) .newbest.hit{box-shadow:var(--seal-shadow-still)}
   :root:not(.motion-full) .newbest.hit::after{animation:none;opacity:0}
   :root:not(.motion-full) #h-score.pop,:root:not(.motion-full) #h-best.gleam,:root:not(.motion-full) .winstars .star.lit,:root:not(.motion-full) .win-card-in,:root:not(.motion-full) #ov-stats>*,:root:not(.motion-full) .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
-  :root:not(.motion-full) .screen.overlay.on::before,:root:not(.motion-full) .screen.overlay.on .panel,:root:not(.motion-full) #sc-title.on .brand,:root:not(.motion-full) #sc-title.on .panel,:is(:root.lay-land.tray-left,:root):not(.motion-full) :is(#toast,#achtoast,#tip).on,:root:not(.motion-full) #bg.bg-xfade{animation:none}
+  :root:not(.motion-full) .screen.overlay.on::before,:root:not(.motion-full) .screen.overlay.on .panel,:root:not(.motion-full) #sc-title.on .brand,:root:not(.motion-full) #sc-title.on .panel,:is(:root.lay-land.tray-left,:root):not(.motion-full) :is(#toast,#achtoast,#tip).on,:root:not(.motion-full):not(.lay-land) :is(#toast.on:not(.above),#achtoast.on)>:is(b,span),:root:not(.motion-full) #bg.bg-xfade{animation:none}
   :root:not(.motion-full) button,:root:not(.motion-full) button.primary>*,:root:not(.motion-full) .play>*,:root:not(.motion-full) .play-cont>*,:root:not(.motion-full) .play-other>*,:root:not(.motion-full) #hud button,:root:not(.motion-full) #hud button>*,:root:not(.motion-full) #hud svg,:root:not(.motion-full) #tip button,:root:not(.motion-full) .levels .lv-fact-btn,:root:not(.motion-full) .inline-cta,:root:not(.motion-full) .set select,:root:not(.motion-full) .set input[type=checkbox],:root:not(.motion-full) .set input[type=checkbox]::before,:root:not(.motion-full) .ticker,:root:not(.motion-full) .ticker-text,:root:not(.motion-full) .aq-fill,:root:not(.motion-full) .ring-fill,:root:not(.motion-full) .card .pic-img{transition:none}
   :root:not(.motion-full) button:active:not(:disabled),:root:not(.motion-full) .levels .lv-fact-btn:active,:root:not(.motion-full) .inline-cta:active:not(:disabled),:root:not(.motion-full) .set select:active{transform:none;border-color:var(--color-highlight);box-shadow:inset 0 0 0 2px var(--color-highlight)}
   :root:not(.motion-full) .play:active:not(:disabled),:root:not(.motion-full) .play-cont:active:not(:disabled),:root:not(.motion-full) button.primary:active:not(:disabled){transform:none;border-color:var(--color-highlight);box-shadow:inset 0 0 0 2px var(--color-on-primary),0 3px 0 rgba(0,0,0,.28)}
@@ -944,7 +944,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
 :root.motion-reduced .newbest.hit{box-shadow:var(--seal-shadow-still)}
 :root.motion-reduced .newbest.hit::after{animation:none;opacity:0}
 :root.motion-reduced #h-score.pop,:root.motion-reduced #h-best.gleam,:root.motion-reduced .winstars .star.lit,:root.motion-reduced .win-card-in,:root.motion-reduced #ov-stats>*,:root.motion-reduced .rowstrip .done.just-lit{animation:none;opacity:1;transform:none}
-:root.motion-reduced .screen.overlay.on::before,:root.motion-reduced .screen.overlay.on .panel,:root.motion-reduced #sc-title.on .brand,:root.motion-reduced #sc-title.on .panel,:is(:root.lay-land.tray-left,:root).motion-reduced :is(#toast,#achtoast,#tip).on,:root.motion-reduced #bg.bg-xfade{animation:none}
+:root.motion-reduced .screen.overlay.on::before,:root.motion-reduced .screen.overlay.on .panel,:root.motion-reduced #sc-title.on .brand,:root.motion-reduced #sc-title.on .panel,:is(:root.lay-land.tray-left,:root).motion-reduced :is(#toast,#achtoast,#tip).on,:root.motion-reduced:not(.lay-land) :is(#toast.on:not(.above),#achtoast.on)>:is(b,span),:root.motion-reduced #bg.bg-xfade{animation:none}
 :root.motion-reduced button,:root.motion-reduced button.primary>*,:root.motion-reduced .play>*,:root.motion-reduced .play-cont>*,:root.motion-reduced .play-other>*,:root.motion-reduced #hud button,:root.motion-reduced #hud button>*,:root.motion-reduced #hud svg,:root.motion-reduced #tip button,:root.motion-reduced .levels .lv-fact-btn,:root.motion-reduced .inline-cta,:root.motion-reduced .set select,:root.motion-reduced .set input[type=checkbox],:root.motion-reduced .set input[type=checkbox]::before,:root.motion-reduced .ticker,:root.motion-reduced .ticker-text,:root.motion-reduced .aq-fill,:root.motion-reduced .ring-fill,:root.motion-reduced .card .pic-img{transition:none}
 :root.motion-reduced button:active:not(:disabled),:root.motion-reduced .levels .lv-fact-btn:active,:root.motion-reduced .inline-cta:active:not(:disabled),:root.motion-reduced .set select:active{transform:none;border-color:var(--color-highlight);box-shadow:inset 0 0 0 2px var(--color-highlight)}
 :root.motion-reduced .play:active:not(:disabled),:root.motion-reduced .play-cont:active:not(:disabled),:root.motion-reduced button.primary:active:not(:disabled){transform:none;border-color:var(--color-highlight);box-shadow:inset 0 0 0 2px var(--color-on-primary),0 3px 0 rgba(0,0,0,.28)}
@@ -7228,6 +7228,7 @@ function drawTrailInfo(lv) {
   } else {
     ctx.fillStyle = 'rgba(8,22,26,.78)'; rr(ctx, I.x, I.y, I.w, I.h, 14); ctx.fill();
     ctx.strokeStyle = 'rgba(240,207,117,.45)'; ctx.lineWidth = 1.2; rr(ctx, I.x + 0.6, I.y + 0.6, I.w - 1.2, I.h - 1.2, 13.4); ctx.stroke();
+    if (!TEXT_LOG && portraitChan1CoversInfo()) return;
     // Top row: Brass star stake pill + Up Next queue silhouettes (zero Score/Heat per CD-WF1-03)
     const sx = I.x + 10, sy = I.y + 5, sw = big ? 70 : 62, sh = big ? 24 : 22;
     ctx.fillStyle = 'rgba(46,34,15,.85)'; rr(ctx, sx, sy, sw, sh, 11); ctx.fill();
@@ -7507,6 +7508,7 @@ function drawInfo(now) {
     UI.infoAbbrev = false;
   } else {
     capsule(I.x, I.y, I.w, I.h, 0.78);
+    if (!TEXT_LOG && portraitChan1CoversInfo()) { UI.infoAbbrev = false; return; }
     const hl = 'Heat ' + temp;   // the label rides with the reading (S2-02)
     let hlFs = big ? 18 : 16, mFs = big ? 15 : 13, hmGap = 8;
     const mLabel = boiling && S.boilHold > 0 ? mtxt + ' · Hold' : mtxt;
@@ -10766,6 +10768,17 @@ let toastTimer = 0, toastEndsAt = 0, pausedToast = null, pausedAboveRem = 0;
 // Paused modals & hidden tabs suspend active notice timers instead of expiring them invisibly (W6-S5-05).
 let chan1Active = 'none', chan1ToastCur = null;
 const chan1ToastQueue = [];
+function portraitChan1CoversInfo() {
+  if (!LAY || LAY.land || chan1Active === 'none') return false;
+  const tel = $('toast'), ael = $('achtoast');
+  return !!((chan1Active === 'toast' && tel && tel.classList.contains('on') && !tel.classList.contains('above'))
+    || (chan1Active === 'goal' && ael && ael.classList.contains('on')));
+}
+function setChan1Active(next) {
+  if (chan1Active === next) return;
+  chan1Active = next;
+  if (S && S.scene === 'game') dirty = true;
+}
 function teachesHeat() {
   return UI.tip?.cur === 'heat' && S.mode !== 'trail' && !S.over;
 }
@@ -10773,8 +10786,9 @@ function deferToast() {
   if (chan1Active !== 'toast' || !chan1ToastCur) return;
   chan1ToastQueue.unshift({...chan1ToastCur,ms:Math.max(400,toastEndsAt-performance.now())});
   clearTimeout(toastTimer); toastTimer = 0; toastEndsAt = 0;
-  chan1Active = 'none'; chan1ToastCur = null;
   $('toast').classList.remove('on');
+  chan1ToastCur = null;
+  setChan1Active('none');
 }
 // Shared modal-layer predicate (W6-P-N02 / CD-WF6-18 / CD-WF5-11 / CD-WF5-12):
 // Matches syncInertness()'s modalLayer so #tip, notices, and play surfaces share one containment invariant.
@@ -10927,10 +10941,10 @@ function toast(title, body, ms = 4500, opts = null) {
   else fitNotices();
   bumpUiSettle(240);
   if (above) {
-    if (chan1Active === 'toast') chan1Active = 'none';
+    if (chan1Active === 'toast') setChan1Active('none');
     chan1ToastCur = null; pausedAboveRem = 0;
   } else {
-    chan1Active = 'toast';
+    setChan1Active('toast');
     chan1ToastCur = { title, body, ms };
     pausedToast = null;
   }
@@ -10940,7 +10954,7 @@ function toast(title, body, ms = 4500, opts = null) {
     toastTimer = 0; toastEndsAt = 0;
     el.classList.remove('on', 'above');
     chan1ToastCur = null;
-    if (chan1Active === 'toast') chan1Active = 'none';
+    if (chan1Active === 'toast') setChan1Active('none');
     chan1Next();
   }, ms);
 }
@@ -10953,7 +10967,7 @@ function hideToast(force = false) {
   if (force) pausedAboveRem = 0;
   el.classList.remove('on', 'above');
   if (chan1Active === 'toast') {
-    chan1Active = 'none';
+    setChan1Active('none');
     if (!force && S.scene === 'game') chan1Next();
   }
 }
@@ -10970,7 +10984,7 @@ function suspendNotices(hideChannel1 = true) {
       const rem = toastEndsAt ? Math.max(400, toastEndsAt - now) : chan1ToastCur.ms;
       pausedToast = { title: chan1ToastCur.title, body: chan1ToastCur.body, ms: rem };
       clearTimeout(toastTimer); toastTimer = 0; toastEndsAt = 0;
-      if (hideChannel1) { tel.classList.remove('on'); chan1Active = 'none'; }
+      if (hideChannel1) { tel.classList.remove('on'); setChan1Active('none'); }
     }
   }
   if (goalBusy && goalCur) {
@@ -10980,7 +10994,7 @@ function suspendNotices(hideChannel1 = true) {
     if (hideChannel1) {
       goalBusy = false;
       const ael = $('achtoast'); if (ael) ael.classList.remove('on');
-      if (chan1Active === 'goal') chan1Active = 'none';
+      if (chan1Active === 'goal') setChan1Active('none');
     }
   }
   if (UI.tip && UI.tip.cur && UI.tip.timer) {
@@ -11034,7 +11048,7 @@ function resumeNotices() {
         toastTimer = 0; toastEndsAt = 0;
         tel.classList.remove('on', 'above');
         chan1ToastCur = null;
-        if (chan1Active === 'toast') chan1Active = 'none';
+        if (chan1Active === 'toast') setChan1Active('none');
         chan1Next();
       }, pt.ms);
     } else {
@@ -11832,7 +11846,7 @@ function clearGoalToasts() {
   goalQueue.length = 0; goalBusy = false;
   const el = $('achtoast'); if (el) el.classList.remove('on');
   if (chan1Active === 'goal') {
-    chan1Active = 'none';
+    setChan1Active('none');
     if (S && S.scene === 'game') chan1Next();
   }
 }
@@ -11844,13 +11858,12 @@ function showGoalToast(ms = GOAL_TOAST_MS) {
   const g = goalQueue.shift();
   if (!g) {
     goalBusy = false; goalTimer = 0; goalEndsAt = 0; goalCur = null; el.classList.remove('on');
-    if (chan1Active === 'goal') { chan1Active = 'none'; chan1Next(); }
+    if (chan1Active === 'goal') { setChan1Active('none'); chan1Next(); }
     return;
   }
   deferToast();
   goalBusy = true;
   goalCur = g;
-  chan1Active = 'goal';
   if (el.notice?.title !== 'Goal: '+g[1]) noticeCopy(el,'Goal: '+g[1],g[2]);
   if (!announcedGoals.has(g[0])) {
     announcedGoals.add(g[0]);
@@ -11860,6 +11873,7 @@ function showGoalToast(ms = GOAL_TOAST_MS) {
   void el.offsetWidth;
   el.classList.add('on');
   if (reducedMotion()) el.classList.add('settled');
+  setChan1Active('goal');
   fitNotices();
   bumpUiSettle(240);
   clearTimeout(goalTimer);
@@ -12047,7 +12061,7 @@ function tipShow(k) {
     if (goalBusy) {
       goalQueue.unshift(goalCur);
       clearTimeout(goalTimer); goalTimer=0; goalEndsAt=0;
-      goalBusy=false;goalCur=null;chan1Active='none';$('achtoast').classList.remove('on');
+      goalBusy=false;goalCur=null;$('achtoast').classList.remove('on');setChan1Active('none');
     }
   }
   clearTimeout(t.timer); t.cur = k; t.shown.add(k); t.pausedRem = 0; t.timer = 0; t.endsAt = 0;
@@ -17166,7 +17180,7 @@ window.__game = {
       case 'undo': return doUndo();
       case 'setting': return setSetting(a[0], a[1]);
       case 'fill': { for (const i of a[0]) S.board[i] = a[1]; dirty = true; return true; }
-      case 'canvasText': { TEXT_LOG = []; dirty = true; try { draw(performance.now()); return { texts: TEXT_LOG, info: { ...LAY.info }, cap: LAY.cap ? { ...LAY.cap } : null, land: !!LAY.land, vw: VW }; } finally { TEXT_LOG = null; } }
+      case 'canvasText': { TEXT_LOG = []; dirty = true; try { draw(performance.now()); return { texts: TEXT_LOG, info: { ...LAY.info }, cap: LAY.cap ? { ...LAY.cap } : null, land: !!LAY.land, vw: VW }; } finally { TEXT_LOG = null; if (portraitChan1CoversInfo()) { dirty = true; draw(performance.now()); } } }
       case 'freezeFx': {
         if (a[0] && typeof a[0] === 'object') return freezeFxEvent(a[0]);
         const last = FX.reduce((m, f) => Math.max(m, f.t0), 0);
