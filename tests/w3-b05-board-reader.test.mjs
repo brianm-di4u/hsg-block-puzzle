@@ -243,13 +243,13 @@ export const tests = [
       t.expect(
         snapCanon.slots[0].text.includes('3-tile top-right corner, 2 by 2, occupied columns by row 1, 2 / 2') &&
         snapCanon.slots[1].text.includes('5-tile U-shape opening up, 3 by 2, occupied columns by row 1, 3 / 1, 2, 3') &&
-        snapCanon.slots[2].text.includes('4-tile L-shape, 2 wide by 3 tall, occupied columns by row 1 / 1 / 1, 2'),
+        snapCanon.slots[2].text.includes('2-tall vertical bar, occupied columns by row 1 / 1'),
         'tray slots expose exact oriented silhouettes: ' + JSON.stringify(snapCanon.slots.map(s => s.text)));
       t.equal(snapCanon.nextItems.length, 3, 'all 3 visible Next entries listed');
       t.expect(
-        snapCanon.nextItems[0].includes('Next 1: single tile, 1 by 1, occupied columns by row 1') &&
-        snapCanon.nextItems[1].includes('Next 2: 2-tall vertical bar, occupied columns by row 1 / 1') &&
-        snapCanon.nextItems[2].includes('Next 3: 3-tile top-left corner, 2 by 2, occupied columns by row 1, 2 / 1'),
+        snapCanon.nextItems[0].includes('Next 1: 2-tall vertical bar, occupied columns by row 1 / 1') &&
+        snapCanon.nextItems[1].includes('Next 2: 3-tile top-left corner, 2 by 2, occupied columns by row 1, 2 / 1') &&
+        snapCanon.nextItems[2].includes('Next 3: 3-wide horizontal bar, occupied columns by row 1, 2, 3'),
         'Up Next exposes exact ordered oriented silhouettes: ' + JSON.stringify(snapCanon.nextItems));
 
       // Navigate rows 1..9 via Next row / Prev row (tap on mobile, keyboard ArrowDown on desktop) & verify spoken rows
@@ -358,21 +358,21 @@ export const tests = [
         await p.waitForSelector('#sc-reader.on', { timeout: 3000 });
       }
 
-      // 3. Controlled copy #1: reverse the visible forecast [c3a, i2v, o1] -> both reader and R MUST distinguish order!
-      await p.evaluate(() => { S.queue = ['c3a', 'i2v', 'o1']; renderBoardReader(); });
+      // 3. Controlled copy #1: reverse the visible forecast [i3h, c3a, i2v] -> both reader and R MUST distinguish order!
+      await p.evaluate(() => { S.queue = ['i3h', 'c3a', 'i2v']; renderBoardReader(); });
       const snapRev = await snapshotReader(p);
       const rRev = await p.evaluate(() => boardSummary());
       trace.checks.reversedForecast = { nextItems: snapRev.nextItems, rSummaryDiffers: rRev !== rCanonical };
       t.expect(snapRev.nextItems[0] !== snapCanon.nextItems[0] && snapRev.nextItems[2] !== snapCanon.nextItems[2],
         'reversed forecast changes Next 1 and Next 3 in board reader');
       t.expect(
-        snapRev.nextItems[0].includes('Next 1: 3-tile top-left corner') &&
-        snapRev.nextItems[1].includes('Next 2: 2-tall vertical bar') &&
-        snapRev.nextItems[2].includes('Next 3: single tile'),
-        'reversed forecast order matches [c3a, i2v, o1]: ' + JSON.stringify(snapRev.nextItems));
+        snapRev.nextItems[0].includes('Next 1: 3-wide horizontal bar') &&
+        snapRev.nextItems[1].includes('Next 2: 3-tile top-left corner') &&
+        snapRev.nextItems[2].includes('Next 3: 2-tall vertical bar'),
+        'reversed forecast order matches [i3h, c3a, i2v]: ' + JSON.stringify(snapRev.nextItems));
       t.expect(rRev !== rCanonical, 'concise R summary also distinguishes reversed forecast');
       // Restore canonical queue
-      await p.evaluate(() => { S.queue = ['o1', 'i2v', 'c3a']; renderBoardReader(); });
+      await p.evaluate(() => { S.queue = ['i2v', 'c3a', 'i3h']; renderBoardReader(); });
 
       // 4. Controlled copy #2: relocate one tufa stone from (4,3) [Row 5 col 4] to (0,0) [Row 1 col 1]
       await p.evaluate(() => { S.board[4 * 9 + 3] = 0; S.board[0] = 7; renderBoardReader(); });
@@ -387,7 +387,7 @@ export const tests = [
       await p.evaluate(() => { S.board[0] = 0; S.board[4 * 9 + 3] = 7; renderBoardReader(); });
 
       // 5. Place all 3 pieces of tray 1 through semantic #sc-reader actions -> triggers refill -> then Undo back to start!
-      // Select slot 0 (c3b), aim via Next valid spot (V), confirm; repeat for slot 1 (u5a) and slot 2 (l4a).
+      // Select slot 0 (c3b), aim via Next valid spot (V), confirm; repeat for slot 1 (u5a) and slot 2 (i2v).
       const pressBtn = async sel => (mobile ? p.locator(sel).tap() : p.locator(sel).click());
       for (const slotIdx of [0, 1, 2]) {
         await pressBtn(`#rd-slot-${slotIdx}`);
@@ -404,7 +404,7 @@ export const tests = [
         forecastText: snapRefill.forecastText,
         slots: snapRefill.slots.map(s => s.text),
       };
-      t.equal(snapRefill.tray, ['o1', 'i2v', 'c3a'], 'refill deals visible Next pieces [o1, i2v, c3a] into tray');
+      t.equal(snapRefill.tray, ['i2v', 'c3a', 'i3h'], 'refill deals visible Next pieces [i2v, c3a, i3h] into tray');
       t.equal(snapRefill.queue, [], 'queue empties after refill');
       t.expect(/3 pieces left \(3 in tray, 0 up next — last tray\)/i.test(snapRefill.supply),
         'supply refreshes after refill: ' + snapRefill.supply);
@@ -416,7 +416,7 @@ export const tests = [
       // Undo all 3 moves via #rd-undo -> restores original board, tray, supply, and forecast!
       await pressBtn('#rd-undo');
       const snapUndo1 = await snapshotReader(p);
-      t.equal(snapUndo1.queue, ['o1', 'i2v', 'c3a'], 'first Undo across refill restores Next queue');
+      t.equal(snapUndo1.queue, ['i2v', 'c3a', 'i3h'], 'first Undo across refill restores Next queue');
       t.equal(snapUndo1.nextItems, snapCanon.nextItems, 'board reader restores exact ordered Up Next after Undo across refill');
       await pressBtn('#rd-undo');
       await pressBtn('#rd-undo');
@@ -429,7 +429,7 @@ export const tests = [
       t.equal(snapUndoAll.rows, snapCanon.rows, 'Undo restores exact original 81-cell row reports');
       t.equal(snapUndoAll.nextItems, snapCanon.nextItems, 'Undo restores exact original Up Next forecast');
       t.equal(snapUndoAll.supply, snapCanon.supply, 'Undo restores exact original supply readout');
-      t.equal(snapUndoAll.tray, ['c3b', 'u5a', 'l4a'], 'Undo restores original tray pieces');
+      t.equal(snapUndoAll.tray, ['c3b', 'u5a', 'i2v'], 'Undo restores original tray pieces');
 
       // Close reader cleanly
       await pressBtn('#reader-done');
