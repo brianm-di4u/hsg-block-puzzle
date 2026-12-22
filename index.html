@@ -124,6 +124,7 @@ button.primary:active:not(:disabled)>*{transform:translateY(1px)}
 /* GPU-only Pillar-5 UI Mograph keyframes (never animating backdrop-filter; 100% Frame-1 clickable, CD-WF5-06) */
 @keyframes scrimIn{from{opacity:0}to{opacity:1}}
 @keyframes panelIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes nestedPanelIn{from{transform:translateY(8px) scale(.99)}to{transform:none}}
 @keyframes titleIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes railIn{from{opacity:0}to{opacity:1}}
 @keyframes railLeftIn{from{opacity:0;transform:translateX(4px)}to{opacity:1;transform:none}}
@@ -229,6 +230,8 @@ button.primary:active:not(:disabled)>*{transform:translateY(1px)}
 .screen.overlay.on::before{animation:scrimIn var(--dur-scrim) ease-out both}
 .screen.overlay .panel{position:relative;z-index:1}
 .screen.overlay.on .panel{animation:panelIn var(--dur-panel) var(--ease-settle) both}
+.screen.overlay.on:where(#sc-lightbox,#sc-fact,#sc-reader,#sc-confirm) .panel{opacity:1;animation:nestedPanelIn var(--dur-panel) var(--ease-settle) both}
+.screen.overlay.on:where(#sc-lightbox,#sc-fact)::before{animation:none}
 .screen.overlay button,.screen.overlay select,.screen.overlay input[type=range]{min-height:45px;min-width:45px}
 /* Leaded-glass corners (S4-10, CD-WF5-04): four emerald-and-brass diamonds live in the non-scrolling outer .panel gutter;
    sticky .panel-head & .panel-foot frame inner scrolling .panel-body so scrolled text and .ov-hero never cross any corner diamond. */
