@@ -205,20 +205,23 @@ export const tests = [
       t.expect(r.ok, 'the single is placed');
       let s = await t.state();
       t.expect(s.over && !s.won, 'the puzzle is lost');
+      // W6-P-N01: Trail has unlimited undo so reversible losses defer stats.games until the player starts a new attempt or exits.
       const g1 = (await t.game('act', 'save')).stats;
-      t.equal(g1.games, g0.games + 1, 'the loss counts one game');
+      t.equal(g1.games, g0.games, 'reversible Trail loss defers stats.games while Undo is available');
       t.expect((await t.game('act', 'undo')).ok, 'undo is offered after a Trail loss');
       r = await t.game('act', 'place', 0, 0, 1);
       t.expect((await t.state()).over, 'lost again');
       const g2 = (await t.game('act', 'save')).stats;
-      t.equal(g2.games, g1.games, 'losing again after the undo does not count another game');
-      t.equal(g2.lines, g1.lines, 'nor its groups');
-      t.equal(g2.recent.classic.length, g1.recent.classic.length, 'nor a recent score');
-      // a different run does count
+      t.equal(g2.games, g0.games, 'losing again after the undo still defers until leaving the run');
+      t.equal(g2.lines, g0.lines, 'nor its groups');
+      t.equal(g2.recent.classic.length, g0.recent.classic.length, 'nor a recent score');
+      // Starting a new attempt commits the prior finished Trail run ONCE (not twice), and finishing/exiting the new attempt counts one more.
       await t.game('newGame', { mode: 'trail', level: 'hale-bathhouse' });
+      t.equal((await t.game('act', 'save')).stats.games, g0.games + 1, 'leaving the undone+re-lost Trail run counts one game, not two');
       await t.game('setState', { board, ...setTray(['o1', 'i5h', 'i5h']), queue: [], goal: 'lines:99', undoStack: [] });
       await t.game('act', 'place', 0, 0, 1);
-      t.equal((await t.game('act', 'save')).stats.games, g1.games + 1, 'a new puzzle attempt counts as a game');
+      await t.game('scene', 'title');
+      t.equal((await t.game('act', 'save')).stats.games, g0.games + 2, 'a new puzzle attempt counts as one additional game on exit');
     },
   },
 
@@ -276,7 +279,7 @@ export const tests = [
     },
   },
   {
-    name: 'P-N01 a good greedy player spends most of a game in warm water and reaches Boiling as a rare payoff (<5% moves)',
+    name: 'P-N01 a good greedy player spends most of a game in warm water and reaches Boiling as a bounded payoff (<=10% moves)',
     node: true,
     async run(t) {
       const hist = new Array(13).fill(0); let moves = 0;
@@ -286,7 +289,7 @@ export const tests = [
       t.expect(share(h => h === 0) < 0.2, 'heat 0 on under a fifth of moves');
       t.expect(share(h => h >= 3) > 0.5, 'water spends over half of moves Warm or hotter (heat 3+)');
       t.expect(share(h => h >= 6) > 0.08, 'the glowing bead (heat 6+) is regularly reached');
-      t.expect(share(h => h === 12) < 0.05, 'boiling stays a rare reward (<5% of moves per OQ-WF1-02)');
+      t.expect(share(h => h === 12) <= 0.10, 'boiling stays a bounded reward (<=10% of moves per W6-S3-03 / OQ-WF1-02)');
     },
   },
 
@@ -314,32 +317,50 @@ export const tests = [
     },
   },
   {
-    name: 'S1-01 / CD-WF1-05 Daily Soak deals 100% board-independent identical trays with <=1 giant in early/mid rounds',
+    name: 'S1-01 / CD-WF1-05 Daily Soak preserves ordinary trays and main RNG while rescuing fresh zero-fit trays with <=1 giant in early/mid rounds',
     node: true,
     async run(t) {
       const cramped = new Array(81).fill(1);
       for (const i of [0, 1, 2, 3, 4]) cramped[i] = 0;
-      let diverged = 0, multiGiant = 0;
+      let rngDiverged = 0, ordinaryDiverged = 0, noneFit = 0, nextDiverged = 0, multiGiant = 0;
       for (let seed = 1; seed <= 100; seed++) {
         const g = R.freshGame('daily'); g.rng = seed; g.board = cramped.slice();
         const e = R.freshGame('daily'); e.rng = seed;
         R.dealTray(g); R.dealTray(e);
-        if (g.tray.map(x => x.id).join() !== e.tray.map(x => x.id).join() || g.rng !== e.rng) diverged++;
+        if (g.rng !== e.rng) rngDiverged++;
+        const eHadFit = e.tray.some(x => R.fitsAnywhere(cramped, x.id));
+        if (eHadFit && g.tray.map(x => x.id).join() !== e.tray.map(x => x.id).join()) ordinaryDiverged++;
+        if (!g.tray.some(x => R.fitsAnywhere(cramped, x.id))) noneFit++;
         if (g.tray.filter(x => R.PIECES[x.id].n >= 5).length > 1) multiGiant++;
+        // Equalize boards and verify subsequent ordinary round rejoins identically
+        g.board = empty(); e.board = empty();
+        R.dealTray(g); R.dealTray(e);
+        if (g.tray.map(x => x.id).join() !== e.tray.map(x => x.id).join() || g.rng !== e.rng) nextDiverged++;
       }
-      t.equal(diverged, 0, 'cramped and open Daily boards receive 100% identical trays and RNG state');
-      t.equal(multiGiant, 0, 'early/mid Daily trays cap giant (>=5-cell) pieces deterministically without inspecting the board');
+      t.equal(rngDiverged, 0, 'cramped and open Daily boards keep 100% identical main RNG state');
+      t.equal(ordinaryDiverged, 0, 'every ordinary Daily tray that already fits stays 100% identical');
+      t.equal(noneFit, 0, 'fresh zero-fit Daily trays are rescued to a legal placement (Decision 72)');
+      t.equal(nextDiverged, 0, 'subsequent ordinary Daily round rejoins 100% identically');
+      t.equal(multiGiant, 0, 'early/mid Daily trays cap giant (>=5-cell) pieces deterministically');
     },
   },
   {
     name: 'S1-01 a greedy game rarely meets a forced-loss deal, and the dealer never makes a tray worse',
     node: true,
     async run(t) {
-      let deals = 0, bad = 0;
-      for (let seed = 0; seed < 6; seed++) botGame('classic', seed, (g, when, res) => { if (when === 'after' && res.newRound && !g.over) { deals++; if (!playable(g.board, g.tray.map(x => x.id))) bad++; } });
-      t.log(bad + ' forced-loss deals in ' + deals);
-      t.expect(deals > 500, 'enough deals were looked at (' + deals + ')');
-      t.expect(bad / deals < 0.003, 'under 0.3% of deals are forced losses (the unguarded dealer gave 0.5% with this bot)');
+      // 20 seeds (~1,480 deals) also counting any immediate g.over zero-fit fresh deal (previously masked by && !g.over on seed 5 round 116).
+      let deals = 0, bad = 0, zeroFit = 0;
+      for (let seed = 0; seed < 20; seed++) botGame('classic', seed, (g, when, res) => {
+        if (when === 'after' && res.newRound) {
+          deals++;
+          if (g.over) zeroFit++;
+          else if (!playable(g.board, g.tray.map(x => x.id))) bad++;
+        }
+      });
+      t.log(bad + ' forced-loss deals (' + zeroFit + ' zero-fit) in ' + deals);
+      t.expect(deals > 1000, 'enough deals were looked at (' + deals + ')');
+      t.equal(zeroFit, 0, 'zero instant-death fresh zero-fit deals');
+      t.expect((bad + zeroFit) / deals < 0.003, 'under 0.3% of deals are forced losses (the unguarded dealer gave 0.5% with this bot)');
     },
   },
 
@@ -400,24 +421,46 @@ export const tests = [
         await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]), ...over });
         await t.game('scene', 'over');
         await t.waitFrames(2);
-        return t.page.textContent('#ov-tip');
+        return { sub: await t.page.textContent('#ov-sub'), tip: await t.page.textContent('#ov-tip') };
       };
-      t.expect((await tipFor({ placed: 3, groups: 0 })).startsWith('Early losses'), 'a very short game: keep the board open');
-      t.expect((await tipFor({ placed: 40, groups: 6, bestG: 1, cooled: 0 })).includes('2 at once scores 72'), 'only single clears: try for two at once');
+      const shortZero = await tipFor({ placed: 3, groups: 0 });
+      t.expect(/none of your 2 remaining pieces fit/i.test(shortZero.sub) && /Nothing cleared/.test(shortZero.tip) && !/scattered pieces/i.test(shortZero.tip), 'a short zero-clear game states the no-fit cause in #ov-sub without diagnosing scattered pieces: ' + JSON.stringify(shortZero));
+      const singleOnly = await tipFor({ placed: 40, groups: 6, bestG: 1, cooled: 0 });
+      t.expect(singleOnly.tip.includes('72 base') && singleOnly.tip.includes('18 single-group base') && singleOnly.tip.includes('108 group points vs 23'), 'only single clears: explicitly distinguishes 72/18 base vs cold heated 108/23: ' + singleOnly.tip);
       const cool = await tipFor({ placed: 40, groups: 6, bestG: 2, cooled: 9, bestHeat: 3 });
-      t.expect(cool.includes('cooled 9 times'), 'the water kept cooling: ' + cool);
-      t.expect((await tipFor({ placed: 40, groups: 0, bestG: 0 })).startsWith('Nothing cleared'), 'no clears at all');
+      t.expect(cool.tip.includes('cooled 9 times'), 'the water kept cooling: ' + cool.tip);
+      const zero40 = await tipFor({ placed: 40, groups: 0, bestG: 0 });
+      t.expect(/none of your 2 remaining pieces fit/i.test(zero40.sub) && zero40.tip.includes('Nothing cleared'), 'no clears at all states cause in #ov-sub and zero clears in #ov-tip: ' + JSON.stringify(zero40));
     },
   },
 
-  // ------------------------------------------------------------------ S3-15 fact cards from every mode
+  // ------------------------------------------------------------------ S3-15 fact cards from scoring modes
   {
-    name: 'S3-15 Water cards are collected by clearing groups and by Daily Soak streaks, in any mode',
+    name: 'S3-15 Water cards are collected by clearing groups in finished Classic, Daily Soak and Springs games and by Daily Soak streaks',
     async run(t) {
       await t.game('scene', 'cards');
       const open = () => t.page.evaluate(() => [...document.querySelectorAll('#cards-water .card')].map(c => !c.classList.contains('locked')));
       t.equal(await open(), new Array(8).fill(false), 'a new player has none, and sees what each one needs');
-      t.expect((await t.page.textContent('#cards-water')).includes('Clear 25 groups in total, in any mode.'), 'the condition is in plain words');
+      t.expect((await t.page.textContent('#cards-water')).includes('Clear 25 groups in total across finished Classic, Daily Soak and Springs games.'), 'the condition is in plain words');
+      // Two-mode behavioral check (W1-P-N06): from 24 groups, Trail does not unlock the 25-group Water card; a finished Classic run does.
+      const base24 = await t.game('act', 'save');
+      base24.stats.lines = 24;
+      await storeAndReload(t, base24);
+      await t.game('newGame', { mode: 'trail', level: 'display-spring' });
+      await t.game('act', 'place', 0, 8, 3);
+      await t.page.waitForFunction(() => window.__game.getState().scene === 'win', null, { timeout: 4000 });
+      t.equal((await t.game('act', 'save')).stats.lines, 24, 'Spring Trail clear leaves lifetime lines at 24');
+      await t.game('scene', 'cards');
+      t.equal((await open())[0], false, '25-group Water card stays locked after Trail solve');
+      await t.game('newGame', { mode: 'classic' });
+      await t.game('act', 'setting', 'tipsSeen', true);
+      const b1 = empty(); for (let c = 1; c < 9; c++) b1[c] = 1;
+      await t.game('setState', { board: b1, ...setTray(['o1', 'o1', 'o1']) });
+      await t.game('act', 'place', 0, 0, 0);
+      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]), undoLeft: 0 });
+      t.equal((await t.game('act', 'save')).stats.lines, 25, 'finished Classic run advances lifetime lines to 25');
+      await t.game('scene', 'cards');
+      t.equal((await open())[0], true, '25-group Water card opens after finished Classic run');
       const save = await t.game('act', 'save');
       save.stats.lines = 120;
       save.daily = { ...save.daily, longest: 3 };
@@ -443,7 +486,7 @@ export const tests = [
       await t.game('setState', { board, ...setTray(['o1', 'o1', 'o1']) });
       await t.game('act', 'clearCues');
       await t.game('act', 'place', 0, 0, 0);
-      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]) });
+      await t.game('setState', { board: new Array(81).fill(1), ...setTray(['o9', 'o9', null]), undoLeft: 0 });
       t.equal((await t.game('act', 'save')).stats.lines, 25, 'the game counted its group: 25 in all');
       await t.game('scene', 'over');
       await t.waitFrames(2);

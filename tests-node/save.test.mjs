@@ -16,6 +16,39 @@ function rig(initial = null) {
 function move(store, amount = 1) { const r = copy(fixture.resume); r.score += amount; r.placed += amount; r.board[0] = amount; r.rng += amount; store.value.resume = r; return r; }
 function begin(store) { store.value.resume = null; return store.persist('replace'); }
 
+test('a future nested Classic position locks before normalization and after replacement', () => {
+  const future = copy(fixture);
+  future.resume.v = 2;
+  const r = rig(future), a = r.tab();
+  assert.equal(a.newer, true);
+  assert.equal(a.value.resume, null);
+  r.raw = JSON.stringify(fixture);
+  assert.equal(a.readResume(), null);
+  assert.equal(a.persist('clear').newer, true);
+  assert.equal(r.storage.writes, 0);
+  assert.equal(r.tab().persist().ok, true);
+});
+
+test('either reader locks both stores on nested v2, including single-slot run migration', () => {
+  const runs = html.slice(html.indexOf('const RUN_KEY ='), html.indexOf('function compactTrailSnap'));
+  const visit = new Function('localStorage','SAVE_STORE','setTimeout',
+    'const STORE_KEY="main", RESUME_VERSION=1;'+runs+';return {savesLocked, readRunStore, NOTICED};');
+  for (const mode of ['classic','daily','trail','springs','legacy']) {
+    const state = {v:2};
+    for (const direct of [true,false]) {
+      const raw = {main:JSON.stringify(mode==='classic'?{v:1,resume:state}:{v:1}),
+        'hs-thermal-blocks-v1-run':JSON.stringify(mode==='legacy'?{rv:1,mode:'daily',state}:{rv:1,[mode]:{state}})};
+      let notices = 0;
+      const v = visit({getItem:key=>raw[key]}, rig().tab(), ()=>notices++);
+      if (direct && mode!=='classic') assert.equal(v.readRunStore(),null);
+      else assert.equal(v.savesLocked(),true);
+      for (const key of Object.keys(raw)) raw[key]=null;
+      assert.equal(v.savesLocked(),true);
+      assert.equal(notices,1);
+    }
+  }
+});
+
 test('behavior: stale Title preference preserves the complete newer Classic slot', () => {
   const r = rig(), a = r.tab(), b = r.tab(); begin(a); const resume = move(a); a.persist('update');
   b.value.settings.sound = false; b.persist();

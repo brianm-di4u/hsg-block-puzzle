@@ -28,18 +28,18 @@ images, no errors, no network). Nothing is committed.
 
 ## Adversarial review scores
 
-Four independent reviews against the same benchmarks (Blockudoku, Woodoku, Block Blast!, 1010!, Tetris Effect:
-Connected), each given only screenshots.
+Four independent reviews against the same genre benchmarks (pool-clearing 9×9, wood-material 9×9, arcade combo
+block-placement, minimalist 10×10 grid, and reactive particle falling-block puzzles), each given only screenshots.
 
 | Axis | Before (v1) | After M-A | After M-C | Final (round 4) | Best benchmark (final review) |
 |---|---|---|---|---|---|
-| Block and board materials | 4 | 6 | 6.5 | 7 | Woodoku 9 |
-| Lighting and depth | 3 | 5 | 6 | 6 | Tetris Effect 10 |
-| Animation and game feel | 3 | 5 | 5.5 | 6 | Block Blast 9 |
-| UI layout and HUD | 4 | 5 | 6.5 | 7 | Woodoku / Block Blast 8.5–9 |
-| Typography | 4 | 6 | 7.5 | 7 | Woodoku 8.5 |
-| Board readability | 6 | 6 | 6 | 7 | Blockudoku 9 |
-| Mobile layout | 5 | 6 | 6 | 7 | Block Blast 9 |
+| Block and board materials | 4 | 6 | 6.5 | 7 | Wood-material 9×9 puzzle 9 |
+| Lighting and depth | 3 | 5 | 6 | 6 | Reactive particle falling-block puzzle 10 |
+| Animation and game feel | 3 | 5 | 5.5 | 6 | Arcade combo block-placement puzzle 9 |
+| UI layout and HUD | 4 | 5 | 6.5 | 7 | Wood-material / arcade combo puzzles 8.5–9 |
+| Typography | 4 | 6 | 7.5 | 7 | Wood-material 9×9 puzzle 8.5 |
+| Board readability | 6 | 6 | 6 | 7 | Pool-clearing 9×9 puzzle 9 |
+| Mobile layout | 5 | 6 | 6 | 7 | Arcade combo block-placement puzzle 9 |
 | Sense of place | 3 | 6 (title 8, play 4) | 8.5 | 9 | none place-specific |
 
 Review 3 (after M-C) named five MAJOR gaps; milestone D addressed all five: clear effects anchored to the cleared lines

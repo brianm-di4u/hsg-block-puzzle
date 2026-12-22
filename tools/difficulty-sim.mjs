@@ -215,7 +215,7 @@ if (isMain) {
   console.log(
     'springs'.padEnd(7),
     'strategy'.padEnd(9),
-    `vent-chase won ${strat.chase.won}/${N} (winP50 ${strat.chase.winMovesP50}) vs vent-blind won ${strat.blind.won}/${N} (winP50 ${strat.blind.winMovesP50})`
+    `vent-chase won ${strat.chase.won}/${N} (winP50 ${strat.chase.winMovesP50}, scoreP50 ${strat.chase.score[1]}) vs vent-blind won ${strat.blind.won}/${N} (winP50 ${strat.blind.winMovesP50}, scoreP50 ${strat.blind.score[1]})`
   );
   const parity = measureDailyParity(Math.min(N, 60), 20);
   console.log(

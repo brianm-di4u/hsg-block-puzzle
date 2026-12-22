@@ -28,8 +28,8 @@ residents who enjoy local history; nothing assumes prior knowledge.
 | Mode | Summary | Ends |
 |---|---|---|
 | **Classic** | Endless, Relaxed / Standard / Master difficulty. Three pieces a round with a mercy deal. Exclusive owner of the 7-era Bathhouse Row climb (`0` to `4,000` points) and Era Postcards; difficulty pressure stays decoupled up through `5,500` (High Flow) and `8,000` (Peak Flow). | No piece fits |
-| **Daily Soak** | Seeded by the local date under a date-seeded **Era of the Day** (`ERAS[dateSeed % 7]`). Starts with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), uses round-based escalation, awards Bronze (`2,500`) / Silver (`5,000`) / Gold (`8,000`) par milestones, and deals board-independent identical trays for every player on that date. One best score per date; finishing with 0 undos and 0 hints earns the **Pure Soak** badge. | No piece fits |
-| **Springs** | Dedicated 3-Act Valley of Vapors geothermal surge (Act I Opening Basin `0–19`, Act II Thermal Rise `20–35`, Act III Final 10 `36–47`). Spring vents sit on the board; clear the row, column or 3×3 pool a vent is in to **open** it (+40 × heat and +1 heat). New vents bubble up each round (Act-scaled, up to 6). **Open 47 vents** to win (displaying exact `47/47`). | 47 opened (win) or no fit |
+| **Daily Soak** | Seeded by the local date under a date-seeded **Era of the Day** (`ERAS[dateSeed % 7]`). Starts with 8 opening tufa stones (+150 bonus and +1 heat when all 8 dissolve), uses round-based escalation, awards Bronze (`2,500`) / Silver (`5,500`) / Gold (`9,000`) par milestones, and deals the same dated piece sequence for every player on that date — redrawing a fresh tray only if none of its three pieces fits, from an isolated deterministic stream so subsequent ordinary trays stay aligned. One best score per date; finishing with 0 undos and 0 hints earns the **Pure Soak** badge. | No piece fits |
+| **Springs** | Dedicated 3-Act Valley of Vapors geothermal surge (Act I Valley of Vapors `0–19`, Act II Rising Vapors `20–35`, Act III Full Surge `36–47` — starting with 11 springs left). Spring vents sit on the board; clear the row, column or 3×3 pool a vent is in to **open** it (+40 × heat and +1 heat). Later acts bring harder shapes and raise the active vent cap from 6 to 7 while enough remain (keeping the same 2-vent base cadence in Acts II and III), and a round-indexed basin surge stiffens the piece pool, trims non-vent clear scoring, and steps down redraw mercy from Round 30 (Round 34 on Master). **Open 47 vents** to win (displaying exact `47/47`), earn a 47-spring flow bonus (`max(0, (66 − round) × 140)`), and qualify for hosted Springs High Scores. | 47 opened (win) or no fit |
 | **Spring Trail** | **24 hand-designed, DFS-solver-verified puzzles** across two rings: **Ring 1** (12 Bathhouse Row landmarks, unlocking each place's fact card and earning the `Row Walker` title) and **Ring 2** (12 Spring Science Mastery boards combining tufa, vents and multi-clear cascades, earning `Trail Master`). Uses a forgiving 3-stage Accordion funnel (`#1–#3` linear → `#4–#9` open Bathhouse Row Promenade → `#10–#12` Park Finale at 4/6 Row solves → Ring 2 at Ring 1 complete + 18★ in a rolling 3-puzzle window) with 3-star Undo mastery (`0` undos = 3★, `1–2` = 2★, `3+` = 1★) and an Up Next piece queue. | Goal met (win), or pieces run out / no fit (retry) |
 
 ## 4. Complete rules
@@ -41,12 +41,12 @@ residents who enjoy local history; nothing assumes prior knowledge.
    like tiles. A cell shared by two groups is cleared once.
 5. When all three tray pieces are placed, three new ones are dealt (Trail: the next three from its fixed list).
 6. The game ends when none of the remaining tray pieces fits anywhere on the board (or in Trail/Springs, immediately when the win goal is met).
-7. **Scoring:** +1 per cell placed; clearing `G` groups at once scores `18 × G²` × heat multiplier;
+7. **Scoring:** +1 per cell placed; clearing `G` groups at once has a base of `18 × G²` (18 for 1 group, 72 for 2, 162 for 3), multiplied after heating by the new heat multiplier (from cold 60°F: 23 group points for 1 group at ×1.25, 108 for 2 at ×1.5);
    each dissolved tufa stone scores +20 × heat multiplier (Daily awards +150 bonus and +1 heat for sweeping all 8 opening tufa);
-   each opened spring vent scores +40 × heat multiplier and adds +1 heat; emptying the whole board with a clear scores a +300 × heat multiplier "clear spring" bonus.
-8. **Heat & 143°F Boil-Hold:** clearing `G` groups raises heat by `G` (plus +1 per opened vent and +1 on Daily's 8-tufa sweep, max 12); a non-clearing placement lowers heat by 1, except at peak `143°F` (`heat === 12`) where **Boil-Hold** preserves Boiling for 1 non-clearing placement before cooling. Multiplier = `1 + 0.25 × heat` (×1 to ×4). The meter shows `60°F + heat × 83/12`, reaching `143°F` at max ("Boiling").
-9. **Undo & Hint:** before each placement the game takes a snapshot. Undo restores it (including **Post-Loss Undo** from Game Over whenever undo budget remains, rolling back committed records via the run ledger). Budget per round: 1 by default (settings: 0, 1, 3); Trail: unlimited (stars reflect undos used). Classic, Daily and Springs also offer 1 free **Hint** per tray (`H` or Hint button); Hint is intentionally hidden in Spring Trail to protect pure spatial deduction.
-10. **Mercy deal** (Classic, Springs): if none of a new tray's pieces fits (or no complete 3-piece order exists), redraw until playable. Daily uses a board-independent seeded stream so every player sees the exact same pieces.
+   each opened spring vent scores +40 × heat multiplier and adds +1 heat (during Basin Surge from Round 30 / Round 34 Master, non-vent clears scale down progressively to discourage stalling, while opening all 47 wins Springs and adds a `max(0, (66 − round) × 140)` 47-spring flow bonus); emptying the whole board with a clear scores a +300 × heat multiplier "clear spring" bonus.
+8. **Heat & 143°F Boil-Hold:** clearing `G` groups raises heat by `G` (plus +1 back-to-back chain warmth below `115°F` / `heat < 8` in Classic and Daily Soak, +1 per opened vent, and +1 on Daily's 8-tufa sweep, max 12); a non-clearing placement lowers heat by 1 (taking two consecutive dry placements below `102°F` / `heat < 6` in Classic and Daily Soak, while Springs drops 2 steps from `102°F` up), except at peak `143°F` (`heat === 12`) where **Boil-Hold** preserves Boiling for 1 non-clearing placement before cooling. Multiplier = `1 + 0.25 × heat` (×1 to ×4). The meter shows `60°F + heat × 83/12`, reaching `143°F` at max ("Boiling").
+9. **Undo & Hint:** before each placement the game takes a snapshot. Undo restores it (including **Post-Loss Undo** from Game Over whenever undo budget remains, rolling back committed records via the run ledger). Budget per round: 1 by default in Classic and Springs (settings: 0, 1, 3 — locked for the active run once play begins so mid-run changes apply to the next game; Master caps Undo at 1 per round, and 3-undo Relaxed/Standard runs stay offline solo off hosted High Scores comparison boards); Daily Soak: fixed at 1; Trail: unlimited (stars reflect undos used). Classic, Daily and Springs also offer 1 free **Hint** per tray (`H` or Hint button); Hint is intentionally hidden in Spring Trail to protect pure spatial deduction.
+10. **Mercy deal** (Classic, Springs) and **Daily rescue exception**: in Classic and Springs, if none of a freshly dealt tray's pieces fits (and any catalog piece can fit), redraw at least `max(tries, 4)` times with a deterministic fitting fallback, then run the difficulty-scaled joint-fit guard (`tries` attempts) for a complete 3-piece order. Daily uses a shared date-seeded stream so every player sees the same ordinary pieces, redrawing strictly when none of the three fresh pieces fits using an isolated deterministic stream that leaves the main RNG and later ordinary trays aligned. Partly spent trays and fixed Spring Trail queues are never rescued.
 11. **Decoupled Eras & Pressure** (Classic): visual eras advance at `0` ancient, `150` frontier, `400` gilded-spa, `800` roaring, `1,500` midcentury, `2,500` revival, `4,000` modern so casual runs discover Bathhouse Row's history; the difficulty piece-pressure ramp remains decoupled at `0..8,000` (`High Flow` at `5,500`, `Peak Flow` at `8,000`).
 
 ## 5. Hot Springs content map
@@ -103,7 +103,7 @@ Synthesized WebAudio throughout, zero external audio assets:
 - Text contrast ≥ 4.5:1 in both themes (tokens are pre-checked; HUD text sits on solid panels).
 - Colorblind-safe: patterns on every tile color, on by default; clears are signaled by shape and motion too.
 - `prefers-reduced-motion` honored by default (setting: system / reduced / full).
-- Large-text setting scales all DOM text by 125%; the canvas scales with the viewport.
+- Large-text setting (`SAVE.settings.bigText`) scales DOM text by 125% and scales canvas HUD, info-strip, thermometer, tray, gain, popup, and banner typography alongside viewport scaling.
 - A polite ARIA live region announces placements, clears, score and game over.
 
 ## 10. Mobile and touch
@@ -120,7 +120,7 @@ Synthesized WebAudio throughout, zero external audio assets:
 
 ## 12. Save / load
 
-Settings, difficulty/mode bests, daily scores and streak calendar, Trail completions and 3-star ratings, earned goals, eraMax, recent histories, and lifetime stats go to `localStorage['hs-thermal-blocks-v1']` via a monotonic multi-tab merge core (try/catch; game works without storage). Classic resumes live in `SAVE.resume`, while Daily Soak, Springs, and per-level Spring Trail runs persist in non-colliding sub-slots under `localStorage['hs-thermal-blocks-run-v1']`.
+Settings, difficulty/mode bests, daily scores and streak calendar, Trail completions and 3-star ratings, earned goals, eraMax, recent histories, and lifetime stats go to `localStorage['hs-thermal-blocks-v1']` (`STORE_KEY`) via a monotonic multi-tab merge core (try/catch; game works without storage). Classic resumes live in `SAVE.resume`, while Daily Soak, Springs, and per-level Spring Trail runs persist in non-colliding sub-slots under `localStorage['hs-thermal-blocks-v1-run']` (`RUN_KEY`).
 
 ## 13. Acceptance criteria
 
@@ -143,8 +143,8 @@ Settings, difficulty/mode bests, daily scores and streak calendar, Trail complet
 | AC15 | Tap-place | Touch, with the Tap to place setting on: tap a piece, tap the board (ghost appears), tap again on the resolved ghost target to place |
 | AC16 | Keyboard | A full turn can be played with 1/2/3, boundary-releasing Tab, arrows and Enter; modal dialogs trap Tab; Esc backs out |
 | AC17 | High score | Bests persist across reloads and merge monotonically across tabs via localStorage; the game still runs if storage throws |
-| AC18 | Daily | The daily layout, Era of the Day and board-independent pieces are identical for the same date and differ for another date |
-| AC19 | Springs | Vents clear only with their group, count opened vents across 3 acts, respawn up to 6, and opening 47 wins (`47/47`) |
+| AC18 | Daily | The daily layout, Era of the Day, and ordinary piece sequence are identical for the same date and differ for another date, with an isolated deterministic rescue only when zero fresh pieces fit |
+| AC19 | Springs | Vents clear only with their group, count opened vents across 3 acts (`0–19`, `20–35`, `36–47`), respawn up to the act cap (`6` in Acts I–II, `7` in Act III, clamped to remaining), and opening 47 wins (`47/47`) |
 | AC20 | Trail | 24 solver-verified levels across Ring 1 (Bathhouse Row) and Ring 2 (Spring Science) with 3-stage Accordion unlocking, rolling-3 Ring 2 window, swipeable SVG skyline, mini previews, 3-star rating, Ring 1 Place Cards and Ring 2 facts |
 | AC21 | Fact cards | Lean 27-card album defaults to `All (27)` with category filter pills, SVG Place Card crests, 8 distinct Water Cards, and 7 Era Postcards opening the 0-KB Lightbox |
 | AC22 | Eras | Crossing Classic score thresholds (`0..4,000`, decoupled from `0..8,000` pressure) switches the backdrop, music and ambience; tile glazes stay fixed |
@@ -161,5 +161,5 @@ Settings, difficulty/mode bests, daily scores and streak calendar, Trail complet
 
 ## 14. Out of scope
 
-Online leaderboards or sharing; accounts; piece rotation; hold/swap slot; countdown timers; ads or purchases;
+Standalone accounts, in-game cloud backends, compulsory leaderboards, or automatic sharing (the standalone game makes zero network requests; when embedded in the same-origin `/play/block-puzzle/` portal frame, an optional opt-in `hsg-scores-v1` `postMessage` bridge provides High Scores viewing and per-finish Share Score / Share Stars while offline solo stays complete); piece rotation; hold/swap slot; countdown timers; ads or purchases;
 fire or flood hazard modes; localization beyond English; external network dependencies or third-party trackers.

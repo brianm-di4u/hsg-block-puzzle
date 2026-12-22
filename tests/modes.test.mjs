@@ -96,8 +96,12 @@ export const tests = [
       await t.game('act', 'place', 0, 0, 8);
       let s = await t.state();
       t.equal(s.eraId, 'frontier', 'score 150+ reaches the frontier era');
-      const toast = await t.page.textContent('#toast');
-      t.expect(/boiling springs/.test(toast), 'frontier caption shown');
+      t.expect(!await t.page.isVisible('#toast'),'caption waits for the lesson');
+      await t.page.click('#tip-text');
+      await t.page.click('#achtoast');await t.page.click('#achtoast');
+      const visible = await t.page.textContent('#toast');
+      const toast = t.viewport === 'desktop' ? visible : await t.page.getAttribute('#toast', 'aria-label');
+      t.expect(/boiling springs/.test(toast) && visible.includes('Frontier Springs'), 'frontier caption shown');
       for (let i = 0; i < 7; i++) {
         const board = EMPTY();
         [10, 11, 12, 20, 30, 31, 40, 41, 42, 50, 60, 61, 62, 63, 70, 74].forEach((x, k) => { board[x] = 1 + (k % 6); });
@@ -196,11 +200,12 @@ export const tests = [
       t.expect(ovEraD.startsWith('Era of the Day: '), 'Daily results header names Era of the Day: ' + ovEraD);
       t.expect(/Era of the Day/.test(ovStatsD) && /Silver \(5,500\+\)/.test(ovStatsD) && /Pure Soak/.test(ovStatsD) && !/Era reached/.test(ovStatsD), 'Daily results show Era of the Day, Silver par, Pure Soak badge, and no Era reached: ' + ovStatsD);
 
-      // Using a hint forfeits the Pure Soak badge
+      // Using a hint forfeits the Pure Soak badge (trigger Hint on a playable tray first — doomed 0-undo trays stay protected per W6-S3-04)
       await t.game('newGame', { mode: 'daily', date: '2026-11-14' });
-      await t.game('setState', { board: full.slice(), tray: [{ id: 'o1' }, { id: 'o9' }, { id: 'o9' }], score: 2600, placed: 10, undosUsed: 0, hintsUsed: 0 });
+      await t.game('setState', { board: EMPTY(), tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], score: 2600, placed: 10, undosUsed: 0, hintsUsed: 0, hintRound: -1, round: 5 });
       const hr = await t.game('act', 'hint');
       t.expect(hr.ok, 'Daily hint works');
+      await t.game('setState', { board: full.slice(), tray: [{ id: 'o1' }, { id: 'o9' }, { id: 'o9' }], score: 2600, placed: 10, undosUsed: 0 });
       await t.game('act', 'place', 0, 0, 0);
       await t.page.waitForFunction(() => window.__game.getState().scene === 'over', null, { timeout: 4000 });
       const ovStatsD2 = await t.page.textContent('#ov-stats');
@@ -296,10 +301,13 @@ export const tests = [
       await t.game('setState', { board: bCs, tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], heat: 7, score: 0 }); // clear -> heat 8 (×3.0), bonus = 900
       const rCs = await t.game('act', 'place', 0, 0, 0);
       t.equal(rCs.points, 1 + Math.round(18 * 3) + Math.round(300 * 3), 'Clear Spring scales with heat multiplier (300 × 3 = 900)');
-      const ban = (await t.game('act', 'fxList')).find(f => f.type === 'banner' && f.text === 'Clear Spring!');
-      t.expect(ban && /\+900/.test(ban.sub) && /1 group/.test(ban.sub) && /×3/.test(ban.sub), 'Clear Spring banner shows composed bonus + groups + mult: ' + JSON.stringify(ban));
+      const csFx = await t.game('act', 'fxList');
+      const ban = csFx.find(f => f.type === 'banner' && f.text === 'Clear Spring!');
+      const gain = csFx.find(f => f.type === 'popup' && f.text === '+955');
+      t.expect(ban && !/empty bonus|\+900/i.test(ban.sub) && /1 group/.test(ban.sub) && /×3/.test(ban.sub), 'Clear Spring banner shows groups + mult without duplicating empty bonus: ' + JSON.stringify(ban));
+      t.expect(!!gain, 'Clear Spring gain popup carries total +955 (including 900 empty bonus)');
 
-      // 3. Back-to-back cool clear warmth (< 6 only) + Boil-Hold canvas label
+      // 3. Back-to-back chain clear warmth (< 8 / below 115°F) + Boil-Hold canvas label
       await t.game('newGame', { mode: 'classic' });
       const b1 = EMPTY(); for (let c = 1; c < 9; c++) { b1[c] = 1; b1[9 + c] = 1; } b1[80] = 2;
       await t.game('setState', { board: b1, tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], heat: 0, clearRun: 0 });
@@ -308,7 +316,7 @@ export const tests = [
       t.equal([st.heat, st.clearRun], [1, 1], 'first clear heats 0 -> 1');
       await t.game('act', 'place', 1, 1, 0);
       st = await t.state();
-      t.equal([st.heat, st.clearRun], [3, 2], 'back-to-back clear while cool (< 4) adds +1 chain warmth (1 -> 3)');
+      t.equal([st.heat, st.clearRun], [3, 2], 'back-to-back clear while < 8 adds +1 chain warmth (1 -> 3)');
       await t.game('setState', { heat: 12, boilHold: 1 });
       const ct = await t.game('act', 'canvasText');
       t.expect(ct.texts.some(x => (ct.land ? x.text === 'Boil-Hold' : /Hold/.test(x.text))), 'Boil-Hold state surfaced on canvas readout');

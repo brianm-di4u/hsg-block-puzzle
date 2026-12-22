@@ -1,4 +1,4 @@
-# Runs the game's browser test suite (npm test) on every pull request and on main.
+# Runs the game's browser test suite (npm test) and direct file:// portability check (npm run check:file) on every pull request and on main.
 # Windows runner: the games and their layout tests were tuned against Windows system fonts.
 # Tests listed in tests/ci-skip.json are skipped here because they measure the runner more than the game; local runs keep them.
 # The suite needs only this repo: lookups into the shared workspace (HSG_WORKSPACE) skip or fall back when it is absent.
@@ -40,6 +40,9 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      - name: File URL portability check
+        if: matrix.shard == 1
+        run: npm run check:file
       - name: Test
         run: npm test -- --no-gallery --milestone ci
         env:

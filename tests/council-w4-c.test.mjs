@@ -212,10 +212,15 @@ export const tests = [
         for (const e of ERAS) {
           window.__game.act('toast', e.name + ' · ' + e.years, 'Your score moved the town forward; eras are scenery only. ' + e.cap + ' Postcard added to Fact cards.');
           const r = document.getElementById('toast').getBoundingClientRect();
-          out.push({ id: e.id, top: r.top, left: r.left, right: r.right, bottom: r.bottom, vw: innerWidth, vh: innerHeight });
+          const el = document.getElementById('toast');
+          const desktopVis = !LAY.land || (el.textContent.includes(e.years) && el.textContent.includes(e.cap) && el.textContent.includes('Postcard added to Fact cards.'));
+          out.push({ id: e.id, top: r.top, left: r.left, right: r.right, bottom: r.bottom, vw: innerWidth, vh: innerHeight,
+            fits: el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1 && el.ariaLabel.includes(e.cap) && desktopVis
+              && (LAY.land || r.bottom <= LAY.info.y + LAY.info.h + 1) });
         }
         return out;
       });
+      t.expect(toastBox.every(b=>b.fits),'each exact caption remains available and the visible notice fits');
       for (const b of toastBox) t.expect(b.top >= 0 && b.left >= 0 && b.right <= b.vw && b.bottom <= b.vh, b.id + ': the era toast is on the screen (top ' + Math.round(b.top) + ')');
       if (t.viewport === 'mobile') t.expect(toastBox.every(b => b.right - b.left >= 330), 'on a phone the toast uses the width, not half of it: ' + toastBox.map(b => Math.round(b.right - b.left)).join(', '));
       await t.game('act', 'toast', 'Roaring Spa Town · 1921–1946', 'Your score moved the town forward; eras are scenery only. ' + await t.page.evaluate(() => ERAS[3].cap) + ' Postcard added to Fact cards.');
@@ -296,7 +301,7 @@ export const tests = [
       }
       await t.game('act', 'pause');
       const pauseTxt = await t.page.textContent('#pause-goal');
-      t.expect(pauseTxt.includes('Hint: ' + fordyce.hint), 'Pause persistently shows Trail L.hint: ' + pauseTxt);
+      t.expect(pauseTxt.includes('Clue: ' + fordyce.hint), 'Pause persistently shows Trail L.hint with Clue: prefix: ' + pauseTxt);
       t.equal(await t.page.locator('#b-pause-trail').isVisible(), true, 'Pause shows Spring Trail shortcut in Trail');
       await t.page.click('#b-pause-trail');
       t.equal((await t.state()).scene, 'trail', 'Pause Spring Trail shortcut returns straight to #sc-trail');
@@ -310,7 +315,7 @@ export const tests = [
       await t.game('newGame', { mode: 'trail', level: 'hale-bathhouse' });
       const hale = levels.find(l => l.id === 'hale-bathhouse');
       await t.game('setState', { tray: [null, null, null], queue: [], over: true, won: false, scene: 'over' });
-      t.expect((await t.page.textContent('#ov-tip')).includes('Hint: ' + hale.hint), 'Trail loss shows L.hint in #ov-tip');
+      t.expect((await t.page.textContent('#ov-tip')).includes('Clue: ' + hale.hint), 'Trail loss shows L.hint in #ov-tip with Clue: prefix');
       t.equal(await t.page.locator('#b-ov-trail').isVisible(), true, 'Trail loss shows Spring Trail shortcut');
       await t.page.click('#b-ov-trail');
       t.equal((await t.state()).scene, 'trail', 'Trail loss shortcut jumps back to #sc-trail');
@@ -423,8 +428,9 @@ export const tests = [
 
       // Game Over clickable #ov-hero opens Lightbox & stat-link jumps straight to Cards (and Back returns to Over)
       await t.game('newGame', { mode: 'classic' });
+      await t.game('setState', { score: 900, era: 3, placed: 20, groups: 8, over: true, won: false });
       await t.page.evaluate(() => { UI.newEras = ['Roaring Spa Town']; UI.newCards = ['Water’s age: 250 years']; });
-      await t.game('setState', { score: 900, era: 3, placed: 20, groups: 8, over: true, won: false, scene: 'over' });
+      await t.game('scene', 'over');
       await t.page.click('#ov-hero');
       await t.page.waitForFunction(() => document.getElementById('sc-lightbox').classList.contains('on'));
       t.equal(await t.page.textContent('#lb-title'), 'Roaring Spa Town', 'Game Over hero banner opens Lightbox on the reached era');
@@ -501,6 +507,238 @@ export const tests = [
       t.expect(/24 hand-designed/i.test(prd) && /generative WebAudio music/i.test(prd), 'PRD.md adopts 24 Trail levels and generative music');
       t.expect(/Boil-Hold/.test(mech) && /stones\+vents/.test(mech) && /ConvolverNode/.test(mech), 'MECHANICS.md matches shipped rules, Boil-Hold, Trail stones+vents & audio architecture');
       t.expect(/warm lit evening windows/i.test(notes) && /rooftop chillers/i.test(notes) && /1924 Arlington/i.test(notes), 'research/backdrop-notes.md honestly documents shipped painted WebPs (CD-WF3-06)');
+    },
+  },
+
+  {
+    name: 'W3-S4-05 tbqa_era_refs: earned result hero, album & lightbox with failed decode keep <=2 full-size sources and restore focus, scroll & Undo board',
+    async run(t) {
+      const p = t.page;
+      const corruptWebp = Buffer.from('corrupt-webp-w3-s4-05');
+      const inspectRefs = () => p.evaluate(() => {
+        const assetKey = raw => {
+          if (!raw || typeof raw !== 'string') return '';
+          const m = raw.match(/(?:^|[/("'])assets\/((?:era-[a-z-]+|title-hero))\.webp(?=[?#)"']|$)/i);
+          return m ? m[1].toLowerCase() : '';
+        };
+        const cacheKeys = Object.keys(ART.img).filter(k => !/^tile-/.test(k));
+        const domDetails = [];
+        for (const im of document.querySelectorAll('img')) {
+          const key = assetKey(im.getAttribute('src') || '') || assetKey(im.currentSrc || im.src || '');
+          if (key) domDetails.push({ id: im.id || '', key, complete: !!im.complete, naturalWidth: im.naturalWidth || 0, naturalHeight: im.naturalHeight || 0 });
+        }
+        const cssDetails = [];
+        for (const el of document.querySelectorAll('#ov-hero, .pic, .ov-hero, #sc-cards *, #sc-over *')) {
+          const k1 = assetKey(el.style && el.style.backgroundImage || '');
+          const k2 = !k1 ? assetKey(getComputedStyle(el).backgroundImage || '') : '';
+          const key = k1 || k2;
+          if (key) cssDetails.push({ id: el.id || '', key });
+        }
+        const thumbDecode = ART.thumbDecode ? ART.thumbDecode.name : '';
+        const distinct = [...new Set([
+          ...cacheKeys,
+          ...(thumbDecode ? [thumbDecode] : []),
+          ...domDetails.map(d => d.key),
+          ...cssDetails.map(d => d.key),
+        ])];
+        const heroCv = document.getElementById('ov-hero-cv');
+        return {
+          distinctFullSizeSources: distinct,
+          distinctFullSizeCount: distinct.length,
+          cacheKeys,
+          domDetails,
+          cssDetails,
+          thumbDecode,
+          heroCanvas: heroCv ? { width: heroCv.width, height: heroCv.height, thumb: heroCv.dataset.thumb || '', state: heroCv.dataset.thumbState || '' } : null,
+          artApi: window.__game.act('art'),
+        };
+      });
+      const waitSettled = () => p.waitForFunction(() => (
+        !ART.thumbDecode &&
+        (!Array.isArray(ART.thumbQueue) || ART.thumbQueue.length === 0) &&
+        ART.loading === 0
+      ), null, { timeout: 10000 });
+
+      const log = [];
+      let routeInstalled = false;
+      try {
+        // Intercept only Midcentury to reject its decode cleanly with zero console errors.
+        await p.route('**/assets/era-midcentury.webp', route => route.fulfill({
+          status: 200,
+          contentType: 'image/webp',
+          body: corruptWebp,
+        }));
+        routeInstalled = true;
+
+        // Unlock all 7 eras and construct a Classic position where 1 real placement triggers Game Over with Undo available.
+        await p.evaluate(() => {
+          localStorage.clear();
+          loadSave();
+          setSetting('tipsSeen', true);
+          setSetting('motion', 'reduced');
+          setSetting('sound', false);
+          SAVE.best.classic = 5000;
+          SAVE.eraMax = 6;
+          persist();
+          newGame({ mode: 'classic', seed: 77 });
+          // Build a board with zero pre-existing clears where placing o1 at (0,0) clears nothing
+          // and leaves [null, o9, o9] unable to fit anywhere -> genuine Game Over with Undo snapshot!
+          const b = new Array(81).fill(1);
+          for (let r = 0; r < 9; r++) b[r * 9 + ((r * 3 + Math.floor(r / 3)) % 9)] = 0;
+          b[0 * 9 + 1] = 0;
+          b[1 * 9 + 0] = 0;
+          S.board = b;
+          S.tray = [{ id: 'o1' }, { id: 'o9' }, { id: 'o9' }];
+          S.score = 900;
+          S.era = 3; // Roaring Spa Town
+          S.placed = 25;
+          S.groups = 10;
+          S.undoLeft = 1;
+          UI.newEras = ['Roaring Spa Town'];
+          ensureBg('roaring');
+        });
+        await waitSettled();
+        const preMove = await t.state();
+        const placeRes = await t.game('act', 'place', 0, 0, 0);
+        t.equal(placeRes.ok, true, 'final move before Game Over placed cleanly');
+        await p.waitForSelector('#sc-over.on', { timeout: 8000 });
+        await waitSettled();
+        await t.waitFrames(2);
+
+        const overSnap = await inspectRefs();
+        log.push({ step: 'over-hero', ...overSnap });
+        t.equal(overSnap.cssDetails, [], '#sc-over #ov-hero binds 0 full-size CSS background sources');
+        t.equal(overSnap.domDetails, [], '#sc-over binds 0 full-size <img> sources');
+        t.expect(overSnap.distinctFullSizeCount <= 2, `#sc-over <=2 distinct full-size sources (got ${overSnap.distinctFullSizeCount})`);
+        t.expect(!!overSnap.heroCanvas && overSnap.heroCanvas.width <= 384 && overSnap.heroCanvas.height <= 240, `#ov-hero uses downsampled canvas (${JSON.stringify(overSnap.heroCanvas)})`);
+        await p.screenshot({ path: path.join(t.shotDir, 'w4-b03-over-hero.png') });
+
+        // 1. Open earned view directly from #ov-hero -> Roaring Spa Town -> step right to failed Midcentury -> step right to healthy Revival -> close back to #ov-hero
+        await p.click('#ov-hero');
+        await p.waitForSelector('#sc-lightbox.on', { timeout: 5000 });
+        await p.waitForFunction(() => {
+          const im = document.getElementById('lb-img');
+          return document.getElementById('lb-title').textContent.trim() === 'Roaring Spa Town' && im.complete && im.naturalWidth === 1600;
+        }, null, { timeout: 10000 });
+        const lbRoaring = await inspectRefs();
+        log.push({ step: 'lb-from-hero-roaring', distinct: lbRoaring.distinctFullSizeCount, sources: lbRoaring.distinctFullSizeSources, dom: lbRoaring.domDetails });
+        t.expect(lbRoaring.distinctFullSizeCount <= 2, `Lightbox from #ov-hero <=2 distinct sources (got ${lbRoaring.distinctFullSizeCount})`);
+
+        // Step right -> Midcentury (corrupt WebP -> fallback + exact caption, 0 broken img)
+        await p.keyboard.press('ArrowRight');
+        await p.waitForFunction(() => (
+          document.getElementById('lb-title').textContent.trim() === 'Midcentury Vapors' &&
+          !document.getElementById('lb-fallback').hidden &&
+          !document.getElementById('lb-img').getAttribute('src')
+        ), null, { timeout: 10000 });
+        await t.waitFrames(2);
+        const lbFailed = await inspectRefs();
+        const midCap = await p.textContent('#lb-cap');
+        log.push({ step: 'lb-failed-midcentury', distinct: lbFailed.distinctFullSizeCount, sources: lbFailed.distinctFullSizeSources, dom: lbFailed.domDetails });
+        t.equal(lbFailed.domDetails, [], 'failed Midcentury releases #lb-img src');
+        t.expect(lbFailed.distinctFullSizeCount <= 2, `failed Lightbox <=2 distinct sources (got ${lbFailed.distinctFullSizeCount})`);
+        t.equal(midCap.trim(), await p.evaluate(() => ERAS[4].cap), 'failed Midcentury keeps exact caption');
+        await p.screenshot({ path: path.join(t.shotDir, 'w4-b03-over-lb-fallback.png') });
+
+        // Step right -> healthy Revival -> close Lightbox -> focus returns to #ov-hero
+        await p.keyboard.press('ArrowRight');
+        await p.waitForFunction(() => {
+          const im = document.getElementById('lb-img');
+          return document.getElementById('lb-title').textContent.trim() === 'Revival Years' && im.complete && im.naturalWidth === 1600;
+        }, null, { timeout: 10000 });
+        const lbRevival = await inspectRefs();
+        t.expect(lbRevival.distinctFullSizeCount <= 2, `healthy Revival after failure <=2 distinct sources (got ${lbRevival.distinctFullSizeCount})`);
+
+        await p.keyboard.press('Escape');
+        await p.waitForFunction(() => !document.getElementById('sc-lightbox').classList.contains('on'), null, { timeout: 5000 });
+        await t.waitFrames(2);
+        const afterHeroLb = await inspectRefs();
+        const overFocus = await p.evaluate(() => document.activeElement && document.activeElement.id);
+        log.push({ step: 'returned-to-ov-hero', distinct: afterHeroLb.distinctFullSizeCount, sources: afterHeroLb.distinctFullSizeSources, activeId: overFocus });
+        t.equal(afterHeroLb.domDetails, [], 'closing Lightbox clears #lb-img source');
+        t.expect(afterHeroLb.distinctFullSizeCount <= 2, `after closing #ov-hero Lightbox <=2 distinct sources (got ${afterHeroLb.distinctFullSizeCount})`);
+        t.equal(overFocus, 'ov-hero', 'focus returns to #ov-hero after closing Lightbox');
+
+        // 2. Jump from #sc-over stat-link into Fact cards album, traverse all 7 cards + Lightbox twice, then return to #sc-over
+        const eraStatLink = p.locator('#ov-stats button.stat-link').first();
+        await eraStatLink.click();
+        await p.waitForSelector('#sc-cards.on', { timeout: 5000 });
+        await waitSettled();
+        const albumCheck = await p.evaluate(() => ({
+          midHasBtn: !!document.querySelector('#card-era-midcentury button.pic-btn'),
+          midHasFallback: !!document.querySelector('#card-era-midcentury .pic.fallback-pic canvas'),
+          midCap: document.querySelector('#card-era-midcentury p')?.textContent.trim(),
+          healthyBtns: document.querySelectorAll('#cards-era button.pic-btn').length,
+        }));
+        t.equal([albumCheck.midHasBtn, albumCheck.midHasFallback, albumCheck.healthyBtns], [false, true, 6], 'album retires failed Midcentury button to procedural fallback while keeping 6 healthy preview buttons');
+        t.equal(albumCheck.midCap, await p.evaluate(() => ERAS[4].cap), 'failed Midcentury card keeps exact caption');
+
+        // Scroll to Modern, record scrollTop, open Lightbox, step twice, close -> verify focus & scrollTop
+        const beforeCardLb = await p.evaluate(() => {
+          const btn = document.querySelector('#card-era-modern button.pic-btn');
+          const pb = document.querySelector('#sc-cards .panel-body');
+          btn.scrollIntoView({ block: 'center', behavior: 'auto' });
+          btn.focus({ preventScroll: true });
+          return { scrollTop: pb.scrollTop };
+        });
+        await p.waitForFunction(() => {
+          const cvEl = document.querySelector('#card-era-modern canvas.pic-img');
+          return !!cvEl && cvEl.dataset.thumbState === 'ready' && !ART.thumbDecode;
+        }, null, { timeout: 10000 });
+        await p.click('#card-era-modern button.pic-btn');
+        await p.waitForSelector('#sc-lightbox.on', { timeout: 5000 });
+        await p.waitForFunction(() => {
+          const im = document.getElementById('lb-img');
+          return im && im.complete && im.naturalWidth === 1600;
+        }, null, { timeout: 10000 });
+        await p.keyboard.press('ArrowLeft');
+        await p.keyboard.press('ArrowRight');
+        await p.waitForFunction(() => {
+          const im = document.getElementById('lb-img');
+          return document.getElementById('lb-title').textContent.trim() === 'Modern Spa City' && im.complete && im.naturalWidth === 1600;
+        }, null, { timeout: 10000 });
+        const lbModern = await inspectRefs();
+        t.expect(lbModern.distinctFullSizeCount <= 2, `Modern Lightbox <=2 distinct sources (got ${lbModern.distinctFullSizeCount})`);
+        await p.keyboard.press('Escape');
+        await p.waitForFunction(() => !document.getElementById('sc-lightbox').classList.contains('on'), null, { timeout: 5000 });
+        await waitSettled();
+        const cardReturn = await p.evaluate(() => {
+          const a = document.activeElement;
+          const pb = document.querySelector('#sc-cards .panel-body');
+          return {
+            activeCardId: a && a.classList.contains('pic-btn') ? a.dataset.cardId : '',
+            scrollTop: pb.scrollTop,
+          };
+        });
+        const afterCardLb = await inspectRefs();
+        t.equal(cardReturn.activeCardId, 'era:modern', 'closing album Lightbox restores focus to Modern button');
+        t.expect(Math.abs(cardReturn.scrollTop - beforeCardLb.scrollTop) <= 4, `closing album Lightbox restores scrollTop (${cardReturn.scrollTop} vs ${beforeCardLb.scrollTop})`);
+        t.equal(afterCardLb.domDetails, [], 'closing album Lightbox clears #lb-img source');
+        t.expect(afterCardLb.distinctFullSizeCount <= 2, `after album Lightbox close <=2 distinct sources (got ${afterCardLb.distinctFullSizeCount})`);
+
+        // 3. Return from Cards to #sc-over, then activate Undo (#b-ovundo) -> board, score & tray restored cleanly!
+        await p.keyboard.press('Escape');
+        await p.waitForSelector('#sc-over.on', { timeout: 5000 });
+        await p.click('#b-ovundo');
+        await p.waitForFunction(() => window.__game.getState().scene === 'game' && window.__game.isIdle(), null, { timeout: 10000 });
+        const afterUndo = await t.state();
+        const afterUndoRefs = await inspectRefs();
+        const memMB = await t.memoryMB();
+        log.push({ step: 'after-undo', distinct: afterUndoRefs.distinctFullSizeCount, sources: afterUndoRefs.distinctFullSizeSources, score: afterUndo.score, placed: afterUndo.placed, separateBrowserMemoryMB: memMB });
+        t.equal([afterUndo.scene, afterUndo.over, afterUndo.score, afterUndo.placed, afterUndo.board[0]], ['game', false, preMove.score, preMove.placed, 0], 'Undo after album/lightbox tour restores exact pre-loss board & score');
+        t.expect(afterUndoRefs.distinctFullSizeCount <= 2, `after Undo <=2 distinct full-size sources (got ${afterUndoRefs.distinctFullSizeCount})`);
+
+        fs.mkdirSync(t.shotDir, { recursive: true });
+        fs.writeFileSync(path.join(t.shotDir, `w4-b03-era-refs-${t.viewport}.json`), JSON.stringify({
+          viewport: t.viewport,
+          separateBrowserMemoryMB: memMB,
+          log,
+        }, null, 2));
+        t.log(`W3-S4-05 tbqa_era_refs [${t.viewport}]: maxDistinct=${Math.max(...log.map(x => x.distinctFullSizeCount ?? x.distinct ?? 0))}, browserMemMB=${memMB}`);
+      } finally {
+        if (routeInstalled) await p.unroute('**/assets/era-midcentury.webp');
+        await t.game('act', 'setting', 'motion', 'system');
+      }
     },
   },
 ];

@@ -7,6 +7,197 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GAME = path.join(HERE, '..');
 const EMPTY = () => new Array(81).fill(0);
+const W2_B16_SHOTS_DIR = process.env.W2_B16_SHOTS_DIR || '';
+const W2_B16_TRACE_DIR = process.env.W2_B16_TRACE_DIR || '';
+
+async function saveB16Shot(t, name) {
+  if (!W2_B16_SHOTS_DIR) return;
+  const dir = path.join(W2_B16_SHOTS_DIR, t.viewport);
+  fs.mkdirSync(dir, { recursive: true });
+  await t.page.screenshot({ path: path.join(dir, name + '.png') });
+}
+
+function saveB16Trace(name, obj) {
+  if (!W2_B16_TRACE_DIR) return;
+  fs.mkdirSync(W2_B16_TRACE_DIR, { recursive: true });
+  fs.writeFileSync(path.join(W2_B16_TRACE_DIR, name + '.json'), JSON.stringify(obj, null, 2));
+}
+
+async function setB16Viewport(t) {
+  const orig = t.page.viewportSize();
+  if (t.viewport === 'mobile') {
+    await t.page.setViewportSize({ width: 320, height: 568 });
+    await t.page.evaluate(() => { resize(true); dirty = true; draw(performance.now()); });
+    await t.waitFrames(2);
+  }
+  return orig;
+}
+
+async function restoreB16Viewport(t, orig) {
+  if (t.viewport === 'mobile' && orig) {
+    await t.page.setViewportSize(orig);
+    await t.page.evaluate(() => { resize(true); dirty = true; draw(performance.now()); });
+    await t.waitFrames(1);
+  }
+}
+
+const B16_WATER_HELPERS = `
+  const srgbToLin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const lumY = (r, g, b) => 0.2126 * srgbToLin(r) + 0.7152 * srgbToLin(g) + 0.0722 * srgbToLin(b);
+  const grayL = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  function drawPreFace(now) {
+    ensureBoard();
+    const b = LAY.board, cell = b.cell, W9 = cell * 9;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, VW, VH);
+    if (WATER.on) { WATER.last = 0; WATER.draw(now, b, 0, 0); } else WATER.hide();
+    ctx.drawImage(boardCache, b.x - BOARD_PAD, b.y - BOARD_PAD, boardCache.width / DPR, boardCache.height / DPR);
+    if (S.mode !== 'trail' && S.heat > 0) {
+      const k = S.heat / 12;
+      const hKey = (WATER.on ? 'heatGl' : 'heat2d') + S.heat;
+      let hg = GRAD_CACHE[hKey];
+      if (!hg) {
+        hg = ctx.createRadialGradient(b.gx + W9 / 2, b.gy + W9 / 2, W9 * 0.24, b.gx + W9 / 2, b.gy + W9 / 2, W9 * 0.72);
+        hg.addColorStop(0, 'rgba(255,165,80,0)');
+        hg.addColorStop(1, 'rgba(255,126,44,' + ((WATER.on ? 0.10 : 0.16) * k * k).toFixed(3) + ')');
+        GRAD_CACHE[hKey] = hg;
+      }
+      ctx.fillStyle = hg; ctx.fillRect(b.gx, b.gy, W9, W9);
+    }
+    if (!WATER.on) {
+      const tint = ERA_LIGHT[eraId()];
+      if (tint) { ctx.save(); ctx.globalCompositeOperation = tint[1]; ctx.fillStyle = tint[0]; ctx.fillRect(b.gx, b.gy, W9, W9); ctx.restore(); }
+    }
+    if (S.mode !== 'trail' && S.heat >= 6 && !reducedMotion()) {
+      const hk = (S.heat - 5) / 7, a = (0.15 + 0.3 * hk) + 0.2 * hk * Math.sin(fxNow(now) / (420 - 200 * hk));
+      ctx.globalAlpha = Math.max(0, Math.min(1, a * 1.85));
+      drawBeadGlow9Slice(b.gx, b.gy, W9);
+      ctx.globalAlpha = 1;
+    }
+    ctx.save(); ctx.beginPath(); ctx.rect(b.gx, b.gy, W9, W9); ctx.clip();
+    drawWaterContact(b, cell, null);
+    ctx.restore();
+  }
+  function sampleCells(now, opts = {}) {
+    const b = LAY.board, c = b.cell, W9 = c * 9;
+    const [sx, sy] = opts.compensateShake ? shakeOffset(now) : [0, 0];
+    let wPx = null, wSz = 0;
+    if (WATER.on && WATER.gl) {
+      WATER.last = 0; WATER.draw(now, b, sx, sy);
+      wSz = WATER.size; wPx = new Uint8Array(wSz * wSz * 4);
+      WATER.gl.readPixels(0, 0, wSz, wSz, WATER.gl.RGBA, WATER.gl.UNSIGNED_BYTE, wPx);
+    }
+    const gxPx = Math.round((b.gx + sx) * DPR), gyPx = Math.round((b.gy + sy) * DPR);
+    const wBoard = Math.round(W9 * DPR);
+    const cvImg = ctx.getImageData(gxPx, gyPx, wBoard, wBoard);
+    const filter = opts.filter || ((r, col) => !S.board[r * 9 + col]);
+    let worstMed = { y: 0, cell: '' }, worstP95 = { y: 0, cell: '' }, worstMax = { y: 0, cell: '' }, minMed = { y: 1, cell: '' };
+    const table = [];
+    const byKey = {};
+    for (let r = 0; r < 9; r++) for (let col = 0; col < 9; col++) {
+      if (!filter(r, col)) continue;
+      const x0 = Math.round((col + 0.25) * c * DPR), x1 = Math.max(x0 + 1, Math.round((col + 0.75) * c * DPR));
+      const y0 = Math.round((r + 0.25) * c * DPR), y1 = Math.max(y0 + 1, Math.round((r + 0.75) * c * DPR));
+      const vals = [], grays = [];
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const ci = (y * cvImg.width + x) * 4;
+        let rr = cvImg.data[ci], gg = cvImg.data[ci + 1], bb = cvImg.data[ci + 2];
+        if (wPx) {
+          const a = cvImg.data[ci + 3] / 255;
+          const wx = Math.min(wSz - 1, Math.floor(x / cvImg.width * wSz));
+          const wy = Math.min(wSz - 1, wSz - 1 - Math.floor(y / cvImg.height * wSz));
+          const wi = (wy * wSz + wx) * 4;
+          rr = rr * a + wPx[wi] * (1 - a);
+          gg = gg * a + wPx[wi + 1] * (1 - a);
+          bb = bb * a + wPx[wi + 2] * (1 - a);
+        }
+        vals.push(lumY(rr, gg, bb));
+        grays.push(grayL(rr, gg, bb));
+      }
+      vals.sort((a, b) => a - b); grays.sort((a, b) => a - b);
+      const med = vals[vals.length >> 1], p95 = vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.95))], mx = vals[vals.length - 1], mn = vals[0];
+      const gMed = grays[grays.length >> 1];
+      const key = r + ',' + col;
+      const entry = { r, c: col, occ: !!S.board[r * 9 + col], med: +med.toFixed(4), p95: +p95.toFixed(4), max: +mx.toFixed(4), min: +mn.toFixed(4), gray: +gMed.toFixed(1) };
+      table.push(entry); byKey[key] = entry;
+      if (med > worstMed.y) worstMed = { y: entry.med, cell: key, max: entry.max };
+      if (p95 > worstP95.y) worstP95 = { y: entry.p95, cell: key, med: entry.med };
+      if (mx > worstMax.y) worstMax = { y: entry.max, cell: key, med: entry.med };
+      if (med < minMed.y) minMed = { y: entry.med, cell: key };
+    }
+    return { worstMed, worstP95, worstMax, minMed, byKey, table };
+  }
+  function samplePoolDepth(now, minDiff = 0.0002) {
+    const s = sampleCells(now, { filter: () => true });
+    let minDelta = 1, maxCenter = 0, poolsOk = 0;
+    const pools = [];
+    for (let pr = 0; pr < 3; pr++) for (let pc = 0; pc < 3; pc++) {
+      const cen = s.byKey[(pr * 3 + 1) + ',' + (pc * 3 + 1)].med;
+      const rim = (s.byKey[(pr * 3) + ',' + (pc * 3)].med + s.byKey[(pr * 3) + ',' + (pc * 3 + 2)].med +
+        s.byKey[(pr * 3 + 2) + ',' + (pc * 3)].med + s.byKey[(pr * 3 + 2) + ',' + (pc * 3 + 2)].med) / 4;
+      const d = cen - rim;
+      if (d > minDiff) poolsOk++;
+      if (d < minDelta) minDelta = d;
+      if (cen > maxCenter) maxCenter = cen;
+      pools.push({ pr, pc, cen: +cen.toFixed(4), rim: +rim.toFixed(4), delta: +d.toFixed(4) });
+    }
+    return { poolsOk, minDelta: +minDelta.toFixed(4), maxCenter: +maxCenter.toFixed(4), worstMax: s.worstMax, pools };
+  }
+  function checkPressureBoard(now) {
+    const bLoss = new Array(81).fill(0);
+    for (let i = 0; i < 81; i++) bLoss[i] = ((Math.floor(i / 9) + (i % 9)) % 2 === 0) ? (1 + (i % 6)) : 0;
+    S.board = bLoss; S.heat = 3; S.era = 2; S.score = 480;
+    FX.length = 0; WATER.clear(); boardKey = ''; dirty = true; draw(now);
+    const s = sampleCells(now, { filter: () => true });
+    let correct = 0, minOccY = 1, maxOpenY = 0, minOccGray = 255, maxOpenGray = 0;
+    for (const e of s.table) {
+      if (e.occ) {
+        if (e.med > 0.07) correct++;
+        if (e.med < minOccY) minOccY = e.med;
+        if (e.gray < minOccGray) minOccGray = e.gray;
+      } else {
+        if (e.med < 0.07) correct++;
+        if (e.med > maxOpenY) maxOpenY = e.med;
+        if (e.gray > maxOpenGray) maxOpenGray = e.gray;
+      }
+    }
+    return { correct, total: s.table.length, minOccY: +minOccY.toFixed(4), maxOpenY: +maxOpenY.toFixed(4), minOccGray: +minOccGray.toFixed(1), maxOpenGray: +maxOpenGray.toFixed(1) };
+  }
+  function checkWetContact(now) {
+    const b = LAY.board, c = b.cell;
+    const grab = (x, y, w, h) => new Uint8ClampedArray(ctx.getImageData(Math.round(x * DPR), Math.round(y * DPR), Math.max(1, Math.round(w * DPR)), Math.max(1, Math.round(h * DPR))).data);
+    const meanD = (a, d) => { let s = 0, n = a.length / 4; for (let i = 0; i < a.length; i += 4) s += (Math.abs(a[i] - d[i]) + Math.abs(a[i + 1] - d[i + 1]) + Math.abs(a[i + 2] - d[i + 2]) + Math.abs(a[i + 3] - d[i + 3])) / 4; return +(s / n).toFixed(2); };
+    const maxD = (a, d) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - d[i])); return m; };
+    S.board = new Array(81).fill(0); S.heat = 0; S.era = 0; FX.length = 0; WATER.clear(); boardKey = '';
+    drawPreFace(now);
+    const topEmpty = grab(b.gx + 4.15 * c, b.gy + 3.86 * c, c * 0.70, c * 0.12);
+    const leftEmpty = grab(b.gx + 3.86 * c, b.gy + 4.15 * c, c * 0.12, c * 0.70);
+    const rightEmpty = grab(b.gx + 5.02 * c, b.gy + 4.15 * c, c * 0.12, c * 0.70);
+    const rimEmpty = grab(b.gx + 9 * c + 2, b.gy + 8.3 * c, 4, c * 0.4);
+    S.board[4 * 9 + 4] = 5;
+    drawPreFace(now);
+    const topExp = grab(b.gx + 4.15 * c, b.gy + 3.86 * c, c * 0.70, c * 0.12);
+    const leftExp = grab(b.gx + 3.86 * c, b.gy + 4.15 * c, c * 0.12, c * 0.70);
+    const rightExp = grab(b.gx + 5.02 * c, b.gy + 4.15 * c, c * 0.12, c * 0.70);
+    // Add adjacent neighbor at (4,5) -> shared seam between (4,4) and (4,5) must have ZERO wet contact drawn on it
+    S.board[4 * 9 + 5] = 3; S.board[80] = 5;
+    drawPreFace(now);
+    const seamShared = grab(b.gx + 5.02 * c, b.gy + 4.15 * c, c * 0.12, c * 0.70);
+    const rimOcc = grab(b.gx + 9 * c + 2, b.gy + 8.3 * c, 4, c * 0.4);
+    // Remove (4,5) & (8,8) -> exposed right waterline restores identically
+    S.board[4 * 9 + 5] = 0; S.board[80] = 0;
+    drawPreFace(now);
+    const rightRestored = grab(b.gx + 5.02 * c, b.gy + 4.15 * c, c * 0.12, c * 0.70);
+    return {
+      topExposedDiff: meanD(topEmpty, topExp),
+      leftExposedDiff: meanD(leftEmpty, leftExp),
+      rightExposedDiff: meanD(rightEmpty, rightExp),
+      sharedSeamVsEmpty: maxD(rightEmpty, seamShared),
+      rimBleed: maxD(rimEmpty, rimOcc),
+      restoreDiff: maxD(rightExp, rightRestored),
+    };
+  }
+`;
 
 async function clearBoard(t, rows, extra = {}) { // fill the given rows except column 8, then drop an i-piece down column 8
   await t.seed(9);
@@ -1121,7 +1312,7 @@ export const tests = [
       t.expect(wideHud.hudW <= 1180 && wideHud.hudCenterDelta <= 2, '1920x1080 #hud capped <=1180px and centered (' + wideHud.hudW + 'px)');
       t.expect(wideHud.undoSoundGap >= 6, 'Undo-to-Sound separation >= 6px (' + wideHud.undoSoundGap.toFixed(1) + 'px)');
       t.equal(wideHud.multHidden, false, 'heated wide HUD shows multiplier badge');
-      t.equal(wideHud.multText, '×4', 'Boiling HUD multiplier badge reads ×4');
+      t.equal(wideHud.multText, '×4.0', 'Boiling HUD multiplier badge reads ×4.0');
       t.expect(wideHud.slashOff !== 'none' && wideHud.slashOn === 'none', '#snd-slash toggles cleanly opposite #snd-wave');
 
       // 6. 320x568 :root.big (mandatory WF-6 regression): 0px horizontal overflow across ALL screens + ~1.18x canvas scaling + warning pill clearance on tall i5v.
@@ -1472,6 +1663,853 @@ export const tests = [
         t.expect(Math.abs(mob.crop[0] - 0.55) <= 0.02 && Math.abs(mob.crop[1] - 0.42) <= 0.02, 'portrait Title crop tuned to fx~0.55, fy~0.42: ' + JSON.stringify(mob.crop));
         t.expect(mob.centerDelta <= 4, 'portrait Title brand stays centered (delta ' + mob.centerDelta.toFixed(1) + 'px)');
       }
+    },
+  },
+  {
+    name: 'W3-S2-01 moving crossing wakes, hot + simultaneous pool, soft ceiling & 7-era pre-face ceiling (?gl=force)',
+    url: 'index.html?gl=force',
+    async run(t) {
+      const origVp = await setB16Viewport(t);
+      try {
+        await t.game('act', 'loadAllArt');
+        await t.page.waitForFunction(() => window.__game.isIdle(), null, { timeout: 15000 });
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.seed(321);
+        await t.game('newGame', { mode: 'classic', seed: 321 });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+
+        const res = await t.page.evaluate((helpersSrc) => {
+          eval(helpersSrc);
+          const b = LAY.board;
+          // 1. Recreate exact 480-point crossing (row 0 cols 1..8 + col 0 rows 1..8) -> drops o1 at (0,0) -> Roaring 1,318, 14 groups, heat 5.
+          const crossBoard = new Array(81).fill(0);
+          const seq = [0, 2, 3, 4, 5, 6, 1, 2, 3];
+          for (let c = 1; c < 9; c++) crossBoard[c] = seq[c];
+          for (let r = 1; r < 9; r++) crossBoard[r * 9] = seq[r];
+          window.__game.newGame({ mode: 'classic', seed: 321 });
+          window.__game.setState({ board: crossBoard, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 480, heat: 3, groups: 12, placed: 40, undoLeft: 1, era: 2 });
+          FX.length = 0; WATER.clear();
+
+          // Still baseline at exact post-crossing state (Roaring, heat 5, empty board, 0 ripples)
+          S.board = new Array(81).fill(0); S.heat = 5; S.era = 3; S.score = 1318;
+          const tIdle = performance.now();
+          UI.fxFrozen = tIdle;
+          drawPreFace(tIdle);
+          const stillBase = sampleCells(tIdle, { filter: (r, col) => r >= 1 && col >= 1 });
+          UI.fxFrozen = null;
+
+          // Now run REAL crossing move WITHOUT calling WATER.clear()!
+          window.__game.setState({ board: crossBoard, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 480, heat: 3, groups: 12, placed: 40, undoLeft: 1, era: 2 });
+          FX.length = 0; WATER.clear();
+          const dropRes = window.__game.act('place', 0, 0, 0);
+          const settled = {
+            score: S.score, groups: S.groups, heat: S.heat, era: eraId(),
+            emptyCount: S.board.filter(v => v === 0).length,
+            tray: S.tray.map(x => x ? x.id : null),
+            ripples: WATER.ripples.length,
+            arms: {
+              beams: FX.filter(f => f.type === 'beam').map(f => f.g.type + ':' + f.g.i),
+              ripples: FX.filter(f => f.type === 'ripple').map(f => f.g.type + ':' + f.g.i),
+            },
+          };
+          const r0 = WATER.ripples[0] ? WATER.ripples[0].t0 : performance.now();
+          const timeline = [];
+          let peakPreMed = 0, peakPreMax = 0, peakCompMed = 0;
+          let maxCrestLift = 0, maxTroughDip = 0;
+          let earlyInnerLift = 0, laterOuterLift = 0;
+          const untouched = (r, col) => r >= 1 && col >= 1;
+          for (const dt of [0, 25, 45, 75, 110, 145, 180, 220, 320, 500, 750]) {
+            const ts = r0 + dt;
+            UI.fxFrozen = ts;
+            drawPreFace(ts);
+            const pre = sampleCells(ts, { filter: untouched });
+            // Full composite masking out only floating text/particles while keeping water + board + pre-face + active beams/ripples/flash
+            const savedFx = FX.slice();
+            for (let fi = FX.length - 1; fi >= 0; fi--) {
+              if (FX[fi].type === 'popup' || FX[fi].type === 'banner' || FX[fi].type === 'drop' || FX[fi].type === 'shard' || FX[fi].type === 'steam') FX.splice(fi, 1);
+            }
+            dirty = true; draw(ts);
+            const comp = sampleCells(ts, { filter: untouched, compensateShake: true });
+            FX.length = 0; FX.push(...savedFx);
+
+            if (pre.worstMed.y > peakPreMed) peakPreMed = pre.worstMed.y;
+            if (pre.worstMax.y > peakPreMax) peakPreMax = pre.worstMax.y;
+            if (comp.worstMed.y > peakCompMed) peakCompMed = comp.worstMed.y;
+            for (const e of pre.table) {
+              const base = stillBase.byKey[e.r + ',' + e.c].med;
+              const diff = e.med - base;
+              if (diff > maxCrestLift) maxCrestLift = diff;
+              if (base - e.med > maxTroughDip) maxTroughDip = base - e.med;
+              if (dt >= 25 && dt <= 60 && e.r <= 2 && e.c <= 5 && diff > earlyInnerLift) earlyInnerLift = diff;
+              if (dt >= 145 && dt <= 240 && (e.r >= 3 || e.c >= 5) && diff > laterOuterLift) laterOuterLift = diff;
+            }
+            timeline.push({
+              dt,
+              preWorstMed: pre.worstMed,
+              preWorstMax: pre.worstMax,
+              compWorstMed: comp.worstMed,
+              c14: pre.byKey['1,4'],
+              c41: pre.byKey['4,1'],
+              c13: pre.byKey['1,3'],
+              c31: pre.byKey['3,1'],
+            });
+          }
+
+          // 2. Hot (heat=12) + simultaneous pool (row 0 + col 0 + box 0 -> G=3)
+          const poolBoard = crossBoard.slice();
+          for (let r = 1; r <= 2; r++) for (let c = 1; c <= 2; c++) poolBoard[r * 9 + c] = 1 + ((r + c) % 6);
+          UI.fxFrozen = null;
+          window.__game.setState({ board: poolBoard, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 1200, heat: 12, groups: 12, placed: 40, undoLeft: 1, era: 3 });
+          FX.length = 0; WATER.clear();
+          const hotPoolDrop = window.__game.act('place', 0, 0, 0);
+          const hpR0 = WATER.ripples[0] ? WATER.ripples[0].t0 : performance.now();
+          let hotPoolPeakMed = 0, hotPoolPeakMax = 0;
+          const hotPoolUntouched = (r, col) => r >= 1 && col >= 1 && !(r <= 2 && col <= 2);
+          for (const dt of [25, 55, 95, 140, 190, 260]) {
+            const ts = hpR0 + dt;
+            UI.fxFrozen = ts;
+            drawPreFace(ts);
+            const pre = sampleCells(ts, { filter: hotPoolUntouched });
+            if (pre.worstMed.y > hotPoolPeakMed) hotPoolPeakMed = pre.worstMed.y;
+            if (pre.worstMax.y > hotPoolPeakMax) hotPoolPeakMax = pre.worstMax.y;
+          }
+
+          // 3. Soft-ceiling monotonicity + radial headroom + symmetric ds*ds wave check at heat=12
+          S.board = new Array(81).fill(0); S.heat = 12; S.era = 0; S.score = 0; FX.length = 0; boardKey = '';
+          const tSoft = Math.PI * 0.5 * 220; // peak bead glow
+          UI.fxFrozen = tSoft;
+          const sampleSingleCrest = (count, strength) => {
+            WATER.clear();
+            // Aim peak sin(df*52)=1 at (4,4) center [0.5, 0.5]: age=0.05s -> front=0.090, df=pi/104=0.0302 -> dist=0.1202
+            for (let k = 0; k < count; k++) WATER.ripples.push({ x: 0.5 - 0.1202, y: 0.5, t0: tSoft - 50, s: strength });
+            drawPreFace(tSoft);
+            return sampleCells(tSoft, { filter: (r, col) => r === 4 && col === 4 }).byKey['4,4'];
+          };
+          const soft1 = sampleSingleCrest(1, 0.75);
+          const soft2 = sampleSingleCrest(2, 1.0);
+          const soft6 = sampleSingleCrest(6, 1.0);
+          // Check both sides of wave front (df < 0 trailing crest/trough and df > 0 leading crest/trough) differ from idle (ds*ds symmetric)
+          WATER.clear();
+          WATER.ripples.push({ x: 0.5, y: 0.5, t0: tSoft - 150, s: 1.0 });
+          drawPreFace(tSoft);
+          const symWake = sampleCells(tSoft, { filter: () => true });
+          WATER.clear();
+          drawPreFace(tSoft);
+          const symIdle = sampleCells(tSoft, { filter: () => true });
+          let innerSideDiff = 0, outerSideDiff = 0;
+          for (const e of symWake.table) {
+            const dist = Math.hypot((e.c + 0.5) / 9 - 0.5, (e.r + 0.5) / 9 - 0.5);
+            const d = Math.abs(e.med - symIdle.byKey[e.r + ',' + e.c].med);
+            if (dist < 0.24 && d > innerSideDiff) innerSideDiff = d;
+            if (dist > 0.25 && dist < 0.42 && d > outerSideDiff) outerSideDiff = d;
+          }
+
+          // 4. All 7 eras x heat [0, 5, 12] with 6 stacked overlapping wakes (including corner crests) across Full, Lite (WATER.still), and Reduced (WATER.still)
+          const eraLimits = {};
+          let worst7EraMed = 0, worst7EraMax = 0, worst7EraWhere = '';
+          let worstStillMed = 0, worstStillMax = 0;
+          for (let ei = 0; ei < ERAS.length; ei++) {
+            const eid = ERAS[ei].id;
+            eraLimits[eid] = {};
+            for (const heat of [0, 5, 12]) {
+              S.board = new Array(81).fill(0); S.heat = heat; S.era = ei; S.score = ERAS[ei].at; FX.length = 0; boardKey = '';
+              const hk = Math.max(0, (heat - 5) / 7);
+              const tPeak = heat >= 6 ? Math.PI * 0.5 * (420 - 200 * hk) : tSoft;
+              UI.fxFrozen = tPeak;
+              WATER.clear();
+              for (let k = 0; k < 3; k++) WATER.ripples.push({ x: 0.944 - 0.1202, y: 0.944, t0: tPeak - 50, s: 1.0 });
+              for (let k = 0; k < 3; k++) WATER.ripples.push({ x: 0.5 - 0.1202, y: 0.5, t0: tPeak - 50, s: 1.0 });
+              drawPreFace(tPeak);
+              const s = sampleCells(tPeak, { filter: () => true });
+              eraLimits[eid]['h' + heat] = { med: s.worstMed.y, max: s.worstMax.y, cell: s.worstMax.cell };
+              if (s.worstMed.y > worst7EraMed) worst7EraMed = s.worstMed.y;
+              if (s.worstMax.y > worst7EraMax) { worst7EraMax = s.worstMax.y; worst7EraWhere = `${eid}:h${heat}@(${s.worstMax.cell})`; }
+            }
+          }
+          for (const m of ['lite', 'reduced']) {
+            if (m === 'lite') { setSetting('effects', 'lite'); setSetting('motion', 'full'); }
+            else { setSetting('effects', 'full'); setSetting('motion', 'reduced'); }
+            WATER.refresh();
+            for (let ei = 0; ei < ERAS.length; ei++) {
+              S.board = new Array(81).fill(0); S.heat = 12; S.era = ei; S.score = ERAS[ei].at; FX.length = 0; WATER.clear(); boardKey = '';
+              const tPeak = Math.PI * 0.5 * 220;
+              UI.fxFrozen = tPeak;
+              drawPreFace(tPeak);
+              const s = sampleCells(tPeak, { filter: () => true });
+              if (s.worstMed.y > worstStillMed) worstStillMed = s.worstMed.y;
+              if (s.worstMax.y > worstStillMax) worstStillMax = s.worstMax.y;
+            }
+          }
+          setSetting('effects', 'full'); setSetting('motion', 'full'); WATER.refresh(); UI.fxFrozen = null;
+
+          return {
+            vp: { vw: VW, vh: VH, dpr: DPR, cell: +b.cell.toFixed(2), waterOn: WATER.on, gl: !!WATER.gl },
+            dropG: dropRes.G,
+            settled,
+            peakPreMed: +peakPreMed.toFixed(4),
+            peakPreMax: +peakPreMax.toFixed(4),
+            peakCompMed: +peakCompMed.toFixed(4),
+            maxCrestLift: +maxCrestLift.toFixed(4),
+            maxTroughDip: +maxTroughDip.toFixed(4),
+            earlyInnerLift: +earlyInnerLift.toFixed(4),
+            laterOuterLift: +laterOuterLift.toFixed(4),
+            hotPoolG: hotPoolDrop.G,
+            hotPoolPeakMed: +hotPoolPeakMed.toFixed(4),
+            hotPoolPeakMax: +hotPoolPeakMax.toFixed(4),
+            soft1, soft2, soft6,
+            innerSideDiff: +innerSideDiff.toFixed(4),
+            outerSideDiff: +outerSideDiff.toFixed(4),
+            worst7EraMed: +worst7EraMed.toFixed(4),
+            worst7EraMax: +worst7EraMax.toFixed(4),
+            worst7EraWhere,
+            worstStillMed: +worstStillMed.toFixed(4),
+            worstStillMax: +worstStillMax.toFixed(4),
+            timeline,
+            eraLimits,
+          };
+        }, B16_WATER_HELPERS);
+
+        // Capture visual frames of crossing crest (45ms) and settled state on the real board
+        await t.page.evaluate(() => {
+          const crossBoard = new Array(81).fill(0);
+          const seq = [0, 2, 3, 4, 5, 6, 1, 2, 3];
+          for (let c = 1; c < 9; c++) crossBoard[c] = seq[c];
+          for (let r = 1; r < 9; r++) crossBoard[r * 9] = seq[r];
+          window.__game.setState({ board: crossBoard, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 480, heat: 3, groups: 12, placed: 40, undoLeft: 1, era: 2 });
+          FX.length = 0; WATER.clear();
+          window.__game.act('place', 0, 0, 0);
+          const r0 = WATER.ripples[0] ? WATER.ripples[0].t0 : performance.now();
+          UI.fxFrozen = r0 + 45; dirty = true; WATER.last = 0; draw(UI.fxFrozen);
+        });
+        await saveB16Shot(t, 'w3-s2-01-crossing-crest');
+        await t.page.evaluate(() => { UI.fxFrozen = null; FX.length = 0; WATER.clear(); dirty = true; draw(performance.now()); });
+        await saveB16Shot(t, 'w3-s2-01-crossing-settled');
+
+        saveB16Trace(`w3-s2-01-live-wakes-${t.viewport}`, res);
+        t.log(`${t.viewport}: peakPreMed=${res.peakPreMed} peakPreMax=${res.peakPreMax} compMed=${res.peakCompMed} crestLift=${res.maxCrestLift} troughDip=${res.maxTroughDip} hotPoolMax=${res.hotPoolPeakMax} soft=${res.soft1.max}/${res.soft2.max}/${res.soft6.max} 7eraMax=${res.worst7EraMax}@${res.worst7EraWhere}`);
+
+        t.equal(res.settled.score, 1318, 'crossing settles at 1,318 points');
+        t.equal(res.settled.groups, 14, 'crossing settles at 14 groups');
+        t.equal(res.settled.heat, 5, 'crossing settles at heat 5');
+        t.equal(res.settled.era, 'roaring', 'crossing reaches Roaring Spa Town');
+        t.equal(res.settled.emptyCount, 81, 'crossing leaves empty 81-cell board');
+        t.equal(res.settled.arms.beams.sort(), ['col:0', 'row:0'], 'both row-0 and col-0 release arms spawn beams');
+        t.equal(res.settled.arms.ripples.sort(), ['col:0', 'row:0'], 'both row-0 and col-0 release arms spawn ripples');
+        t.expect(res.settled.ripples >= 2, 'live crossing spawns active WebGL ripples without WATER.clear()');
+        t.expect(res.peakPreMed <= 0.11 && res.peakPreMax <= 0.11, `crossing untouched open water centers stay <= 0.11 Y (med=${res.peakPreMed}, max=${res.peakPreMax})`);
+        t.expect(res.peakCompMed <= 0.11, `crossing shake-compensated composite untouched centers stay <= 0.11 Y (${res.peakCompMed})`);
+        t.expect(res.maxCrestLift >= 0.008 && res.maxTroughDip >= 0.004, `moving wake keeps both bright crest and dark trough vs still board (lift=${res.maxCrestLift}, dip=${res.maxTroughDip})`);
+        t.expect(res.earlyInnerLift >= 0.006 && res.laterOuterLift >= 0.004, `widening wake propagates outward from inner (25-60ms=${res.earlyInnerLift}) to outer (145-240ms=${res.laterOuterLift})`);
+        t.equal(res.hotPoolG, 3, 'hot simultaneous crossing + pool clears 3 groups');
+        t.expect(res.hotPoolPeakMed <= 0.11 && res.hotPoolPeakMax <= 0.11, `hot + simultaneous pool untouched centers stay <= 0.11 Y (med=${res.hotPoolPeakMed}, max=${res.hotPoolPeakMax})`);
+        t.expect(res.soft6.max <= 0.11 && res.soft2.max <= 0.11, `soft ceiling keeps 2-wake (${res.soft2.max}) & 6-wake (${res.soft6.max}) crests <= 0.11 Y at heat=12`);
+        t.expect(res.soft6.max > res.soft2.max + 0.0005 && res.soft2.max > res.soft1.max + 0.0005, `soft ceiling smoothly compresses 1<2<6 wakes without hard flat-top clipping (${res.soft1.max} < ${res.soft2.max} < ${res.soft6.max})`);
+        t.expect(res.innerSideDiff >= 0.003 && res.outerSideDiff >= 0.003, `symmetric ds*ds wake envelope renders both sides of front (inner=${res.innerSideDiff}, outer=${res.outerSideDiff})`);
+        t.expect(res.worst7EraMed <= 0.11 && res.worst7EraMax <= 0.11, `all 7 eras x heat 0/5/12 x 6 stacked wakes stay <= 0.11 Y (${res.worst7EraMax} @ ${res.worst7EraWhere})`);
+        t.expect(res.worstStillMed <= 0.11 && res.worstStillMax <= 0.11, `Lite & reduced cached WATER.still across all 7 eras stay <= 0.11 Y (med=${res.worstStillMed}, max=${res.worstStillMax})`);
+      } finally {
+        await restoreB16Viewport(t, origVp);
+      }
+    },
+  },
+  {
+    name: 'W3-S2-01 quiet paths (full, reduced, Lite), decision aim+cancel (1,117), exposed wet contact & 81-cell pressure cut 0.07 (?gl=force)',
+    url: 'index.html?gl=force',
+    async run(t) {
+      const origVp = await setB16Viewport(t);
+      try {
+        await t.game('act', 'loadAllArt');
+        await t.page.waitForFunction(() => window.__game.isIdle(), null, { timeout: 15000 });
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.seed(321);
+        await t.game('newGame', { mode: 'classic', seed: 321 });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+
+        const res = await t.page.evaluate((helpersSrc) => {
+          eval(helpersSrc);
+          const b = LAY.board, c = b.cell;
+          const grabRect = (x, y, w, h) => new Uint8ClampedArray(ctx.getImageData(Math.round(x * DPR), Math.round(y * DPR), Math.max(1, Math.round(w * DPR)), Math.max(1, Math.round(h * DPR))).data);
+          const meanD = (a, d) => { let s = 0, n = a.length / 4; for (let i = 0; i < a.length; i += 4) s += (Math.abs(a[i] - d[i]) + Math.abs(a[i + 1] - d[i + 1]) + Math.abs(a[i + 2] - d[i + 2])) / 3; return +(s / n).toFixed(2); };
+
+          const runDecisionMode = (modeName) => {
+            if (modeName === 'full') { setSetting('effects', 'full'); setSetting('motion', 'full'); }
+            else if (modeName === 'lite') { setSetting('effects', 'lite'); setSetting('motion', 'full'); }
+            else { setSetting('effects', 'full'); setSetting('motion', 'reduced'); }
+            WATER.refresh(); boardKey = '';
+
+            // 1. Decision single-row clear at heat 3: 480 -> 1,117, groups 12 -> 13, heat 3 -> 4
+            const decBoard = new Array(81).fill(0);
+            const r0Cols = [1, 2, 3, 4, 5, 6, 1, 2];
+            for (let col = 0; col < 8; col++) decBoard[col] = r0Cols[col];
+            window.__game.setState({ board: decBoard, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 480, heat: 3, groups: 12, placed: 40, undoLeft: 1, era: 2 });
+            FX.length = 0; WATER.clear();
+            const dRes = window.__game.act('place', 0, 0, 8);
+            const flash = FX.find(f => f.type === 'flash');
+            const ageMs = modeName === 'reduced' ? 80 : 150;
+            const ts = (flash ? flash.t0 : performance.now()) + ageMs;
+            UI.fxFrozen = ts; dirty = true; draw(ts);
+            const beforeAim = grabRect(b.gx + 1.15 * c, b.gy + 0.15 * c, c * 1.7, c * 0.7);
+            // Aim domino i2h (slot 2) at (0,1) over cleared row 0
+            UI.sel = 2; UI.cur = { r: 0, c: 1 }; UI.ghost = ghostAt(2, 0, 1);
+            dirty = true; draw(ts);
+            const ghostValid = !!(UI.ghost && UI.ghost.valid && UI.ghost.r === 0 && UI.ghost.c === 1);
+            const duringAim = grabRect(b.gx + 1.15 * c, b.gy + 0.15 * c, c * 1.7, c * 0.7);
+            const aimVisDiff = meanD(beforeAim, duringAim);
+            // Cancel aim -> leaves 1,117 points, 41 placements, empty board
+            UI.sel = -1; UI.ghost = null; dirty = true; draw(ts);
+            const afterCancel = { score: S.score, groups: S.groups, heat: S.heat, placed: S.placed, empty: S.board.every(v => v === 0), ripples: WATER.ripples.length };
+            UI.fxFrozen = null;
+
+            // 2. Empty-board control: 9 countable pools (cool radial depth & Boiling interior <= 0.11)
+            S.board = new Array(81).fill(0); S.heat = 0; S.era = 0; S.score = 0; FX.length = 0; WATER.clear(); boardKey = '';
+            const tB = performance.now();
+            UI.fxFrozen = tB; drawPreFace(tB);
+            const poolsCool = samplePoolDepth(tB, 0.004);
+            S.heat = 12; S.era = 3; S.score = 1200; boardKey = ''; drawPreFace(tB);
+            const pools = samplePoolDepth(tB, 0.0002);
+            UI.fxFrozen = null;
+
+            // 3. Exposed wet contact (zero shared seam, zero rim bleed) + 81-cell pressure board at cut 0.07
+            const contact = checkWetContact(tB);
+            const pressure = checkPressureBoard(tB);
+
+            return {
+              mode: modeName,
+              waterOn: WATER.on,
+              gl: !!WATER.gl,
+              clearG: dRes.G,
+              ghostValid,
+              aimVisDiff,
+              afterCancel,
+              poolsCool: { poolsOk: poolsCool.poolsOk, minDelta: poolsCool.minDelta, worstMax: poolsCool.worstMax },
+              pools: { poolsOk: pools.poolsOk, minDelta: pools.minDelta, worstMax: pools.worstMax },
+              contact,
+              pressure,
+            };
+          };
+
+          const full = runDecisionMode('full');
+          const lite = runDecisionMode('lite');
+          const reduced = runDecisionMode('reduced');
+          setSetting('effects', 'full'); setSetting('motion', 'reduced'); WATER.refresh();
+          window.__game.act('hideToast');
+          S.board = new Array(81).fill(0); S.heat = 12; S.era = 3; FX.length = 0; WATER.clear();
+          UI.scoreAnim = null; UI.heatAnim = null; UI.heatPulseAt = 0; UI.sel = -1; UI.ghost = null;
+          dirty = true; draw(performance.now()); dirty = false;
+          return { full, lite, reduced };
+        }, B16_WATER_HELPERS);
+
+        // Verify zero live ripple loop / zero idle draws in reduced motion over 6 waited frames
+        await t.page.waitForFunction(() => window.__game.isIdle(), null, { timeout: 5000 });
+        await t.waitFrames(3);
+        const idleBefore = await t.page.evaluate(() => ({ draws: PERF.draws, waterDraws: PERF.waterDraws, waterOn: WATER.on, ripples: WATER.ripples.length, needs: needsAnim() }));
+        await t.waitFrames(6);
+        const idleAfter = await t.page.evaluate(() => ({ draws: PERF.draws, waterDraws: PERF.waterDraws, waterOn: WATER.on, ripples: WATER.ripples.length, needs: needsAnim() }));
+
+        // Capture visual frames for decision aim, Lite still, and quiet pressure board
+        await t.page.evaluate(() => {
+          setSetting('effects', 'full'); setSetting('motion', 'full'); WATER.refresh();
+          const decBoard = new Array(81).fill(0);
+          for (let col = 0; col < 8; col++) decBoard[col] = 1 + (col % 6);
+          window.__game.setState({ board: decBoard, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 480, heat: 3, groups: 12, placed: 40, undoLeft: 1, era: 2 });
+          FX.length = 0; WATER.clear();
+          window.__game.act('place', 0, 0, 8);
+          const flash = FX.find(f => f.type === 'flash');
+          UI.fxFrozen = (flash ? flash.t0 : performance.now()) + 150;
+          UI.sel = 2; UI.cur = { r: 0, c: 1 }; UI.ghost = ghostAt(2, 0, 1);
+          dirty = true; draw(UI.fxFrozen);
+        });
+        await saveB16Shot(t, 'w3-s2-01-decision-aim');
+        await t.page.evaluate(() => {
+          UI.fxFrozen = null; UI.sel = -1; UI.ghost = null;
+          const bLoss = new Array(81).fill(0);
+          for (let i = 0; i < 81; i++) bLoss[i] = ((Math.floor(i / 9) + (i % 9)) % 2 === 0) ? (1 + (i % 6)) : 0;
+          window.__game.setState({ board: bLoss, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 480, heat: 3, groups: 12, placed: 40, undoLeft: 1, era: 2 });
+          FX.length = 0; WATER.clear(); dirty = true; draw(performance.now());
+        });
+        await saveB16Shot(t, 'w3-s2-01-pressure-board');
+        await t.page.evaluate(() => {
+          setSetting('effects', 'lite'); WATER.refresh();
+          S.board = new Array(81).fill(0); S.heat = 12; S.era = 3; boardKey = ''; dirty = true; draw(performance.now());
+        });
+        await saveB16Shot(t, 'w3-s2-01-lite-still');
+        await t.page.evaluate(() => { setSetting('effects', 'full'); setSetting('motion', 'full'); WATER.refresh(); });
+
+        const trace = { ...res, reducedIdle: { before: idleBefore, after: idleAfter, dDraws: idleAfter.draws - idleBefore.draws, dWater: idleAfter.waterDraws - idleBefore.waterDraws } };
+        saveB16Trace(`w3-s2-01-quiet-paths-${t.viewport}`, trace);
+        t.log(`${t.viewport}: full=${res.full.pressure.correct}/81 lite=${res.lite.pressure.correct}/81 red=${res.reduced.pressure.correct}/81 redIdle=${trace.reducedIdle.dDraws}/${trace.reducedIdle.dWater}`);
+
+        for (const m of [res.full, res.lite, res.reduced]) {
+          t.equal(m.clearG, 1, `${m.mode}: decision row-0 clears 1 group`);
+          t.equal(m.ghostValid, true, `${m.mode}: domino aim at (0,1) over cleared row stays valid`);
+          t.expect(m.aimVisDiff >= 6, `${m.mode}: valid aim ghost is visibly distinct over cleared water (${m.aimVisDiff})`);
+          t.equal(m.afterCancel.score, 1117, `${m.mode}: cancelling aim leaves 1,117 points`);
+          t.equal(m.afterCancel.groups, 13, `${m.mode}: cancelling aim leaves 13 groups`);
+          t.equal(m.afterCancel.heat, 4, `${m.mode}: cancelling aim leaves heat 4`);
+          t.equal(m.afterCancel.empty, true, `${m.mode}: cancelling aim leaves empty board`);
+          t.equal(m.poolsCool.poolsOk, 9, `${m.mode}: cool board retains readable radial depth across all 9 pools (minDelta=${m.poolsCool.minDelta})`);
+          t.equal(m.pools.poolsOk, 9, `${m.mode}: boiling board retains 9 countable pools with center>rim (minDelta=${m.pools.minDelta})`);
+          t.expect(m.pools.worstMax.y <= 0.11, `${m.mode}: boiling empty board interior water <= 0.11 Y (${m.pools.worstMax.y})`);
+          t.expect(m.contact.topExposedDiff >= 4 && m.contact.rightExposedDiff >= 4, `${m.mode}: exposed edges have wet contact shading`);
+          t.equal(m.contact.sharedSeamVsEmpty, 0, `${m.mode}: adjacent solids have zero luminous wet seam between them`);
+          t.equal(m.contact.rimBleed, 0, `${m.mode}: wet contact has zero bleed past outer brass rim`);
+          t.equal(m.contact.restoreDiff, 0, `${m.mode}: removing neighbor restores exact exposed waterline`);
+          t.equal(m.pressure.correct, 81, `${m.mode}: pressure board classifies all 81/81 cells at cut 0.07 (minOcc=${m.pressure.minOccY}, maxOpen=${m.pressure.maxOpenY})`);
+          t.expect(m.pressure.maxOpenGray < m.pressure.minOccGray - 25, `${m.mode}: zero grayscale false occupancy (open=${m.pressure.maxOpenGray} < occ=${m.pressure.minOccGray})`);
+        }
+        t.equal([res.full.waterOn, res.full.gl], [true, true], 'full uses live WebGL water');
+        t.equal([res.lite.waterOn, res.lite.gl], [false, true], 'Lite uses cached shader still (gl=true, waterOn=false)');
+        t.equal([res.reduced.waterOn, res.reduced.gl], [false, true], 'reduced uses cached shader still (gl=true, waterOn=false)');
+        t.equal(res.reduced.afterCancel.ripples, 0, 'reduced motion spawns zero live ripples');
+        t.equal(trace.reducedIdle.dDraws, 0, 'reduced motion executes zero idle draws');
+        t.equal(trace.reducedIdle.dWater, 0, 'reduced motion executes zero WebGL water draws');
+      } finally {
+        await restoreB16Viewport(t, origVp);
+      }
+    },
+  },
+  {
+    name: 'W3-S2-01 forced ?gl=0 disabled-WebGL path: all 7 eras <= 0.11 extrema, 9-pool depth, decision aim+cancel, wet contact & 81-cell pressure cut 0.07',
+    url: 'index.html?gl=0',
+    async run(t) {
+      const origVp = await setB16Viewport(t);
+      try {
+        await t.game('act', 'loadAllArt');
+        await t.page.waitForFunction(() => window.__game.isIdle(), null, { timeout: 15000 });
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.seed(321);
+        await t.game('newGame', { mode: 'classic', seed: 321 });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+
+        const res = await t.page.evaluate((helpersSrc) => {
+          eval(helpersSrc);
+          const b = LAY.board, c = b.cell;
+          const grabRect = (x, y, w, h) => new Uint8ClampedArray(ctx.getImageData(Math.round(x * DPR), Math.round(y * DPR), Math.max(1, Math.round(w * DPR)), Math.max(1, Math.round(h * DPR))).data);
+          const meanD = (a, d) => { let s = 0, n = a.length / 4; for (let i = 0; i < a.length; i += 4) s += (Math.abs(a[i] - d[i]) + Math.abs(a[i + 1] - d[i + 1]) + Math.abs(a[i + 2] - d[i + 2])) / 3; return +(s / n).toFixed(2); };
+
+          // 1. All 7 eras x heat [0, 5, 12] across all 81 untreated open cells (medians AND pixel extrema <= 0.11!)
+          const eraLimits = {};
+          let worstMed = 0, worstMax = 0, worstWhere = '';
+          for (let ei = 0; ei < ERAS.length; ei++) {
+            const eid = ERAS[ei].id;
+            eraLimits[eid] = {};
+            for (const heat of [0, 5, 12]) {
+              S.board = new Array(81).fill(0); S.heat = heat; S.era = ei; S.score = ERAS[ei].at; FX.length = 0; boardKey = '';
+              const hk = Math.max(0, (heat - 5) / 7);
+              const tPeak = heat >= 6 ? Math.PI * 0.5 * (420 - 200 * hk) : performance.now();
+              UI.fxFrozen = tPeak;
+              drawPreFace(tPeak);
+              const s = sampleCells(tPeak, { filter: () => true });
+              eraLimits[eid]['h' + heat] = { med: s.worstMed.y, max: s.worstMax.y, cell: s.worstMax.cell };
+              if (s.worstMed.y > worstMed) worstMed = s.worstMed.y;
+              if (s.worstMax.y > worstMax) { worstMax = s.worstMax.y; worstWhere = `${eid}:h${heat}@(${s.worstMax.cell})`; }
+            }
+          }
+          // 2. Dark still 9-pool depth in ?gl=0 (cool Ancient AND Boiling Roaring)
+          S.board = new Array(81).fill(0); S.heat = 0; S.era = 0; boardKey = ''; drawPreFace(performance.now());
+          const poolsCool = samplePoolDepth(performance.now());
+          S.heat = 12; S.era = 3; boardKey = ''; drawPreFace(performance.now());
+          const poolsBoil = samplePoolDepth(performance.now());
+          UI.fxFrozen = null;
+
+          // 3. Decision row-0 clear + aim domino (0,1) + cancel leaves 1,117
+          const decBoard = new Array(81).fill(0);
+          for (let col = 0; col < 8; col++) decBoard[col] = 1 + (col % 6);
+          window.__game.setState({ board: decBoard, tray: [{ id: 'o1' }, { id: 'o4' }, { id: 'i2h' }], score: 480, heat: 3, groups: 12, placed: 40, undoLeft: 1, era: 2 });
+          FX.length = 0;
+          const dRes = window.__game.act('place', 0, 0, 8);
+          const flash = FX.find(f => f.type === 'flash');
+          const ts = (flash ? flash.t0 : performance.now()) + 150;
+          UI.fxFrozen = ts; dirty = true; draw(ts);
+          const beforeAim = grabRect(b.gx + 1.15 * c, b.gy + 0.15 * c, c * 1.7, c * 0.7);
+          UI.sel = 2; UI.cur = { r: 0, c: 1 }; UI.ghost = ghostAt(2, 0, 1);
+          dirty = true; draw(ts);
+          const ghostValid = !!(UI.ghost && UI.ghost.valid);
+          const aimVisDiff = meanD(beforeAim, grabRect(b.gx + 1.15 * c, b.gy + 0.15 * c, c * 1.7, c * 0.7));
+          UI.sel = -1; UI.ghost = null; UI.fxFrozen = null;
+          const decision = { clearG: dRes.G, score: S.score, groups: S.groups, heat: S.heat, ghostValid, aimVisDiff };
+
+          const contact = checkWetContact(performance.now());
+          const pressure = checkPressureBoard(performance.now());
+          return {
+            gl: !!WATER.gl, waterOn: WATER.on, waterDraws: PERF.waterDraws,
+            worstMed: +worstMed.toFixed(4), worstMax: +worstMax.toFixed(4), worstWhere,
+            poolsCool: { poolsOk: poolsCool.poolsOk, minDelta: poolsCool.minDelta, worstMax: poolsCool.worstMax },
+            poolsBoil: { poolsOk: poolsBoil.poolsOk, minDelta: poolsBoil.minDelta, worstMax: poolsBoil.worstMax },
+            decision,
+            contact,
+            pressure,
+            eraLimits,
+          };
+        }, B16_WATER_HELPERS);
+
+        await t.page.evaluate(() => { S.board = new Array(81).fill(0); S.heat = 0; S.era = 0; boardKey = ''; dirty = true; draw(performance.now()); });
+        await saveB16Shot(t, 'w3-s2-01-gl0-ancient');
+        await t.page.evaluate(() => {
+          const bLoss = new Array(81).fill(0);
+          for (let i = 0; i < 81; i++) bLoss[i] = ((Math.floor(i / 9) + (i % 9)) % 2 === 0) ? (1 + (i % 6)) : 0;
+          S.board = bLoss; S.heat = 3; S.era = 2; boardKey = ''; dirty = true; draw(performance.now());
+        });
+        await saveB16Shot(t, 'w3-s2-01-gl0-pressure');
+        saveB16Trace(`w3-s2-01-gl0-${t.viewport}`, res);
+        t.log(`${t.viewport} ?gl=0: worstMed=${res.worstMed} worstMax=${res.worstMax}@${res.worstWhere} pools=${res.poolsCool.poolsOk}/${res.poolsBoil.poolsOk} pressure=${res.pressure.correct}/81`);
+
+        t.equal([res.gl, res.waterOn, res.waterDraws], [false, false, 0], '?gl=0 runs with WebGL truly disabled (not WATER.still)');
+        t.expect(res.worstMed <= 0.11 && res.worstMax <= 0.11, `?gl=0 all 7 eras x heat 0/5/12 untreated open centers stay <= 0.11 Y (med=${res.worstMed}, max=${res.worstMax} @ ${res.worstWhere})`);
+        t.equal(res.poolsCool.poolsOk, 9, `?gl=0 cool Ancient retains dark still radial depth across all 9 pools (minDelta=${res.poolsCool.minDelta})`);
+        t.equal(res.poolsBoil.poolsOk, 9, `?gl=0 Boiling Roaring retains dark still radial depth across all 9 pools (minDelta=${res.poolsBoil.minDelta})`);
+        t.equal([res.decision.clearG, res.decision.score, res.decision.groups, res.decision.heat, res.decision.ghostValid], [1, 1117, 13, 4, true], '?gl=0 decision clear + domino aim + cancel preserves 1,117');
+        t.expect(res.decision.aimVisDiff >= 6, `?gl=0 valid aim ghost visible over cleared water (${res.decision.aimVisDiff})`);
+        t.expect(res.contact.topExposedDiff >= 4 && res.contact.rightExposedDiff >= 4, '?gl=0 exposed edges show static wet contact');
+        t.equal(res.contact.sharedSeamVsEmpty, 0, '?gl=0 adjacent solids have zero luminous wet seam');
+        t.equal(res.contact.rimBleed, 0, '?gl=0 wet contact has zero rim bleed');
+        t.equal(res.pressure.correct, 81, `?gl=0 pressure board retains all 81/81 classifications at 0.07 (minOcc=${res.pressure.minOccY}, maxOpen=${res.pressure.maxOpenY})`);
+        t.expect(res.pressure.maxOpenGray < res.pressure.minOccGray - 25, `?gl=0 zero grayscale false occupancy (open=${res.pressure.maxOpenGray} < occ=${res.pressure.minOccGray})`);
+      } finally {
+        await restoreB16Viewport(t, origVp);
+      }
+    },
+  },
+  {
+    name: 'W3-S2-01 procedural ?art=0&gl=0 path: all 7 eras <= 0.11 extrema, 9-pool depth, wet contact & 81-cell pressure cut 0.07',
+    url: 'index.html?art=0&gl=0',
+    async run(t) {
+      const origVp = await setB16Viewport(t);
+      try {
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.seed(321);
+        await t.game('newGame', { mode: 'classic', seed: 321 });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+
+        const res = await t.page.evaluate((helpersSrc) => {
+          eval(helpersSrc);
+          let worstMed = 0, worstMax = 0, worstWhere = '';
+          for (let ei = 0; ei < ERAS.length; ei++) {
+            for (const heat of [0, 5, 12]) {
+              S.board = new Array(81).fill(0); S.heat = heat; S.era = ei; S.score = ERAS[ei].at; FX.length = 0; boardKey = '';
+              const hk = Math.max(0, (heat - 5) / 7);
+              const tPeak = heat >= 6 ? Math.PI * 0.5 * (420 - 200 * hk) : performance.now();
+              UI.fxFrozen = tPeak;
+              drawPreFace(tPeak);
+              const s = sampleCells(tPeak, { filter: () => true });
+              if (s.worstMed.y > worstMed) worstMed = s.worstMed.y;
+              if (s.worstMax.y > worstMax) { worstMax = s.worstMax.y; worstWhere = `${ERAS[ei].id}:h${heat}@(${s.worstMax.cell})`; }
+            }
+          }
+          S.board = new Array(81).fill(0); S.heat = 0; S.era = 0; boardKey = ''; drawPreFace(performance.now());
+          const poolsCool = samplePoolDepth(performance.now());
+          UI.fxFrozen = null;
+          const contact = checkWetContact(performance.now());
+          const pressure = checkPressureBoard(performance.now());
+          return {
+            artOn: ART.on, gl: !!WATER.gl, waterOn: WATER.on,
+            worstMed: +worstMed.toFixed(4), worstMax: +worstMax.toFixed(4), worstWhere,
+            poolsOk: poolsCool.poolsOk, minDelta: poolsCool.minDelta,
+            contact, pressure,
+          };
+        }, B16_WATER_HELPERS);
+
+        await saveB16Shot(t, 'w3-s2-01-art0-gl0-pressure');
+        saveB16Trace(`w3-s2-01-art0-gl0-${t.viewport}`, res);
+        t.log(`${t.viewport} ?art=0&gl=0: worstMed=${res.worstMed} worstMax=${res.worstMax}@${res.worstWhere} pools=${res.poolsOk} pressure=${res.pressure.correct}/81`);
+
+        t.equal([res.artOn, res.gl, res.waterOn], [false, false, false], '?art=0&gl=0 uses procedural tiles and 2D water');
+        t.expect(res.worstMed <= 0.11 && res.worstMax <= 0.11, `?art=0&gl=0 all 7 eras x heat 0/5/12 untreated open centers stay <= 0.11 Y (med=${res.worstMed}, max=${res.worstMax} @ ${res.worstWhere})`);
+        t.equal(res.poolsOk, 9, `?art=0&gl=0 keeps 9 countable pools with radial depth (minDelta=${res.minDelta})`);
+        t.expect(res.contact.topExposedDiff >= 4 && res.contact.rightExposedDiff >= 4, '?art=0&gl=0 exposed edges show static wet contact');
+        t.equal(res.contact.sharedSeamVsEmpty, 0, '?art=0&gl=0 adjacent solids have zero luminous wet seam');
+        t.equal(res.contact.rimBleed, 0, '?art=0&gl=0 wet contact has zero rim bleed');
+        t.equal(res.pressure.correct, 81, `?art=0&gl=0 pressure board retains all 81/81 classifications at 0.07 (minOcc=${res.pressure.minOccY}, maxOpen=${res.pressure.maxOpenY})`);
+        t.expect(res.pressure.maxOpenGray < res.pressure.minOccGray - 12, `?art=0&gl=0 zero grayscale false occupancy (open=${res.pressure.maxOpenGray} < occ=${res.pressure.minOccGray})`);
+      } finally {
+        await restoreB16Viewport(t, origVp);
+      }
+    },
+  },
+  {
+    name: 'W3-S3-03 era_delayed_then_failed: Frontier delay holds Ancient, success swaps cleanly, failure settles to Frontier fallback & retires broken card action',
+    async run(t) {
+      const trace = { viewport: t.viewport, successRun: null, failedRun: null };
+      const cross150Setup = async () => {
+        await t.seed(11);
+        await t.game('act', 'setting', 'tipsSeen', true);
+        await t.game('newGame', { mode: 'classic' });
+        await t.game('act', 'hideToast');
+        await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-ancient'), null, { timeout: 10000 });
+        await t.waitFrames(2);
+        const b = EMPTY();
+        for (let c = 0; c < 8; c++) b[c] = 1 + (c % 6);
+        b[80] = 2; // keep 1 tile so score lands in Frontier (150..399), not Gilded Spa (>=400)
+        await t.game('setState', { board: b, tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], score: 145, era: 0, heat: 0 });
+        await t.game('act', 'hideToast');
+        await t.waitFrames(2);
+      };
+
+      const sampleMarginPatch = () => t.page.evaluate(() => {
+        if (dirty) { draw(performance.now()); dirty = false; }
+        const bgCtx = bgCache.getContext('2d');
+        const w = Math.max(8, Math.min(64, Math.floor(bgCache.width * 0.16)));
+        const h = Math.max(8, Math.min(64, Math.floor(bgCache.height * 0.16)));
+        const d = bgCtx.getImageData(4, Math.floor(bgCache.height * 0.35), w, h).data;
+        const out = [];
+        for (let i = 0; i < d.length; i += 16) out.push((d[i] + d[i + 1] + d[i + 2]) / 3);
+        return out;
+      });
+      const corr = (a, b) => {
+        const n = Math.min(a.length, b.length);
+        let ma = 0, mb = 0;
+        for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+        ma /= n; mb /= n;
+        let num = 0, da = 0, db = 0;
+        for (let i = 0; i < n; i++) { const xa = a[i] - ma, xb = b[i] - mb; num += xa * xb; da += xa * xa; db += xb * xb; }
+        return (da > 0 && db > 0) ? +(num / Math.sqrt(da * db)).toFixed(4) : 0;
+      };
+      const frontierMeta = await t.page.evaluate(() => ({ name: ERAS[1].name, cap: ERAS[1].cap }));
+
+      // --- Run A: Delayed Frontier response that SUCCEEDS ---
+      {
+        let releaseRoute = null;
+        let frontierReqs = 0;
+        const gate = new Promise(r => { releaseRoute = r; });
+        const handler = async route => {
+          frontierReqs++;
+          await gate;
+          await route.continue();
+        };
+        await t.page.route('**/assets/era-frontier.webp', handler);
+        try {
+          await cross150Setup();
+          const fb0 = (await t.game('act', 'art')).fallbackDraws;
+          const ancientPatch = await sampleMarginPatch();
+          const pr = await t.game('act', 'place', 0, 0, 8);
+          t.expect(pr.ok && pr.G === 1, 'Run A: placement crosses 150 into Frontier');
+          await t.page.waitForFunction(() => S.era === 1 && ART.loading > 0, null, { timeout: 5000 });
+          await t.waitFrames(2);
+          const pendingArt = await t.game('act', 'art');
+          const pendingPatch = await sampleMarginPatch();
+          releaseRoute();
+          await t.page.waitForFunction(() => ART.loading === 0 && artReady('era-frontier'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          const settledArt = await t.game('act', 'art');
+          const frontierPatch = await sampleMarginPatch();
+          await t.shot('w4-b03-frontier-ok');
+          // Continue to healthy later era (Gilded Spa)
+          await t.game('setState', { score: 450, era: 2 });
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-gilded-spa'), null, { timeout: 10000 });
+          const laterArt = await t.game('act', 'art');
+          const pendingCorr = corr(ancientPatch, pendingPatch);
+          const settledCorr = corr(ancientPatch, frontierPatch);
+          trace.successRun = { frontierReqs, fb0, pendingCorr, settledCorr, pendingArt, settledArt, laterArt };
+          t.expect(pendingCorr > 0.98, `Run A: delayed Frontier holds decoded Ancient Valley painting while pending (r=${pendingCorr})`);
+          t.equal(pendingArt.fallbackDraws - fb0, 0, 'Run A: zero procedural fallback flash during delayed load');
+          t.equal(settledArt.fallbackDraws - fb0, 0, 'Run A: zero procedural fallback flash after Frontier settles');
+          t.equal(settledArt.paintedEra, 'frontier', 'Run A: settled paintedEra === frontier');
+          t.equal(settledArt.paintedState, 'loaded', 'Run A: settled paintedState === loaded');
+          t.expect(settledCorr < 0.92, `Run A: Frontier painting replaced Ancient Valley on bgCache (r=${settledCorr})`);
+          t.expect(laterArt.residentBackdropCount <= 2, `Run A: <=2 resident backdrops on later era (${laterArt.residentBackdropCount})`);
+        } finally {
+          releaseRoute();
+          await t.page.unroute('**/assets/era-frontier.webp', handler);
+        }
+      }
+
+      // --- Run B: Fresh reload, delayed Frontier response that REJECTS decode ---
+      await t.reload();
+      await t.page.waitForFunction(() => !!window.__game);
+      {
+        let rejectRoute = null;
+        let frontierReqs = 0;
+        const gate = new Promise(r => { rejectRoute = r; });
+        const handler = async route => {
+          frontierReqs++;
+          await gate;
+          await route.fulfill({ status: 200, contentType: 'image/webp', body: Buffer.from('invalid-webp-payload') });
+        };
+        await t.page.route('**/assets/era-frontier.webp', handler);
+        try {
+          await cross150Setup();
+          const fb0 = (await t.game('act', 'art')).fallbackDraws;
+          const ancientPatch = await sampleMarginPatch();
+          const pr = await t.game('act', 'place', 0, 0, 8);
+          t.expect(pr.ok && pr.G === 1, 'Run B: placement crosses 150 into Frontier');
+          await t.page.waitForFunction(() => S.era === 1 && ART.loading > 0, null, { timeout: 5000 });
+          await t.waitFrames(2);
+          const pendingArt = await t.game('act', 'art');
+          const pendingPatch = await sampleMarginPatch();
+          fs.mkdirSync(t.shotDir, { recursive: true });
+          await t.page.screenshot({ path: path.join(t.shotDir, 'w4-b03-frontier-pending.png') });
+          rejectRoute();
+          await t.page.waitForFunction(() => ART.loading === 0 && ART.failed.includes('era-frontier'), null, { timeout: 10000 });
+          await t.waitFrames(3);
+          const settledArt = await t.game('act', 'art');
+          const fallbackPatch = await sampleMarginPatch();
+          await t.shot('w4-b03-frontier-fallback');
+
+          // Confirm zero continuous retry loop over subsequent frames
+          const reqsAtSettle = frontierReqs;
+          const fbAtSettle = settledArt.fallbackDraws;
+          await t.page.evaluate(() => { for (let k = 0; k < 4; k++) draw(performance.now()); });
+          await t.page.waitForTimeout(200);
+          const afterIdleArt = await t.game('act', 'art');
+
+          // Open Fact cards: earned Frontier card must keep caption reachable with ZERO broken button.pic-btn
+          await t.game('scene', 'cards');
+          await t.waitFrames(2);
+          const cardCheck = await t.page.evaluate(() => {
+            const card = document.getElementById('card-era-frontier');
+            const brokenBtn = card ? card.querySelector('button.pic-btn') : null;
+            const ancientBtn = document.querySelector('#card-era-ancient button.pic-btn');
+            const text = card ? card.textContent : '';
+            return {
+              hasCard: !!card,
+              unlocked: !!(card && !card.classList.contains('locked')),
+              hasBrokenBtn: !!brokenBtn,
+              hasCaption: text.includes(ERAS[1].cap),
+              hasTitle: text.includes(ERAS[1].name),
+              hasAncientBtn: !!ancientBtn,
+            };
+          });
+          // Open Lightbox on Ancient Valley and step forward to failed Frontier: caption & fallback work without broken #lb-img
+          await t.page.click('#card-era-ancient button.pic-btn');
+          await t.page.waitForFunction(() => document.getElementById('sc-lightbox').classList.contains('on'));
+          await t.page.click('#lb-next');
+          await t.waitFrames(2);
+          const lbFrontier = await t.page.evaluate(() => {
+            const img = document.getElementById('lb-img');
+            const fb = document.getElementById('lb-fallback');
+            return {
+              title: document.getElementById('lb-title').textContent,
+              cap: document.getElementById('lb-cap').textContent,
+              imgSrc: img.getAttribute('src'),
+              imgVisible: getComputedStyle(img).display !== 'none',
+              fbVisible: !!(fb && !fb.hidden && getComputedStyle(fb).display !== 'none'),
+            };
+          });
+          await t.page.keyboard.press('Escape');
+          await t.waitFrames(1);
+          const backFocusIsAncientBtn = await t.page.evaluate(() => document.activeElement?.closest('#card-era-ancient')?.id === 'card-era-ancient');
+
+          // Return to play and advance to healthy Gilded Spa
+          await t.game('scene', 'game');
+          await t.game('setState', { score: 450, era: 2 });
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-gilded-spa'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          const nextHealthyArt = await t.game('act', 'art');
+          const gildedPatch = await sampleMarginPatch();
+          await t.shot('w4-b03-frontier-next-healthy');
+
+          const pendingCorr = corr(ancientPatch, pendingPatch);
+          const fallbackCorr = corr(ancientPatch, fallbackPatch);
+          const gildedVsFallbackCorr = corr(fallbackPatch, gildedPatch);
+          trace.failedRun = {
+            frontierReqs, reqsAtSettle, fb0, fbAtSettle,
+            pendingCorr, fallbackCorr, gildedVsFallbackCorr,
+            pendingArt, settledArt, afterIdleArt, cardCheck, lbFrontier, backFocusIsAncientBtn, nextHealthyArt,
+          };
+
+          t.expect(pendingCorr > 0.98, `Run B: pending holds Ancient Valley while Frontier request is in flight (r=${pendingCorr})`);
+          t.equal(settledArt.paintedEra, 'frontier', 'Run B: rejected Frontier settles to paintedEra === frontier (never ancient)');
+          t.equal(settledArt.paintedBackdrop, '', 'Run B: rejected Frontier retires prior paintedBackdrop');
+          t.equal(settledArt.paintedState, 'fallback', 'Run B: rejected Frontier settles to paintedState === fallback');
+          t.expect(fallbackCorr < 0.92, `Run B: rejected Frontier bgCache pixels replace Ancient Valley with Frontier fallback (r=${fallbackCorr})`);
+          t.equal(fbAtSettle - fb0, 1, 'Run B: draws Frontier procedural fallback exactly once');
+          t.equal(frontierReqs, reqsAtSettle, 'Run B: zero continuous retry requests for failed Frontier');
+          t.equal(afterIdleArt.fallbackDraws, fbAtSettle, 'Run B: zero repeated fallback draws on subsequent frames');
+          t.equal(cardCheck, { hasCard: true, unlocked: true, hasBrokenBtn: false, hasCaption: true, hasTitle: true, hasAncientBtn: true }, 'Run B: Frontier card keeps caption & title reachable with broken pic-btn retired');
+          t.equal(lbFrontier.title, frontierMeta.name, 'Run B: Lightbox shows Frontier title');
+          t.equal(lbFrontier.cap, frontierMeta.cap, 'Run B: Lightbox keeps exact Frontier caption reachable');
+          t.equal([lbFrontier.imgSrc, lbFrontier.imgVisible, lbFrontier.fbVisible], [null, false, true], 'Run B: Lightbox clears broken #lb-img and renders Frontier fallback canvas');
+          t.equal(backFocusIsAncientBtn, true, 'Run B: closing Lightbox restores focus cleanly to Ancient opener');
+          t.equal([nextHealthyArt.paintedEra, nextHealthyArt.paintedState], ['gilded-spa', 'loaded'], 'Run B: next healthy era (Gilded Spa) decodes and displays its own painting');
+          t.expect(gildedVsFallbackCorr < 0.92, `Run B: Gilded Spa painting replaces Frontier fallback (r=${gildedVsFallbackCorr})`);
+          t.expect(nextHealthyArt.residentBackdropCount <= 2, `Run B: residency returns to <=2 game backdrops (got ${nextHealthyArt.residentBackdropCount})`);
+        } finally {
+          rejectRoute();
+          await t.page.unroute('**/assets/era-frontier.webp', handler);
+        }
+      }
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, `w4-b03-era-failure-frontier-${t.viewport}.json`), JSON.stringify(trace, null, 2));
+    },
+  },
+  {
+    name: 'W3-S3-03 thermal_era_decode_failure: Midcentury delayed & rejected across full and reduced motion settles on Midcentury fallback then recovers on Revival',
+    async run(t) {
+      const trace = { viewport: t.viewport, modes: {} };
+      for (const motionMode of ['full', 'reduced']) {
+        await t.reload();
+        await t.page.waitForFunction(() => !!window.__game);
+        let rejectRoute = null;
+        let midReqs = 0;
+        const gate = new Promise(r => { rejectRoute = r; });
+        const handler = async route => {
+          midReqs++;
+          await gate;
+          await route.fulfill({ status: 200, contentType: 'image/webp', body: Buffer.from('invalid-webp-payload') });
+        };
+        await t.page.route('**/assets/era-midcentury.webp', handler);
+        try {
+          await t.seed(22);
+          await t.game('act', 'setting', 'tipsSeen', true);
+          await t.game('act', 'setting', 'motion', motionMode);
+          await t.game('newGame', { mode: 'classic' });
+          await t.game('act', 'hideToast');
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-ancient'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          // Fixture crossing directly into Midcentury (score >= 2,000, era 4)
+          const b = EMPTY();
+          for (let c = 0; c < 8; c++) b[c] = 1 + (c % 6);
+          b[80] = 1;
+          await t.game('setState', { board: b, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 1995, era: 0, heat: 0, placed: 12, groups: 3 });
+          await t.game('act', 'hideToast');
+          await t.waitFrames(2);
+          const beforeState = await t.state();
+          const pr = await t.game('act', 'place', 0, 0, 8);
+          t.expect(pr.ok && pr.G === 1, `${motionMode}: placement crosses into Midcentury`);
+          await t.page.waitForFunction(() => S.era === 4 && ART.loading > 0, null, { timeout: 5000 });
+          await t.waitFrames(2);
+          const pendingArt = await t.game('act', 'art');
+          rejectRoute();
+          await t.page.waitForFunction(() => ART.loading === 0 && ART.failed.includes('era-midcentury'), null, { timeout: 10000 });
+          await t.waitFrames(3);
+          const failedArt = await t.game('act', 'art');
+          const afterFailState = await t.state();
+          const reqsAfterFail = midReqs;
+          if (motionMode === 'reduced') await t.shot('w4-b03-midcentury-fallback-reduced');
+
+          // Input & save survive cleanly: place second piece on board, verify zero retry loop
+          const pr2 = await t.game('act', 'place', 1, 4, 3);
+          await t.page.waitForTimeout(180);
+          const afterInputArt = await t.game('act', 'art');
+
+          // Advance to healthy Revival (era 5, score >= 3,500)
+          await t.game('setState', { score: 3600, era: 5 });
+          await t.page.waitForFunction(() => window.__game.isIdle() && artReady('era-revival'), null, { timeout: 10000 });
+          await t.waitFrames(2);
+          const revivalArt = await t.game('act', 'art');
+          if (motionMode === 'reduced') await t.shot('w4-b03-revival-recovered-reduced');
+
+          trace.modes[motionMode] = { beforeState: { score: beforeState.score, placed: beforeState.placed }, afterFailState: { eraId: afterFailState.eraId, score: afterFailState.score, placed: afterFailState.placed }, midReqs, reqsAfterFail, pendingArt, failedArt, afterInputArt, revivalArt };
+
+          t.equal([pendingArt.requestedBackdrop, pendingArt.paintedEra, pendingArt.paintedState], ['era-midcentury', 'ancient', 'pending'], `${motionMode}: pending holds Ancient Valley`);
+          t.equal([failedArt.requestedBackdrop, failedArt.paintedEra, failedArt.paintedBackdrop, failedArt.paintedState], ['era-midcentury', 'midcentury', '', 'fallback'], `${motionMode}: failed Midcentury settles on Midcentury fallback`);
+          t.equal(afterFailState.eraId, 'midcentury', `${motionMode}: caption/era state matches Midcentury`);
+          t.equal(pr2.ok, true, `${motionMode}: gameplay input remains responsive after backdrop failure`);
+          t.equal(midReqs, reqsAfterFail, `${motionMode}: zero retry loop after Midcentury failure`);
+          t.equal(afterInputArt.fallbackDraws, failedArt.fallbackDraws, `${motionMode}: no extra fallback redraw churn`);
+          t.equal([revivalArt.requestedBackdrop, revivalArt.paintedEra, revivalArt.paintedBackdrop, revivalArt.paintedState], ['era-revival', 'revival', 'era-revival', 'loaded'], `${motionMode}: later Revival era displays its own painting`);
+          t.expect(revivalArt.residentBackdropCount <= 2, `${motionMode}: <=2 settled backdrops (${revivalArt.residentBackdropCount})`);
+        } finally {
+          rejectRoute();
+          await t.page.unroute('**/assets/era-midcentury.webp', handler);
+        }
+      }
+      fs.mkdirSync(t.shotDir, { recursive: true });
+      fs.writeFileSync(path.join(t.shotDir, `w4-b03-era-failure-midcentury-${t.viewport}.json`), JSON.stringify(trace, null, 2));
     },
   },
 ];

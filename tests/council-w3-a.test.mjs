@@ -405,6 +405,7 @@ export const tests = [
         theme: document.querySelector('meta[name=theme-color]') && document.querySelector('meta[name=theme-color]').content,
         icon: document.querySelector('link[rel~=icon]') && document.querySelector('link[rel~=icon]').getAttribute('href'),
         manifest: document.querySelector('link[rel=manifest]') && document.querySelector('link[rel=manifest]').getAttribute('href'),
+        osDark: !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches),
       }));
       t.equal(h.theme, '#131C1E', 'theme-color is the warm bathhouse dark ground of the menus');
       t.expect(h.icon && h.icon.startsWith('data:image/svg+xml,'), 'an inline icon, so no /favicon.ico request');
@@ -413,7 +414,9 @@ export const tests = [
       const m = JSON.parse(decodeURIComponent(h.manifest.slice('data:application/manifest+json,'.length)));
       t.equal(m.name, 'Thermal Blocks', 'the manifest names the game');
       t.equal(m.display, 'standalone', 'and opens full screen from a home-screen icon');
-      t.equal(m.theme_color, '#131C1E', 'with the same warm bathhouse theme colour');
+      const expManifestHex = h.osDark ? '#131C1E' : '#F2EFE8';
+      t.equal(m.theme_color, expManifestHex, 'with the warm bathhouse theme colour matching the active OS scheme');
+      t.equal(m.background_color, expManifestHex, 'and matching warm bathhouse background colour');
       t.expect(m.icons.length > 0 && m.icons[0].src.startsWith('data:image/svg+xml,'), 'and carries the icon');
       const cdp = await t.page.context().newCDPSession(t.page);   // the browser itself reads the manifest without complaint
       const parsed = await cdp.send('Page.getAppManifest');
@@ -517,23 +520,29 @@ export const tests = [
     name: 'S3-04 the mercy deal is strongest at Relaxed and thinnest at Master',
     node: true,
     async run(t) {
+      // Under CD-WF1-05 / W1-S2-01, single-piece fresh 0-fit rescue guarantees >=1 legal move on all difficulties,
+      // while difficulty-scaled DIFF_MERCY / MERCY_TRIES controls 3-piece joint playability on tight boards.
+      const tight = Array.from({ length: 81 }, (_, i) => (i % 2 === 0 ? 1 : 0));
+      for (const i of [0, 1, 9, 10, 40, 41, 49, 50]) tight[i] = 0; // two 2x2 pockets, 0 pre-clears
       const rescued = (diff, score) => {
-        let saved = 0;
+        let singleFit = 0, jointSaved = 0;
         for (let seed = 1; seed <= 400; seed++) {
           const g = R.freshGame('classic'); g.rng = seed; g.score = score; g.diff = diff;
-          g.board = new Array(81).fill(1); g.board[40] = 0;   // only o1 fits
+          g.board = tight.slice();
           R.dealTray(g);
-          if (g.tray.some(x => R.fitsAnywhere(g.board, x.id))) saved++;
+          if (g.tray.some(x => R.fitsAnywhere(g.board, x.id))) singleFit++;
+          if (R.jointlyPlaceable(g.board, g.tray.map(x => x.id))) jointSaved++;
         }
-        return saved;
+        return { singleFit, jointSaved };
       };
       for (const score of [0, 8000]) {
         const [a, b, c] = ['relaxed', 'standard', 'master'].map(d => rescued(d, score));
-        t.log('rescued of 400 at ' + score + ': relaxed ' + a + ', standard ' + b + ', master ' + c);
-        t.expect(a >= b && b >= c, 'at ' + score + ' rescues go relaxed >= standard >= master');
+        t.log('jointly playable of 400 at ' + score + ': relaxed ' + a.jointSaved + ', standard ' + b.jointSaved + ', master ' + c.jointSaved);
+        t.equal([a.singleFit, b.singleFit, c.singleFit], [400, 400, 400], 'at ' + score + ' fresh zero-fit rescue guarantees >=1 move across all difficulties');
+        t.expect(a.jointSaved >= b.jointSaved && b.jointSaved >= c.jointSaved, 'at ' + score + ' joint-fit rescues go relaxed >= standard >= master');
       }
-      t.expect(rescued('relaxed', 8000) > rescued('standard', 8000) * 3, 'in the last era Relaxed still rescues several times what Standard does');
-      t.expect(rescued('master', 8000) < rescued('standard', 0), 'and Master rescues less late than Standard does early');
+      t.expect(rescued('relaxed', 8000).jointSaved > rescued('standard', 8000).jointSaved * 3, 'in the last era Relaxed still rescues several times what Standard does');
+      t.expect(rescued('master', 8000).jointSaved < rescued('standard', 0).jointSaved, 'and Master rescues less late than Standard does early');
     },
   },
   {

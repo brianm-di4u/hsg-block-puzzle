@@ -208,14 +208,24 @@ export const tests = [
       t.equal(Object.keys((await goals(t)).earned).length, 0, 'a new player has no goals yet');
       await t.game('setState', { board: rowReady(), ...setTray(['o1', 'o1', 'o1']) });
       await place(t, 'o1', 0, 0);
-      const g = await goals(t);
-      t.equal(g.earned['first-soak'], await today(t), 'First Soak saved with today’s date');
+      // W6-S1-01: mid-run placement goals stay deferred while the earning move is still undoable.
+      t.equal((await goals(t)).earned['first-soak'], undefined, 'First Soak stays deferred while earning move is still undoable');
+      t.expect(!await t.page.isVisible('#achtoast') && (await tips(t)).cur==='heat','the award waits for the gauge');
+      await t.page.click('#tip-text');
       t.expect(await t.page.isVisible('#achtoast'), 'a goal toast shows');
       t.expect(/First Soak/.test(await t.page.textContent('#achtoast')), 'it names the goal');
-      t.equal(await t.page.evaluate(() => getComputedStyle(document.getElementById('achtoast')).pointerEvents), 'none', 'the toast cannot block a tap');
       const lay = await t.game('layout'), toast = await rectOf(t, '#achtoast');
       t.expect(toast.x >= 0 && toast.x + toast.w <= t.vp.width, 'the toast fits the screen');
       await t.shot('S3-02-goal-toast');
+      const position=()=>t.page.evaluate(()=>[S.board,S.tray,S.placed,S.score]);
+      const turn=await position();
+      if (t.viewport==='mobile') await t.page.tap('#achtoast'); else await t.page.click('#achtoast');
+      t.expect(!/First Soak/.test(await t.page.innerText('#achtoast.on')), 'one tap advances to the second goal');
+      t.equal(await position(),turn,'the tap is consumed without reaching play');
+      // Advance past the 1-undo horizon (keeping score below 400 so Gilded Spa is not newly crossed) so First Soak commits monotonically to SAVE.ach.
+      await t.game('setState', { score: 0 });
+      await place(t, 'o1', 8, 8);
+      t.equal((await goals(t)).earned['first-soak'], await today(t), 'First Soak saved with today’s date once past undo reach');
       const before = JSON.stringify((await goals(t)).earned);
       await t.game('setState', { board: rowReady(), score: 0, heat: 0, ...setTray(['o1', 'o1', 'o1']) });
       await place(t, 'o1', 0, 0);
@@ -237,13 +247,17 @@ export const tests = [
       await t.game('setState', { board: b, heat: 9, ...setTray(['i2h', 'o1', 'o1']) });
       const r = await place(t, 'i2h', 0, 0);
       t.equal(r.G, 4, 'one piece cleared four groups');
+      t.expect(!(await goals(t)).earned['four-at-once'] && !(await goals(t)).earned['boiling'], 'Four at Once and Boiling Point stay deferred while undoable');
+      await place(t, 'o1', 7, 8); // advance past undo horizon
       const g = (await goals(t)).earned;
-      t.expect(g['four-at-once'] && g['boiling'], 'Four at Once and Boiling Point earned');
+      t.expect(g['four-at-once'] && g['boiling'], 'Four at Once and Boiling Point earned once past undo reach');
       t.expect(!g['clear-spring'], 'the board was not empty, so no Clear Spring yet');
       await t.game('setState', { board: rowReady(), ...setTray(['o1', 'o1', 'o1']) });
       const r2 = await place(t, 'o1', 0, 0);
       t.expect(r2.ok && r2.points > 300, 'the floor emptied (' + JSON.stringify(r2) + ')');
-      t.expect((await goals(t)).earned['clear-spring'], 'Clear Spring earned');
+      t.expect(!(await goals(t)).earned['clear-spring'], 'Clear Spring stays deferred while undoable');
+      await place(t, 'o1', 8, 8); // advance past undo horizon
+      t.expect((await goals(t)).earned['clear-spring'], 'Clear Spring earned once past undo reach');
     },
   },
   {
@@ -252,12 +266,16 @@ export const tests = [
       await t.game('newGame', { mode: 'classic' });
       await t.game('setState', { score: 1999, board: empty(), ...setTray(['o1', 'o1', 'o1']) });
       await place(t, 'o1', 4, 4);
+      t.expect(!(await goals(t)).earned['gilded-spa'], 'Gilded Spa stays deferred while undoable');
+      await place(t, 'o1', 0, 0); // advance past undo horizon
       let g = (await goals(t)).earned;
-      t.expect(g['gilded-spa'] && !g['modern-spa-city'], 'Gilded Spa at score 2,000');
+      t.expect(g['gilded-spa'] && !g['modern-spa-city'], 'Gilded Spa at score 2,000 once past undo reach');
       await t.game('setState', { score: 7999, board: empty(), ...setTray(['o1', 'o1', 'o1']) });
       await place(t, 'o1', 4, 4);
+      t.expect(!(await goals(t)).earned['modern-spa-city'], 'Modern Spa City stays deferred while undoable');
+      await place(t, 'o1', 0, 0); // advance past undo horizon
       g = (await goals(t)).earned;
-      t.expect(g['modern-spa-city'], 'Modern Spa City at score 8,000');
+      t.expect(g['modern-spa-city'], 'Modern Spa City at score 8,000 once past undo reach');
     },
   },
   {

@@ -93,22 +93,26 @@ export const tests = [
     name: 'S3-01 the mercy deal still rescues early and fades late',
     node: true,
     async run(t) {
-      const dead = (score) => {
-        // a board where only o1 fits: every tray without o1 is dead on arrival unless mercy redraws
-        let saved = 0;
+      // Under CD-WF1-05 / W1-S2-01, fresh 0-fit deals always guarantee >=1 legal move when any piece fits,
+      // while the fading MERCY_TRIES ramp governs 3-piece joint playability on a tight non-clearing board.
+      const tight = Array.from({ length: 81 }, (_, i) => (i % 2 === 0 ? 1 : 0));
+      for (const i of [0, 1, 9, 10, 40, 41, 49, 50]) tight[i] = 0; // two 2x2 pockets, 0 pre-clears
+      const measureMercy = (score) => {
+        let singleFit = 0, jointSaved = 0;
         for (let seed = 1; seed <= 400; seed++) {
           const g = R.freshGame('classic'); g.rng = seed; g.score = score;
-          g.board = new Array(81).fill(1);
-          g.board[40] = 0;
+          g.board = tight.slice();
           R.dealTray(g);
-          if (g.tray.some(x => R.fitsAnywhere(g.board, x.id))) saved++;
+          if (g.tray.some(x => R.fitsAnywhere(g.board, x.id))) singleFit++;
+          if (R.jointlyPlaceable(g.board, g.tray.map(x => x.id))) jointSaved++;
         }
-        return saved;
+        return { singleFit, jointSaved };
       };
-      const early = dead(0), late = dead(8000);
-      t.log('rescued of 400: era 0 ' + early + ', era 6 ' + late);
-      t.expect(early > late, 'mercy rescues more trays early than in the last era');
-      t.expect(late > 0, 'the last era still gives some mercy');
+      const early = measureMercy(0), late = measureMercy(8000);
+      t.log('jointly playable of 400: era 0 ' + early.jointSaved + ', era 6 ' + late.jointSaved + ' (single fit ' + early.singleFit + '/' + late.singleFit + ')');
+      t.equal([early.singleFit, late.singleFit], [400, 400], 'fresh zero-fit rescue guarantees >=1 legal move in every era');
+      t.expect(early.jointSaved > late.jointSaved, 'joint-fit mercy rescues more full trays early than in the last era');
+      t.expect(late.jointSaved > 0, 'the last era still gives some joint-fit mercy');
     },
   },
 ];

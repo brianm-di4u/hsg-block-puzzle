@@ -34,7 +34,37 @@ for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 800 }
   if (art.failed.length) problems.push('failed art: ' + art.failed.join(', '));
   if (art.loaded.length !== art.files.length) problems.push('decoded ' + art.loaded.length + ' of ' + art.files.length + ' images');
   if (res.G !== 2) problems.push('clear did not play');
-  console.log(`${problems.length ? 'FAIL' : 'PASS'}  [${name}] file:// · ${art.loaded.length}/${art.files.length} images · WebGL ${art.gl} · live water ${art.water}`);
+  // W3-S4-05 offline file:// gallery, lightbox, and #ov-hero bounded full-size art check (zero canvas taint errors, <=2 distinct full-size sources)
+  await page.evaluate(() => {
+    SAVE.best.classic = 5000;
+    SAVE.eraMax = 6;
+    persist();
+    showScene('title');
+  });
+  await page.click('#b-cards');
+  await page.waitForSelector('#sc-cards.on', { timeout: 5000 });
+  const offOpen = await page.evaluate(() => window.__game.act('art'));
+  if (offOpen.domSources.length !== 0) problems.push('file:// gallery bound eager DOM full-size imgs: ' + offOpen.domSources.join(','));
+  if (offOpen.distinctFullSizeCount > 2) problems.push('file:// gallery open exceeded 2 full-size sources: ' + offOpen.distinctFullSizeCount);
+  await page.evaluate(() => {
+    const btn = document.querySelector('#card-era-modern button.pic-btn');
+    if (btn) btn.scrollIntoView({ block: 'center', behavior: 'auto' });
+  });
+  await page.waitForFunction(() => {
+    const cvEl = document.querySelector('#card-era-modern canvas.pic-img');
+    return !!cvEl && cvEl.dataset.thumbState === 'ready' && !ART.thumbDecode;
+  }, null, { timeout: 10000 });
+  await page.click('#card-era-modern button.pic-btn');
+  await page.waitForSelector('#sc-lightbox.on', { timeout: 5000 });
+  await page.waitForFunction(() => { const im = document.getElementById('lb-img'); return im && im.complete && im.naturalWidth === 1600; }, null, { timeout: 10000 });
+  const offLb = await page.evaluate(() => window.__game.act('art'));
+  if (offLb.distinctFullSizeCount > 2) problems.push('file:// lightbox exceeded 2 full-size sources: ' + offLb.distinctFullSizeCount);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.getElementById('sc-lightbox').classList.contains('on'), null, { timeout: 5000 });
+  const offClosed = await page.evaluate(() => window.__game.act('art'));
+  if (offClosed.domSources.length !== 0) problems.push('file:// lightbox close retained #lb-img: ' + offClosed.domSources.join(','));
+  if (offClosed.distinctFullSizeCount > 2) problems.push('file:// post-close exceeded 2 full-size sources: ' + offClosed.distinctFullSizeCount);
+  console.log(`${problems.length ? 'FAIL' : 'PASS'}  [${name}] file:// · ${art.loaded.length}/${art.files.length} images · WebGL ${art.gl} · live water ${art.water} · gallery/lb <=2 (${offOpen.distinctFullSizeCount}/${offLb.distinctFullSizeCount}/${offClosed.distinctFullSizeCount})`);
   for (const p of problems) console.log('      ✗ ' + p);
   failed += problems.length ? 1 : 0;
   await ctx.close();
