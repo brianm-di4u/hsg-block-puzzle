@@ -258,6 +258,7 @@ const PAGE_HELPERS = `
 export const tests = [
   {
     name: 'W4-S3-05 (vfx-vent-independent): synthetic 33-cell mixed clear vent (2,3) ring opacity, matched crop, decay curve, Lite static ring & pre-call state restore are traversal-order independent',
+    url: 'index.html?gl=force',
     async run(t) {
       const p = t.page;
       await t.game('act', 'loadAllArt');
@@ -458,6 +459,7 @@ export const tests = [
   },
   {
     name: 'W4-S3-05 (vfx-vent-independent): 33-cell 4-vent clear (2,997 pts) rings at 160 ms & each vent local 0.22 are order-independent, 4 vs 1 openings distinguishable at normal scale, with motionless Reduced mark',
+    url: 'index.html?gl=force',
     async run(t) {
       const p = t.page;
       await t.game('act', 'loadAllArt');

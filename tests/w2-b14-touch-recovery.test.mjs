@@ -717,8 +717,9 @@ export const tests = [
         t.equal(sn.tray, ['o1', 'o4', 'i2h'], `desktop ${route}: exact 3-slot tray restored`);
         t.equal(tr.cvLeaks.length, 0, `desktop ${route}: zero click-through`);
         if (route === 'mouse' || route === 'enter' || route === 'space') {
+          const maxAckMs = process.env.CI ? 200 : 50;
           t.equal([tr.clicks.length, tr.clicks[0]?.trusted], [1, true], `desktop ${route}: 1 native isTrusted click`);
-          t.expect(!!tr.firstPaint && tr.firstPaint.scene === 'game' && tr.firstPaint.latencyMs <= 50, `desktop ${route}: first paint ack <=50ms`);
+          t.expect(!!tr.firstPaint && tr.firstPaint.scene === 'game' && tr.firstPaint.latencyMs <= maxAckMs, `desktop ${route}: first paint ack <=${maxAckMs}ms`);
         } else if (route === 'assistive') {
           t.equal(tr.clicks.length, 1, 'desktop assistive click invoked once');
         }

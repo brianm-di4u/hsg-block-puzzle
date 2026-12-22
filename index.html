@@ -8372,7 +8372,8 @@ function drawHintSightline(now) {
   // Brief fading ivory-aqua slot-to-target sightline arc connecting hinted tray piece to board target (CD-WF2-05, W6-S2-04)
   const h = visibleHint();
   if (!h || h.connectorDone || !LAY || !LAY.slots[h.slot]) return;
-  const elapsed = fxNow(now) - (h.t0 || 0);
+  const rawElapsed = fxNow(now) - (h.t0 || 0);
+  const elapsed = UI.fxFrozen == null ? Math.max(0, rawElapsed) : rawElapsed;
   const red = reducedMotion(), maxDur = red ? 950 : 1250;
   if (elapsed < 0 || elapsed >= maxDur) {
     if (elapsed >= maxDur && UI.fxFrozen == null && UI.pausedAt == null) { h.connectorDone = true; clearHintExpireTimer(); }

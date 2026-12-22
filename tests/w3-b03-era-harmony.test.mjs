@@ -118,15 +118,27 @@ function twoRowClassicBoard() {
 const C_PENTA_PCS = [0, 2, 4, 7, 9];
 const B_PENTA_PCS = [11, 1, 3, 6, 8];
 
-async function waitHalfBarPhase(t, enterAt, minOff, maxOff) {
-  await t.page.waitForFunction(([ea, lo, hi]) => {
-    if (!AU.ctx) return false;
-    const elapsed = AU.ctx.currentTime - ea;
-    if (elapsed < 0.08) return false;
-    const ph = ((elapsed % 2.0) + 2.0) % 2.0;
-    return ph >= lo && ph <= hi;
-  }, [enterAt, minOff, maxOff], { timeout: 10000 });
-  return t.page.evaluate(() => AU.ctx.currentTime);
+async function waitHalfBarAndPlace(t, enterAt, minOff, maxOff, slot = 0, r = 0, c = 8) {
+  return t.page.evaluate(([ea, lo, hi, s, rr, cc]) => new Promise((resolve, reject) => {
+    const deadline = performance.now() + 10000;
+    function poll() {
+      if (AU.ctx) {
+        const elapsed = AU.ctx.currentTime - ea;
+        if (elapsed >= 0.08) {
+          const ph = ((elapsed % 2.0) + 2.0) % 2.0;
+          if (ph >= lo && ph <= hi) {
+            window.__s503Events = [];
+            const res = window.__game.act('place', s, rr, cc);
+            resolve(res);
+            return;
+          }
+        }
+      }
+      if (performance.now() > deadline) { reject(new Error('waitHalfBarAndPlace timed out')); return; }
+      setTimeout(poll, 8);
+    }
+    poll();
+  }), [enterAt, minOff, maxOff, slot, r, c]);
 }
 
 export const tests = [
@@ -161,10 +173,7 @@ export const tests = [
       // 1A. Music ON — EARLY in half-bar (halfBar=2.0 s for ancient @ 60 bpm; phase in [0.12, 0.45] -> ~1.2 s clamped wait).
       {
         const anc = await startAncient(true);
-        await waitHalfBarPhase(t, anc.enterAt, 0.12, 0.45);
-        await resetSpy(t);
-
-        const r1 = await t.game('act', 'place', 0, 0, 8);
+        const r1 = await waitHalfBarAndPlace(t, anc.enterAt, 0.12, 0.45);
         t.expect(r1.ok && r1.G === 1, 'early/music-on: move 1 clears row 0 and crosses 150');
         const snap1 = await t.page.evaluate(() => {
           const h = AU.kit.music.handles();
@@ -232,10 +241,7 @@ export const tests = [
       // 1B. Music ON — LATE in half-bar (phase in [1.62, 1.80] -> short ~0.20..0.38 s wait < 0.48 s).
       {
         const anc = await startAncient(true);
-        await waitHalfBarPhase(t, anc.enterAt, 1.62, 1.80);
-        await resetSpy(t);
-
-        const r1 = await t.game('act', 'place', 0, 0, 8);
+        const r1 = await waitHalfBarAndPlace(t, anc.enterAt, 1.62, 1.80);
         t.expect(r1.ok && r1.G === 1, 'late/music-on: move 1 clears row 0 and crosses 150');
         const snapLate = await t.page.evaluate(() => ({
           now: +AU.ctx.currentTime.toFixed(4),
@@ -258,10 +264,7 @@ export const tests = [
       // 1C. Music ON — UNDO during pending wait cancels both pending frontier AND all 4 era motif pairs.
       {
         const anc = await startAncient(true);
-        await waitHalfBarPhase(t, anc.enterAt, 0.12, 0.45);
-        await resetSpy(t);
-
-        await t.game('act', 'place', 0, 0, 8);
+        await waitHalfBarAndPlace(t, anc.enterAt, 0.12, 0.45);
         const beforeUndo = await t.page.evaluate(() => ({
           now: +AU.ctx.currentTime.toFixed(4),
           pendingAt: AU.kit.music.pendingAt,
@@ -314,10 +317,7 @@ export const tests = [
       // 1D. Music OFF — compare both early and late crossings + Undo cancellation.
       for (const phase of ['early', 'late']) {
         const anc = await startAncient(false);
-        await waitHalfBarPhase(t, anc.enterAt, phase === 'early' ? 0.12 : 1.62, phase === 'early' ? 0.45 : 1.80);
-        await resetSpy(t);
-
-        await t.game('act', 'place', 0, 0, 8);
+        await waitHalfBarAndPlace(t, anc.enterAt, phase === 'early' ? 0.12 : 1.62, phase === 'early' ? 0.45 : 1.80);
         const evs = await readSpy(t);
         const clearEv = evs.find(e => e.name === 'clear');
         const eraEv = evs.find(e => e.name === 'era');
@@ -352,6 +352,7 @@ export const tests = [
 
       // 2A. Cross an era boundary just BEFORE and just AFTER quantization (halfBar = 2.0 s at 60 bpm).
       for (const side of ['before', 'after']) {
+        await t.page.evaluate(() => { AU.kit.music.play(null, { immediate: true }); });
         await t.game('newGame', { mode: 'classic', seed: 12 });
         await t.game('setState', {
           board: twoRowClassicBoard(),
@@ -364,10 +365,8 @@ export const tests = [
           return h && h.active && h.active.score === SCORES.ancient && AU.ctx.currentTime >= h.active.enterAt + 0.08;
         }, null, { timeout: 6000 });
         const enterAt = await t.page.evaluate(() => AU.kit.music.handles().active.enterAt);
-        // Half-bar boundary is enterAt + 2.0 * k. Test just before ([1.78, 1.90]) vs just after ([0.04, 0.20]).
-        await waitHalfBarPhase(t, enterAt, side === 'before' ? 1.78 : 0.04, side === 'before' ? 1.90 : 0.20);
-        await resetSpy(t);
-        await t.game('act', 'place', 0, 0, 8);
+        // Half-bar boundary is enterAt + 2.0 * k. Test just before ([1.78, 1.90]) vs just after ([0.08, 0.25]).
+        await waitHalfBarAndPlace(t, enterAt, side === 'before' ? 1.78 : 0.08, side === 'before' ? 1.90 : 0.25);
         const snap = await t.page.evaluate(() => {
           const h = AU.kit.music.handles();
           const eraEv = window.__s503Events.find(e => e.name === 'era');
@@ -405,10 +404,7 @@ export const tests = [
           return h && h.active && h.active.score === SCORES.ancient && AU.ctx.currentTime >= h.active.enterAt + 0.08;
         }, null, { timeout: 6000 });
         const enterAt = await t.page.evaluate(() => AU.kit.music.handles().active.enterAt);
-        await waitHalfBarPhase(t, enterAt, 0.12, 0.45);
-        await resetSpy(t);
-
-        await t.game('act', 'place', 0, 0, 8); // crosses 150 -> frontier pending
+        await waitHalfBarAndPlace(t, enterAt, 0.12, 0.45); // crosses 150 -> frontier pending
         const firstPending = await t.page.evaluate(() => ({
           id: AU.kit.music.handles().pending.id,
           enterAt: AU.kit.music.handles().pending.enterAt,
@@ -472,10 +468,7 @@ export const tests = [
           return h && h.active && h.active.score === SCORES.ancient && AU.ctx.currentTime >= h.active.enterAt + 0.08;
         }, null, { timeout: 6000 });
         const enterAt = await t.page.evaluate(() => AU.kit.music.handles().active.enterAt);
-        await waitHalfBarPhase(t, enterAt, 0.12, 0.45);
-        await resetSpy(t);
-
-        await t.game('act', 'place', 0, 0, 8); // frontier pending at ~+1.2 s
+        await waitHalfBarAndPlace(t, enterAt, 0.12, 0.45); // frontier pending at ~+1.2 s
         // Fill checkerboard except (0,1) while frontier is still pending, then place o1 at (0,1) so o4 cannot fit -> S.over=true!
         const termSnap = await t.page.evaluate(() => {
           for (let i = 0; i < 81; i++) S.board[i] = ((Math.floor(i / 9) + i % 9) % 2 === 0) ? 1 : 0;
