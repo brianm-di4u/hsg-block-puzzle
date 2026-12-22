@@ -428,8 +428,9 @@ export const tests = [
 
       // Game Over clickable #ov-hero opens Lightbox & stat-link jumps straight to Cards (and Back returns to Over)
       await t.game('newGame', { mode: 'classic' });
+      await t.game('setState', { score: 900, era: 3, placed: 20, groups: 8, over: true, won: false });
       await t.page.evaluate(() => { UI.newEras = ['Roaring Spa Town']; UI.newCards = ['Water’s age: 250 years']; });
-      await t.game('setState', { score: 900, era: 3, placed: 20, groups: 8, over: true, won: false, scene: 'over' });
+      await t.game('scene', 'over');
       await t.page.click('#ov-hero');
       await t.page.waitForFunction(() => document.getElementById('sc-lightbox').classList.contains('on'));
       t.equal(await t.page.textContent('#lb-title'), 'Roaring Spa Town', 'Game Over hero banner opens Lightbox on the reached era');

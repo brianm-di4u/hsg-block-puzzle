@@ -11313,6 +11313,7 @@ function newGame(opts = {}) {
   clearGoalToasts();
   UI.earned = [];
   UI.newEras = [];
+  UI.newCards = [];
   if (!kept && (mode === 'classic' || mode === 'springs' || mode === 'daily')) tipStart(); else tipStart(true);
   showScene('game');
   if (mode === 'trail') {
@@ -16120,7 +16121,7 @@ function resumeSaved(preferredMode = null) {
   restorePendingTurnUnlocks(S, r.pendingAch);
   delete S.updatedAt;
   retireSpeech();
-  UI.earned = []; UI.newEras = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
+  UI.earned = []; UI.newEras = []; UI.newCards = []; UI.bestGleamed = false; clearSuspendedNotices(); tipStart(true); hideToast(); clearGoalToasts();
   UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.drag = null; UI.turnSeq++; UI.overAt = 0; UI.skipEnd = false; UI.pausedAt = null; UI.lastInput = performance.now();
   UI.resultId = 0; UI.shareSnapshot = null; UI.dealCache = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0;
   UI.hint = null; clearHintExpireTimer(); UI.hintRound = currentHintRound(); UI.doomed = trayFitState().doomed;
@@ -17295,7 +17296,7 @@ window.__game = {
     if (s.round !== undefined && s.refilledRound === undefined) S.refilledRound = Math.max(1, S.round || 1);
     if (s.heat !== undefined && s.clearRun === undefined) S.clearRun = 0;
     if (s.heat !== undefined && s.boilHold === undefined) S.boilHold = s.heat >= 12 ? 1 : 0;
-    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.fxAnchor = null; UI.fxFreezeAllowPending = false; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
+    UI.sel = -1; UI.ghost = null; UI.ghostCleared = false; UI.turnSeq++; UI.dealCache = null; UI.hint = null; clearHintExpireTimer(); UI.pausedAt = null; UI.fxAnchor = null; UI.fxFreezeAllowPending = false; UI.bestGleamed = false; UI.resultId = 0; UI.shareSnapshot = null; UI.overShownId = 0; UI.overShownSig = ''; UI.overScrollTop = 0; UI.winScrollTop = 0; UI.overReturnKey = ''; UI.winStarsPlayedId = 0; UI.overRewardsPlayedId = 0; UI.endGoalsEarned = 0; UI.endStartedAt = 0; UI.earned = []; UI.newEras = []; UI.newCards = []; UI.lastInput = performance.now(); FX.length = 0; WATER.clear(); bgKey = ''; boardKey = '';
     UI.doomed = trayFitState().doomed;
     audioPressure();
     syncGauges(true);
