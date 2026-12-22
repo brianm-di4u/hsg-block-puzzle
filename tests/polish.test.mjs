@@ -1070,6 +1070,11 @@ export const tests = [
         await t.game('act', 'setting', 'effects', 'full');
         await t.game('act', 'setting', 'motion', motion);
         await t.game('act', 'cosmeticSeed', { seed: cosmeticSeed, waterPhase });
+        // Isolate one-time lifetime goals so seedA/seedB/seedA2 share identical portrait Channel-1 drawInfo() state (W6-S4-01 / 24b74f2).
+        await t.page.evaluate(() => {
+          SAVE.ach['first-soak'] = '2026-12-01';
+          SAVE.ach['gilded-spa'] = '2026-12-01';
+        });
         await t.game('newGame', { mode: 'classic' });
         const b = kind === 'row' ? buildRowBoard() : buildDoubleBoard();
         const pos = kind === 'row' ? [0, 0, 8] : [0, 0, 0];
