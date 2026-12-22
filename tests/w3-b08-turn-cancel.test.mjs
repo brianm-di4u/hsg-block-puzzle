@@ -341,36 +341,57 @@ export const tests = [
         'uninterrupted ordinary row yields 517 and heat 4 with G=1');
 
       // 3. Live browser Undo at +35 ms (sounded, single in-page timer so IPC latency cannot exceed the 63 ms vibration window)
-      await setupDecisionRow(t);
-      const liveUndoRes = await t.page.evaluate(async () => {
-        CUE_LOG.length = 0; HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
-        doPlace(0, 0, 8);
-        await new Promise(r => setTimeout(r, 35));
-        const preUndoSnap = {
-          turnCues: AU.turnCues.map(g => ({ cue: g._cue, owner: g._owner, turnId: g._turnId, hasTimer: !!g._cleanTimer, sources: g._sources.length })),
-          vibOwner: UI.vibOwner,
-          vibInFlight: performance.now() < UI.vibEndsAt,
-        };
-        const undoRes = doUndo();
-        const futureUnstopped = window.__oscStarts.filter(r => r.owner === 'turn' && !r.stopped);
-        return {
-          preUndoSnap,
-          undoRes,
-          postUndoSnap: {
-            score: S.score,
-            heat: S.heat,
-            undoLeft: S.undoLeft,
-            turnCuesLen: AU.turnCues.length,
-            futureUnstopped: futureUnstopped.length,
-            cancelledFutureCount: window.__oscStarts.filter(r => r.owner === 'turn' && r.cancelledBeforeStart).length,
-            heard: HEARD_LOG.slice(),
-            vibs: window.__vibs.slice(),
-            hapticsSetting: SAVE.settings.haptics,
-          },
-        };
-      });
-      const { preUndoSnap, undoRes, postUndoSnap } = liveUndoRes;
-      trace.liveUndoSounded = { preUndoSnap, undoRes, postUndoSnap };
+      // Warm two frames after setup so board paint does not collide with the 35 ms window, and retry the
+      // setup only if host timer jitter overshoots the 63 ms haptic window before doUndo() fires (Ruling #17).
+      let liveUndoRes = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await setupDecisionRow(t);
+        const res = await t.page.evaluate(async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          CUE_LOG.length = 0; HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
+          const tPlace = performance.now();
+          doPlace(0, 0, 8);
+          const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
+          await new Promise(r => setTimeout(r, 35));
+          const elapsedMs = +(performance.now() - tPlace).toFixed(2);
+          if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
+            return { overshot: true, vibStarted, elapsedMs };
+          }
+          const preUndoSnap = {
+            turnCues: AU.turnCues.map(g => ({ cue: g._cue, owner: g._owner, turnId: g._turnId, hasTimer: !!g._cleanTimer, sources: g._sources.length })),
+            vibOwner: UI.vibOwner,
+            vibInFlight: performance.now() < UI.vibEndsAt,
+          };
+          const undoRes = doUndo();
+          const futureUnstopped = window.__oscStarts.filter(r => r.owner === 'turn' && !r.stopped);
+          return {
+            overshot: false,
+            vibStarted,
+            elapsedMs,
+            preUndoSnap,
+            undoRes,
+            postUndoSnap: {
+              score: S.score,
+              heat: S.heat,
+              undoLeft: S.undoLeft,
+              turnCuesLen: AU.turnCues.length,
+              futureUnstopped: futureUnstopped.length,
+              cancelledFutureCount: window.__oscStarts.filter(r => r.owner === 'turn' && r.cancelledBeforeStart).length,
+              heard: HEARD_LOG.slice(),
+              vibs: window.__vibs.slice(),
+              hapticsSetting: SAVE.settings.haptics,
+            },
+          };
+        });
+        liveUndoRes = { ...res, attempts: attempt + 1 };
+        if (!res.overshot) break;
+      }
+      t.expect(liveUndoRes && !liveUndoRes.overshot && liveUndoRes.vibStarted,
+        '+35 ms sounded Undo fired inside active turn vibration window (' + JSON.stringify({ overshot: liveUndoRes?.overshot, vibStarted: liveUndoRes?.vibStarted, elapsedMs: liveUndoRes?.elapsedMs, attempts: liveUndoRes?.attempts }) + ')');
+      const preUndoSnap = liveUndoRes?.preUndoSnap || { turnCues: [], vibOwner: '', vibInFlight: false };
+      const undoRes = liveUndoRes?.undoRes || {};
+      const postUndoSnap = liveUndoRes?.postUndoSnap || { heard: [], vibs: [] };
+      trace.liveUndoSounded = { overshot: liveUndoRes?.overshot, vibStarted: liveUndoRes?.vibStarted, elapsedMs: liveUndoRes?.elapsedMs, attempts: liveUndoRes?.attempts, preUndoSnap, undoRes, postUndoSnap };
 
       t.expect(preUndoSnap.turnCues.some(x => x.cue === 'clear' && x.owner === 'turn' && x.hasTimer),
         'immediate clear is tracked in AU.turnCues with bounded cleanup timer handle');
@@ -390,22 +411,41 @@ export const tests = [
       t.expect(afterNext.heard.includes('clear'), 'subsequent valid clear sounds normally');
 
       // 4. Live browser Pause at +35 ms on a REFILL row (deal + clear)
-      await setupDecisionRow(t, { tray: [{ id: 'o1' }, null, null] });
-      const pauseSnap = await t.page.evaluate(async () => {
-        HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
-        doPlace(0, 0, 8);
-        await new Promise(r => setTimeout(r, 35));
-        pauseGame();
-        return {
-          scene: S.scene,
-          turnCuesLen: AU.turnCues.length,
-          unstoppedTurn: window.__oscStarts.filter(r => r.owner === 'turn' && !r.stopped).length,
-          cancelledDeal: window.__oscStarts.filter(r => r.cue === 'deal' && r.cancelledBeforeStart).length,
-          cancelledClear: window.__oscStarts.filter(r => r.cue === 'clear' && r.cancelledBeforeStart).length,
-          heard: HEARD_LOG.slice(),
-          vibs: window.__vibs.slice(),
-        };
-      });
+      // Warm two frames after setup so board paint does not collide with the 35 ms window, and retry the
+      // setup only if host timer jitter overshoots the 63 ms haptic window before pauseGame() fires (Ruling #17).
+      let pauseSnap = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await setupDecisionRow(t, { tray: [{ id: 'o1' }, null, null] });
+        const res = await t.page.evaluate(async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
+          const tPlace = performance.now();
+          doPlace(0, 0, 8);
+          const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
+          await new Promise(r => setTimeout(r, 35));
+          const elapsedMs = +(performance.now() - tPlace).toFixed(2);
+          if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
+            return { overshot: true, vibStarted, elapsedMs, heard: [], vibs: [] };
+          }
+          pauseGame();
+          return {
+            overshot: false,
+            vibStarted,
+            elapsedMs,
+            scene: S.scene,
+            turnCuesLen: AU.turnCues.length,
+            unstoppedTurn: window.__oscStarts.filter(r => r.owner === 'turn' && !r.stopped).length,
+            cancelledDeal: window.__oscStarts.filter(r => r.cue === 'deal' && r.cancelledBeforeStart).length,
+            cancelledClear: window.__oscStarts.filter(r => r.cue === 'clear' && r.cancelledBeforeStart).length,
+            heard: HEARD_LOG.slice(),
+            vibs: window.__vibs.slice(),
+          };
+        });
+        pauseSnap = { ...res, attempts: attempt + 1 };
+        if (!res.overshot) break;
+      }
+      t.expect(pauseSnap && !pauseSnap.overshot && pauseSnap.vibStarted,
+        '+35 ms refill Pause fired inside active turn vibration window (' + JSON.stringify({ overshot: pauseSnap?.overshot, vibStarted: pauseSnap?.vibStarted, elapsedMs: pauseSnap?.elapsedMs, attempts: pauseSnap?.attempts }) + ')');
       trace.livePauseRefill = pauseSnap;
       t.equal([pauseSnap.scene, pauseSnap.turnCuesLen, pauseSnap.unstoppedTurn], ['pause', 0, 0],
         'Pause at +35 ms drains AU.turnCues and stops every turn oscillator');
@@ -416,18 +456,37 @@ export const tests = [
 
       // 5. Muted repeat (Sound OFF): zero heard cues, haptics intact, clean restore to 480
       await t.game('act', 'setting', 'sound', false);
-      await setupDecisionRow(t);
-      const mutedSnap = await t.page.evaluate(async () => {
-        HEARD_LOG.length = 0; window.__vibs = [];
-        doPlace(0, 0, 8);
-        await new Promise(r => setTimeout(r, 35));
-        doUndo();
-        return {
-          score: S.score,
-          heard: HEARD_LOG.slice(),
-          vibs: window.__vibs.slice(),
-        };
-      });
+      // Warm two frames after setup so board paint does not collide with the 35 ms window, and retry the
+      // setup only if host timer jitter overshoots the 63 ms haptic window before doUndo() fires (Ruling #17).
+      let mutedSnap = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await setupDecisionRow(t);
+        const res = await t.page.evaluate(async () => {
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          HEARD_LOG.length = 0; window.__vibs = [];
+          const tPlace = performance.now();
+          doPlace(0, 0, 8);
+          const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
+          await new Promise(r => setTimeout(r, 35));
+          const elapsedMs = +(performance.now() - tPlace).toFixed(2);
+          if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
+            return { overshot: true, vibStarted, elapsedMs, heard: [], vibs: [] };
+          }
+          doUndo();
+          return {
+            overshot: false,
+            vibStarted,
+            elapsedMs,
+            score: S.score,
+            heard: HEARD_LOG.slice(),
+            vibs: window.__vibs.slice(),
+          };
+        });
+        mutedSnap = { ...res, attempts: attempt + 1 };
+        if (!res.overshot) break;
+      }
+      t.expect(mutedSnap && !mutedSnap.overshot && mutedSnap.vibStarted,
+        '+35 ms muted Undo fired inside active turn vibration window (' + JSON.stringify({ overshot: mutedSnap?.overshot, vibStarted: mutedSnap?.vibStarted, elapsedMs: mutedSnap?.elapsedMs, attempts: mutedSnap?.attempts }) + ')');
       trace.mutedRepeat = mutedSnap;
       t.equal([mutedSnap.score, mutedSnap.heard.length], [480, 0], 'muted Undo restores 480 with zero heard cues');
       t.expect(mutedSnap.vibs.some(v => Array.isArray(v.pat) && v.pat[0] === 10) && mutedSnap.vibs.some(v => v.pat === 0),
