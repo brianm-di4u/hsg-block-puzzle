@@ -216,13 +216,13 @@ export const tests = [
       t.expect(/Worth 3 stars.*next undo drops to 2 stars/i.test(init.summary), 'R summary states prospective Undo cost at 0 undos: ' + init.summary);
       t.expect(/Worth 3 stars.*next undo drops to 2 stars/i.test(init.pauseGoal), 'Pause states prospective Undo cost: ' + init.pauseGoal);
       t.expect(/worth 3 stars.*next undo drops to 2 stars/i.test(init.undoAria), '#b-undo aria-label states prospective cost: ' + init.undoAria);
-      // Queue order in Valley of Vapors is ['o1', 'i2v', 'c3a'] -> verify exact order in R spoken summary.
-      const idxO1 = init.summary.indexOf('single tile, 1 by 1');
+      // Queue order in Valley of Vapors is ['i2v', 'c3a', 'i3h'] (W6-S3-02 zero-dump Tray 1) -> verify exact order in R spoken summary.
       const idxI2v = init.summary.indexOf('2-tall vertical bar');
       const idxC3a = init.summary.indexOf('3-tile top-left corner, 2 by 2');
-      t.expect(idxO1 > 0 && idxI2v > idxO1 && idxC3a > idxI2v, 'Up next shapes spoken in exact queue order: ' + init.summary);
+      const idxI3h = init.summary.indexOf('3-wide horizontal bar');
+      t.expect(idxI2v > 0 && idxC3a > idxI2v && idxI3h > idxC3a, 'Up next shapes spoken in exact queue order: ' + init.summary);
 
-      // Play the authentic first 3 moves of Valley of Vapors to consume the first tray and trigger refill, then clear with o1@(3,5).
+      // Play the authentic first 3 moves of Valley of Vapors: clears Pool 4 (3 tufa + 2 vents) and refills Tray 2 [i2v, c3a, i3h].
       const move = async (pid, r, c) => {
         const s = await t.state();
         const k = s.tray.findIndex(x => x && x.id === pid);
@@ -231,25 +231,21 @@ export const tests = [
       };
       await move('u5a', 7, 3);
       await move('c3b', 3, 3);
-      await move('l4a', 0, 2); // consumes tray -> refills [o1, i2v, c3a], 3 pieces left
+      await move('i2v', 2, 5); // clears Pool 4 (3 tufa + 2 vents) and consumes tray -> refills [i2v, c3a, i3h], 3 pieces left
       const afterRefill = await readMixedSurface(p);
-      t.equal([afterRefill.tufa, afterRefill.vents, afterRefill.pieces, afterRefill.queueIds.length], [5, 3, 3, 0], 'tray refilled with 3 pieces left and empty queue');
+      t.equal([afterRefill.tufa, afterRefill.vents, afterRefill.pieces, afterRefill.queueIds.length], [2, 1, 3, 0], 'tray refilled after authentic Pool 4 clear with 2 tufa, 1 vent, 3 pieces left and empty queue');
       t.expect(/Last tray/i.test(afterRefill.summary) && /3 pieces/.test(afterRefill.summary), 'spoken review reflects Last tray & 3 pieces: ' + afterRefill.summary);
+      t.expect(/Tufa 2/.test(afterRefill.goalLbl) && /Vents 1/.test(afterRefill.goalNum), 'HUD updated to Tufa 2 / Vents 1');
 
-      await move('o1', 3, 5); // clears 3 tufa and 2 vents -> 2 tufa, 1 vent, 2 pieces left
-      const afterClear = await readMixedSurface(p);
-      t.equal([afterClear.tufa, afterClear.vents, afterClear.pieces], [2, 1, 2], 'authentic clear leaves 2 tufa, 1 vent, 2 pieces');
-      t.expect(/Tufa 2/.test(afterClear.goalLbl) && /Vents 1/.test(afterClear.goalNum), 'HUD updated to Tufa 2 / Vents 1');
-
-      // Undo twice (back across refill): 1st undo -> 2★ (1 more keeps 2★), 2nd undo -> 2★ (next drops to 1★), 3rd undo -> 1★ (minimum 1 star).
+      // Undo three times (1st undo crosses refill + Pool 4 clear): 1st -> 2★ (1 more keeps 2★), 2nd -> 2★ (next drops to 1★), 3rd -> 1★ (minimum 1 star).
       await t.game('act', 'undo');
       const u1 = await readMixedSurface(p);
-      t.equal([u1.tufa, u1.vents, u1.pieces, u1.undosUsed, u1.stars], [5, 3, 3, 1, 2], '1st Undo restores 5/3/3 at 2★');
+      t.equal([u1.tufa, u1.vents, u1.pieces, u1.undosUsed, u1.stars, u1.queueIds.length], [5, 3, 4, 1, 2, 3], '1st Undo restores 5/3, queue forecast, and 4 pieces at 2★');
       t.expect(/1 more undo keeps 2 stars/i.test(u1.summary) && /1 more undo keeps 2 stars/i.test(u1.pauseGoal), '1-undo cost copy: ' + u1.summary);
 
       await t.game('act', 'undo');
       const u2 = await readMixedSurface(p);
-      t.equal([u2.tufa, u2.vents, u2.pieces, u2.undosUsed, u2.stars, u2.queueIds.length], [5, 3, 4, 2, 2, 3], '2nd Undo restores queue forecast and 4 pieces at 2★');
+      t.equal([u2.tufa, u2.vents, u2.pieces, u2.undosUsed, u2.stars, u2.queueIds.length], [5, 3, 5, 2, 2, 3], '2nd Undo restores 5 pieces and queue forecast at 2★');
       t.expect(/next undo drops to 1 star/i.test(u2.summary), '2-undo cost copy: ' + u2.summary);
 
       await t.game('act', 'undo');
