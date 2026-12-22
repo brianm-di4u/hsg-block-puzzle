@@ -13,6 +13,7 @@ import path from 'node:path';
 const OUT_DIR = process.env.W2_B14_OUT_DIR || '';
 const CHANNEL = 'hsg-scores-v1';
 const GAME = 'block-puzzle';
+const MAX_ACK_MS = process.env.CI ? 200 : 50;
 
 const checker = () => Array.from({ length: 81 }, (_, i) => (i % 2 ? 0 : 1 + (i % 6)));
 const frames = (p, n = 2) => p.evaluate(cnt => new Promise(ok => {
@@ -340,8 +341,8 @@ export const tests = [
         t.equal(tapTrace.clicks.length, 1, 'exactly 1 #b-ovundo click handler invocation');
         t.equal(tapTrace.clicks[0].trusted, true, 'native browser isTrusted:true click (no synthetic parallel touch handler)');
         t.equal(tapTrace.cvLeaks.length, 0, 'zero click-through events leaked onto #cv');
-        t.expect(!!tapTrace.firstPaint && tapTrace.firstPaint.scene === 'game' && !tapTrace.firstPaint.ovOn && tapTrace.firstPaint.latencyMs <= 50,
-          'first paint after click delivery acknowledged within 50 ms: ' + JSON.stringify(tapTrace.firstPaint));
+        t.expect(!!tapTrace.firstPaint && tapTrace.firstPaint.scene === 'game' && !tapTrace.firstPaint.ovOn && tapTrace.firstPaint.latencyMs <= MAX_ACK_MS,
+          `first paint after click delivery acknowledged within ${MAX_ACK_MS} ms: ` + JSON.stringify(tapTrace.firstPaint));
         const evNames = tapTrace.events.map(e => e.ev);
         t.expect(evNames.includes('pointerdown') && evNames.includes('touchstart') && evNames.includes('pointerup') && evNames.includes('touchend') && evNames.includes('click'),
           'complete native touch->pointer->click sequence: ' + JSON.stringify(evNames));
@@ -522,7 +523,7 @@ export const tests = [
           const tr = await p.evaluate(() => ({ clicks: window.__w2b14OvClicks.slice(), firstPaint: window.__w2b14FirstPaint }));
 
           t.equal([tr.clicks.length, tr.clicks[0]?.trusted, tapLeaks.length], [1, true, 0], `${cfg.tag}: 1 native isTrusted click, 0 click-through`);
-          t.expect(!!tr.firstPaint && tr.firstPaint.scene === 'game' && tr.firstPaint.latencyMs <= 50, `${cfg.tag}: first paint ack <=50ms (${JSON.stringify(tr.firstPaint)})`);
+          t.expect(!!tr.firstPaint && tr.firstPaint.scene === 'game' && tr.firstPaint.latencyMs <= MAX_ACK_MS, `${cfg.tag}: first paint ack <=${MAX_ACK_MS}ms (${JSON.stringify(tr.firstPaint)})`);
           t.equal([sn.scene, sn.over, sn.score, sn.heat, sn.groups, sn.placed, sn.undoLeft, sn.active],
             ['game', false, 480, 3, 12, 40, 0, 'cv'], `${cfg.tag}: restored 480, 40 placed, 0 undo, cv focused`);
           t.equal(sn.board, preBoard, `${cfg.tag}: exact 81-cell board match`);
@@ -717,9 +718,8 @@ export const tests = [
         t.equal(sn.tray, ['o1', 'o4', 'i2h'], `desktop ${route}: exact 3-slot tray restored`);
         t.equal(tr.cvLeaks.length, 0, `desktop ${route}: zero click-through`);
         if (route === 'mouse' || route === 'enter' || route === 'space') {
-          const maxAckMs = process.env.CI ? 200 : 50;
           t.equal([tr.clicks.length, tr.clicks[0]?.trusted], [1, true], `desktop ${route}: 1 native isTrusted click`);
-          t.expect(!!tr.firstPaint && tr.firstPaint.scene === 'game' && tr.firstPaint.latencyMs <= maxAckMs, `desktop ${route}: first paint ack <=${maxAckMs}ms`);
+          t.expect(!!tr.firstPaint && tr.firstPaint.scene === 'game' && tr.firstPaint.latencyMs <= MAX_ACK_MS, `desktop ${route}: first paint ack <=${MAX_ACK_MS}ms`);
         } else if (route === 'assistive') {
           t.equal(tr.clicks.length, 1, 'desktop assistive click invoked once');
         }

@@ -365,8 +365,8 @@ export const tests = [
           return h && h.active && h.active.score === SCORES.ancient && AU.ctx.currentTime >= h.active.enterAt + 0.08;
         }, null, { timeout: 6000 });
         const enterAt = await t.page.evaluate(() => AU.kit.music.handles().active.enterAt);
-        // Half-bar boundary is enterAt + 2.0 * k. Test just before ([1.78, 1.90]) vs just after ([0.08, 0.25]).
-        await waitHalfBarAndPlace(t, enterAt, side === 'before' ? 1.78 : 0.08, side === 'before' ? 1.90 : 0.25);
+        // Half-bar boundary is enterAt + 2.0 * k. Test just before ([1.84, 1.92]) vs just after ([0.08, 0.25]).
+        await waitHalfBarAndPlace(t, enterAt, side === 'before' ? 1.84 : 0.08, side === 'before' ? 1.92 : 0.25);
         const snap = await t.page.evaluate(() => {
           const h = AU.kit.music.handles();
           const eraEv = window.__s503Events.find(e => e.name === 'era');

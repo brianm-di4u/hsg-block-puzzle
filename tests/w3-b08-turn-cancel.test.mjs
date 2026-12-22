@@ -9,6 +9,9 @@ import path from 'node:path';
 
 const BOTH = ['desktop', 'mobile'];
 const EMPTY = () => new Array(81).fill(0);
+// On 64 Hz Windows Server CI runners (15.625 ms system timer tick), setTimeout(35) consistently
+// quantizes to 4 ticks (~62.5-70 ms), overshooting the 63 ms turn vibration window; 20 ms lands at ~32-47 ms.
+const REVERSAL_WAIT_MS = process.env.CI ? 20 : 35;
 
 function writeTrace(name, data) {
   const dir = process.env.W3_B08_OUT;
@@ -346,13 +349,13 @@ export const tests = [
       let liveUndoRes = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         await setupDecisionRow(t);
-        const res = await t.page.evaluate(async () => {
+        const res = await t.page.evaluate(async (waitMs) => {
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           CUE_LOG.length = 0; HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
           const tPlace = performance.now();
           doPlace(0, 0, 8);
           const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
-          await new Promise(r => setTimeout(r, 35));
+          await new Promise(r => setTimeout(r, waitMs));
           const elapsedMs = +(performance.now() - tPlace).toFixed(2);
           if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
             return { overshot: true, vibStarted, elapsedMs };
@@ -382,7 +385,7 @@ export const tests = [
               hapticsSetting: SAVE.settings.haptics,
             },
           };
-        });
+        }, REVERSAL_WAIT_MS);
         liveUndoRes = { ...res, attempts: attempt + 1 };
         if (!res.overshot) break;
       }
@@ -416,13 +419,13 @@ export const tests = [
       let pauseSnap = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         await setupDecisionRow(t, { tray: [{ id: 'o1' }, null, null] });
-        const res = await t.page.evaluate(async () => {
+        const res = await t.page.evaluate(async (waitMs) => {
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
           const tPlace = performance.now();
           doPlace(0, 0, 8);
           const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
-          await new Promise(r => setTimeout(r, 35));
+          await new Promise(r => setTimeout(r, waitMs));
           const elapsedMs = +(performance.now() - tPlace).toFixed(2);
           if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
             return { overshot: true, vibStarted, elapsedMs, heard: [], vibs: [] };
@@ -440,7 +443,7 @@ export const tests = [
             heard: HEARD_LOG.slice(),
             vibs: window.__vibs.slice(),
           };
-        });
+        }, REVERSAL_WAIT_MS);
         pauseSnap = { ...res, attempts: attempt + 1 };
         if (!res.overshot) break;
       }
@@ -461,13 +464,13 @@ export const tests = [
       let mutedSnap = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         await setupDecisionRow(t);
-        const res = await t.page.evaluate(async () => {
+        const res = await t.page.evaluate(async (waitMs) => {
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           HEARD_LOG.length = 0; window.__vibs = [];
           const tPlace = performance.now();
           doPlace(0, 0, 8);
           const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
-          await new Promise(r => setTimeout(r, 35));
+          await new Promise(r => setTimeout(r, waitMs));
           const elapsedMs = +(performance.now() - tPlace).toFixed(2);
           if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
             return { overshot: true, vibStarted, elapsedMs, heard: [], vibs: [] };
@@ -481,7 +484,7 @@ export const tests = [
             heard: HEARD_LOG.slice(),
             vibs: window.__vibs.slice(),
           };
-        });
+        }, REVERSAL_WAIT_MS);
         mutedSnap = { ...res, attempts: attempt + 1 };
         if (!res.overshot) break;
       }
@@ -641,13 +644,13 @@ export const tests = [
       let after35 = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         await setupDecisionRow(t);
-        const res = await t.page.evaluate(async () => {
+        const res = await t.page.evaluate(async (waitMs) => {
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           HEARD_LOG.length = 0; window.__oscStarts = []; window.__vibs = [];
           const tPlace = performance.now();
           doPlace(0, 0, 8);
           const vibStarted = UI.vibOwner === 'turn' && UI.vibEndsAt > tPlace + 50;
-          await new Promise(r => setTimeout(r, 35));
+          await new Promise(r => setTimeout(r, waitMs));
           const elapsedMs = +(performance.now() - tPlace).toFixed(2);
           if (vibStarted && performance.now() >= UI.vibEndsAt - 2) {
             return { overshot: true, vibStarted, elapsedMs };
@@ -667,7 +670,7 @@ export const tests = [
             unstoppedOldTurn: window.__oscStarts.filter(r => r.owner === 'turn' && r.cue !== 'pick' && !r.stopped).length,
             vibCancelled: window.__vibs.some(v => v.pat === 0),
           };
-        });
+        }, REVERSAL_WAIT_MS);
         after35 = res;
         if (!res.overshot) break;
       }

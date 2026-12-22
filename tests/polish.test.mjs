@@ -516,7 +516,12 @@ export const tests = [
       for (let c = 0; c < 8; c++) matBoard[c] = c === 2 ? 7 : c === 5 ? 8 : 1;
       matBoard[80] = 2;
       await t.game('setState', { board: matBoard, tray: [{ id: 'o1' }, { id: 'i2h' }, { id: 'o4' }], score: 200, heat: 3, groups: 4, placed: 10, undoLeft: 1 });
-      await t.page.evaluate(() => { doPlace(0, 0, 8); setSetting('motion', 'reduced'); });
+      await t.page.evaluate(() => {
+        doPlace(0, 0, 8);
+        setSetting('motion', 'reduced');
+        const fl = FX.find(f => f.type === 'flash');
+        UI.fxFrozen = (fl ? fl.t0 : performance.now()) + 20;
+      });
       const origVp = t.page.viewportSize();
       const rotVp = t.viewport === 'mobile' ? { width: 844, height: 390 } : { width: 800, height: 900 };
       await t.page.setViewportSize(rotVp);
