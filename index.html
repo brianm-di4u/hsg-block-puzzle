@@ -28,6 +28,7 @@
   --select-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5' fill='none' stroke='%236B4E14' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --select-sheen:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,0) 55%);
   --panel:#F2EFE8; --scrim:rgba(10,20,22,.56);
+  --scroll-shadow:rgba(8,24,28,.38); --scroll-rim:rgba(138,101,18,.58);
   --brass-ink:#8A6512;
   --seal-bg:linear-gradient(180deg,#E8C56B,#F4DD98); --seal-ink:#3A1A06; --seal-border:#8A6512;
   --seal-shadow:inset 0 2px 4px rgba(74,42,6,.26),inset 0 0 0 3px rgba(255,248,224,.58),inset 0 0 0 4px rgba(138,101,18,.52);
@@ -52,6 +53,7 @@
     --select-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5' fill='none' stroke='%23E8C974' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --select-sheen:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,0) 55%);
     --panel:#182326; --scrim:rgba(7,15,17,.68);
+    --scroll-shadow:rgba(0,0,0,.78); --scroll-rim:rgba(232,201,116,.68);
     --brass-ink:#E8C974;
     --seal-bg:linear-gradient(180deg,#251F11,#312814); --seal-ink:#F7DD8B; --seal-border:#C9A23F;
     --seal-shadow:inset 0 2px 5px rgba(0,0,0,.62),inset 0 0 0 3px rgba(24,35,38,.78),inset 0 0 0 4px rgba(232,201,116,.5);
@@ -76,6 +78,7 @@
   --select-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5' fill='none' stroke='%23E8C974' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --select-sheen:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,0) 55%);
   --panel:#182326; --scrim:rgba(7,15,17,.68);
+  --scroll-shadow:rgba(0,0,0,.78); --scroll-rim:rgba(232,201,116,.68);
   --brass-ink:#E8C974;
   --seal-bg:linear-gradient(180deg,#251F11,#312814); --seal-ink:#F7DD8B; --seal-border:#C9A23F;
   --seal-shadow:inset 0 2px 5px rgba(0,0,0,.62),inset 0 0 0 3px rgba(24,35,38,.78),inset 0 0 0 4px rgba(232,201,116,.5);
@@ -241,12 +244,9 @@ button.primary:active:not(:disabled)>*{transform:translateY(1px)}
 .panel-body::-webkit-scrollbar{width:6px;height:6px}
 .panel-body::-webkit-scrollbar-thumb{background:var(--brass-ink);border-radius:999px}
 .panel-body::-webkit-scrollbar-track{background:transparent}
-.panel-body.can-scroll-bottom{box-shadow:inset 0 -16px 12px -12px rgba(8,24,28,.34),inset 0 -2px 0 rgba(138,101,18,.32)}
-.panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34),inset 0 2px 0 rgba(138,101,18,.32)}
-.panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(8,24,28,.34),inset 0 -16px 12px -12px rgba(8,24,28,.34),inset 0 2px 0 rgba(138,101,18,.32),inset 0 -2px 0 rgba(138,101,18,.32)}
-:root.theme-dark .panel-body.can-scroll-bottom{box-shadow:inset 0 -16px 12px -12px rgba(0,0,0,.62),inset 0 -2px 0 rgba(232,201,116,.38)}
-:root.theme-dark .panel-body.can-scroll-top{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38)}
-:root.theme-dark .panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 16px 12px -12px rgba(0,0,0,.62),inset 0 -16px 12px -12px rgba(0,0,0,.62),inset 0 2px 0 rgba(232,201,116,.38),inset 0 -2px 0 rgba(232,201,116,.38)}
+.panel-body.can-scroll-bottom{box-shadow:inset 0 -18px 14px -10px var(--scroll-shadow),inset 0 -2px 0 var(--scroll-rim);-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 16px),rgba(0,0,0,.35) calc(100% - 2px),#000 calc(100% - 2px),#000 100%);mask-image:linear-gradient(to bottom,#000 0,#000 calc(100% - 16px),rgba(0,0,0,.35) calc(100% - 2px),#000 calc(100% - 2px),#000 100%)}
+.panel-body.can-scroll-top{box-shadow:inset 0 18px 14px -10px var(--scroll-shadow),inset 0 2px 0 var(--scroll-rim);-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 2px,rgba(0,0,0,.35) 2px,#000 16px,#000 100%);mask-image:linear-gradient(to bottom,#000 0,#000 2px,rgba(0,0,0,.35) 2px,#000 16px,#000 100%)}
+.panel-body.can-scroll-top.can-scroll-bottom{box-shadow:inset 0 18px 14px -10px var(--scroll-shadow),inset 0 -18px 14px -10px var(--scroll-shadow),inset 0 2px 0 var(--scroll-rim),inset 0 -2px 0 var(--scroll-rim);-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 2px,rgba(0,0,0,.35) 2px,#000 16px,#000 calc(100% - 16px),rgba(0,0,0,.35) calc(100% - 2px),#000 calc(100% - 2px),#000 100%);mask-image:linear-gradient(to bottom,#000 0,#000 2px,rgba(0,0,0,.35) 2px,#000 16px,#000 calc(100% - 16px),rgba(0,0,0,.35) calc(100% - 2px),#000 calc(100% - 2px),#000 100%)}
 .panel-foot{flex:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)}
 .panel-foot button:not(.primary){background:var(--color-bg);border-color:var(--toggle-border);color:var(--color-text);box-shadow:none}
 .panel-foot button:not(.primary):hover{border-color:var(--color-primary);color:var(--color-primary)}
@@ -439,7 +439,7 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   #sc-over .newbest.hit{padding:5px 18px;font-size:1.0em;margin:2px auto 4px}
   #sc-over .ov-trail-goal{margin:5px 0 3px;padding:6px 10px;font-size:.94em}
   #sc-over .ov-recovery{margin:3px 0 0;font-size:.82em;line-height:1.25}
-  #sc-over .ov-hero{height:84px;margin:6px 0 4px}
+  #sc-over .ov-hero{height:86px;margin:6px 0 4px}
   #sc-win .winstars{font-size:1.55em;margin:0 0 2px}
   #sc-win #win-sub{font-size:.88em;line-height:1.3;margin:0 0 6px}
   :root.big #sc-over .panel,:root.big #sc-win .panel{padding:10px 12px}
@@ -494,8 +494,14 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .ov-hero-tag{position:absolute;z-index:1;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:rgba(8,24,28,.9);color:#F4F2EC;border:1px solid rgba(240,207,117,.6);font-size:.75em;font-weight:700;letter-spacing:.02em;pointer-events:none}
 .ov-hero-tag[hidden]{display:none}
 .ov-hero-tag svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#b-ovundo{display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;border-color:var(--brass-ink);font-weight:700}
-#b-ovundo .undo-cost{font-size:.86em;font-weight:700;color:var(--color-highlight)}
+#sc-over .panel-foot :where(#b-again){flex:1.4 1 92px;padding:6px 10px}
+#sc-over .panel-foot :where(#b-menu1){flex:1 1 76px;padding:6px 10px}
+#sc-over .panel-foot :where(#b-ov-trail){flex:1.4 1 104px;padding:6px 10px}
+#sc-over .panel-foot :where(#b-ovundo){flex:2.15 1 150px;padding:5px 10px}
+#b-ovundo{display:inline-flex;align-items:center;justify-content:center;flex-wrap:nowrap;gap:6px;border-color:var(--brass-ink);font-weight:700}
+#b-ovundo .undo-txt{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-width:0;line-height:1.15;text-align:left}
+#b-ovundo .undo-cost{font-size:.82em;font-weight:700;color:var(--color-highlight);line-height:1.15}
+#b-ovundo .undo-cost:empty{display:none}
 #b-ovundo svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .big-score{font-family:var(--font-display);font-size:3.1em;font-weight:900;text-align:center;margin:1px 0;line-height:1.05;font-variant-numeric:lining-nums tabular-nums;max-width:100%}
 .big-score.long{font-size:2.45em}
@@ -512,9 +518,14 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 .grid2{display:grid;grid-template-columns:minmax(108px,1fr) minmax(0,1.25fr);gap:6px 12px;margin:10px 0}
 .grid2 dt{color:var(--color-muted);min-width:0;overflow-wrap:break-word;align-self:center}
 .grid2 dd{margin:0;min-width:0;font-weight:700;text-align:right;font-variant-numeric:lining-nums tabular-nums;overflow-wrap:break-word;align-self:center}
+#sc-over #ov-sub{font-size:.94em}
+#sc-over .ov-hero{margin:6px 0 4px}
 #sc-over #ov-era,#sc-over #ov-tip{font-size:.93em;line-height:1.38}
-#sc-over #ov-stats{gap:4px 12px;margin:8px 0 2px;font-size:.95em}
-#sc-over .panel-foot{margin-top:8px;padding-top:8px}
+#sc-over #ov-era{margin:4px 0 0!important}
+#sc-over #ov-tip{margin:4px 0 0!important}
+#sc-over #ov-stats{gap:4px 12px;margin:6px 0 2px;font-size:.95em}
+#sc-over .stat-link{padding:4px 8px;font-size:.92em}
+#sc-over .panel-foot{gap:8px;margin-top:6px;padding-top:6px}
 #ov-stats>dt,#ov-stats>dd{animation:rowIn var(--dur-panel) var(--ease-settle) both}
 .stat-link{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-height:44px;min-width:44px;padding:4px 10px;border:1.5px solid var(--color-primary);border-radius:var(--radius-sm);background:var(--color-bg);color:var(--color-primary);font-weight:700;text-align:right;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal}
 .stat-link:hover{background:var(--color-surface)}
@@ -524,6 +535,11 @@ button.big{width:100%;font-size:1.1em;padding:12px}
   .grid2 dt:first-child{margin-top:0}
   .grid2 dd{text-align:left}
   .grid2 .stat-link{justify-content:flex-start;text-align:left}
+  #sc-over .panel-foot{gap:6px;padding-top:6px}
+  #sc-over .panel-foot button{padding:5px 7px;font-size:.9em}
+  #sc-over .panel-foot :where(#b-again){flex:1 1 84px}
+  #sc-over .panel-foot :where(#b-ovundo){flex:1.65 1 146px;gap:5px;padding:5px 7px}
+  #sc-over .panel-foot :where(#b-menu1){flex:1 1 76px}
 }
 @media (max-width:460px){
   :root.big .grid2{grid-template-columns:minmax(0,1fr);gap:2px 0}
@@ -1035,7 +1051,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
       <p class="muted" id="ov-tip" style="margin:6px 0 0"></p>
       <dl class="grid2" id="ov-stats"></dl>
     </div>
-    <div class="row panel-foot"><button class="primary" id="b-again">Play again</button><button id="b-ovundo" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span>Undo last move</span><span class="undo-cost" id="ov-undo-cost"></span></button><button id="b-ov-trail" style="display:none">Spring Trail</button><button id="b-menu1">Menu</button></div>
+    <div class="row panel-foot"><button class="primary" id="b-again">Play again</button><button id="b-ovundo" style="display:none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span class="undo-txt"><span>Undo last move</span> <span class="undo-cost" id="ov-undo-cost"></span></span></button><button id="b-ov-trail" style="display:none">Spring Trail</button><button id="b-menu1">Menu</button></div>
   </div>
 </section>
 
@@ -12557,9 +12573,22 @@ function fillOver(silent = false) {
       }
     }
   }
+  const awardRows = [];
+  if (!trail && UI.newEras && UI.newEras.length) {
+    const eraIds = UI.newEras.map(n => ERAS.find(e => e.name === n || e.id === n)).filter(Boolean).map(e => 'era:' + e.id);
+    awardRows.push([UI.newEras.length > 1 ? 'Era postcards collected' : 'Era postcard collected', UI.newEras.join(', '), { jump: 'cards-era', cardId: eraIds[0] || '', cardIds: eraIds, linkKey: 'award:era' }]);
+  }
+  if (!trail && UI.newCards && UI.newCards.length) {
+    const firstWater = WATER_CARDS.find(c => c.title === UI.newCards[0] || c.id === UI.newCards[0]);
+    awardRows.push(['Fact card collected', UI.newCards.join(', '), { jump: 'cards-water', cardId: firstWater ? 'water:' + firstWater.id : '', linkKey: 'award:water' }]);
+  }
+  if (UI.earned && UI.earned.length) awardRows.push(['Goals earned', UI.earned.join(', ')]);
+  if (S.mode === 'classic' && !dailyDays().has(todayStr()) && !savedRun('daily', todayStr())) {
+    awardRows.push(['Daily Soak', 'Play today’s board →', { daily: true, linkKey: 'action:daily' }]);
+  }
   let rows;
   if (trail) {
-    rows = [['Pieces placed', S.placed], ['Groups cleared', S.groups]];
+    rows = [['Pieces placed', S.placed], ['Groups cleared', S.groups], ...awardRows];
   } else {
     rows = [['Groups cleared', S.groups]];
     rows.push(['Hottest water', S.bestHeat >= 12 ? '143°F (boiling)' : tempF(S.bestHeat) + '°F']);
@@ -12570,17 +12599,7 @@ function fillOver(silent = false) {
       const spWinShown = won ? Math.max(S.score, springsWinBest(diffOf(S))) : springsWinBest(diffOf(S));
       rows.unshift(['Springs opened', won ? '47 / 47' : spCount + ' / 47 (' + spRem + ' left)'], ['47/47 best', spWinShown > 0 ? spWinShown.toLocaleString('en-US') : 'None yet']);
     }
-    const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
-    if (pp + pc + pb === S.score && S.score > 0) {
-      rows.push(['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
-      if (pb) rows.push([(S.mode === 'daily' && S.tufaSwept) || (S.mode === 'springs' && won) ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
-    }
-    rows.push(['Pieces placed', S.placed]);
-    const ptsLabel = n => n.toLocaleString('en-US') + (n === 1 ? ' point' : ' points');
-    const prev = UI.prevBest | 0;
-    if (prev > 0) rows.push(UI.newBest ? ['Best beaten by', ptsLabel(S.score - prev)] : ['Short of best by', ptsLabel(prev - S.score)]);
-    const nextEraObj = S.mode === 'classic' ? ERAS[eraFor(S.score) + 1] : null;
-    if (S.mode === 'classic' && !won && nextEraObj) rows.push(['To ' + nextEraObj.name, ptsLabel(Math.max(0, nextEraObj.at - S.score))]);
+    rows.push(...awardRows);
     if (S.mode === 'daily') {
       const par = dailyPar(S.score), next = dailyNextPar(S.score);
       const tufaLeft = count(S.board, 7);
@@ -12594,18 +12613,17 @@ function fillOver(silent = false) {
       const ovStreak = dailyRunThrough(S.daily, ovDays) || dailyStreak(S.daily, ovDays);
       rows.push(['Daily streak', ovStreak + (ovStreak === 1 ? ' day' : ' days')]);
     }
-  }
-  if (UI.earned && UI.earned.length) rows.push(['Goals earned', UI.earned.join(', ')]);
-  if (!trail && UI.newEras && UI.newEras.length) {
-    const eraIds = UI.newEras.map(n => ERAS.find(e => e.name === n || e.id === n)).filter(Boolean).map(e => 'era:' + e.id);
-    rows.push([UI.newEras.length > 1 ? 'Era postcards collected' : 'Era postcard collected', UI.newEras.join(', '), { jump: 'cards-era', cardId: eraIds[0] || '', cardIds: eraIds, linkKey: 'award:era' }]);
-  }
-  if (!trail && UI.newCards && UI.newCards.length) {
-    const firstWater = WATER_CARDS.find(c => c.title === UI.newCards[0] || c.id === UI.newCards[0]);
-    rows.push(['Fact card collected', UI.newCards.join(', '), { jump: 'cards-water', cardId: firstWater ? 'water:' + firstWater.id : '', linkKey: 'award:water' }]);
-  }
-  if (S.mode === 'classic' && !dailyDays().has(todayStr()) && !savedRun('daily', todayStr())) {
-    rows.push(['Daily Soak', 'Play today’s board →', { daily: true, linkKey: 'action:daily' }]);
+    const ptsLabel = n => n.toLocaleString('en-US') + (n === 1 ? ' point' : ' points');
+    const nextEraObj = S.mode === 'classic' ? ERAS[eraFor(S.score) + 1] : null;
+    if (S.mode === 'classic' && !won && nextEraObj) rows.push(['To ' + nextEraObj.name, ptsLabel(Math.max(0, nextEraObj.at - S.score))]);
+    const pp = S.ptsPlace | 0, pc = S.ptsClear | 0, pb = S.ptsBonus | 0;
+    if (pp + pc + pb === S.score && S.score > 0) {
+      rows.push(['Points from clears', pc.toLocaleString('en-US')], ['Points from placing', pp.toLocaleString('en-US')]);
+      if (pb) rows.push([(S.mode === 'daily' && S.tufaSwept) || (S.mode === 'springs' && won) ? 'Bonus points' : 'Clear-spring bonus', pb.toLocaleString('en-US')]);
+    }
+    rows.push(['Pieces placed', S.placed]);
+    const prev = UI.prevBest | 0;
+    if (prev > 0) rows.push(UI.newBest ? ['Best beaten by', ptsLabel(S.score - prev)] : ['Short of best by', ptsLabel(prev - S.score)]);
   }
   $('ov-tip').textContent = won ? '' : trail ? (trailLv && trailLv.hint ? 'Clue: ' + trailLv.hint : '') : overTip();
   const dl = $('ov-stats'); dl.innerHTML = '';
