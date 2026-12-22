@@ -528,7 +528,7 @@ tests.push(
       if (t.viewport === 'mobile') {
         await t.game('setState', { score: 40, era: 0, groups: 0 });
         let ct = await t.game('act', 'canvasText');
-        t.equal(await t.game('act', 'infoLine'), 'Classic · Lines 0', 'portrait infoLine keeps S2-05 contract');
+        t.equal(await t.game('act', 'infoLine'), 'Classic · Groups 0', 'portrait infoLine keeps S2-05 contract');
         const next150 = ct.texts.find(x => /Next:\s*150/.test(x.text));
         t.expect(next150 && next150.size >= 12, 'portrait drawInfo displays Next: 150 checkpoint at >=12px: ' + JSON.stringify(ct.texts.map(x => x.text)));
         await t.game('setState', { score: 4200, era: 6, groups: 20 });

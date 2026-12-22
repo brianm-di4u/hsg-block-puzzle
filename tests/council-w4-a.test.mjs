@@ -258,7 +258,7 @@ tests.push(
       await t.game('newGame', { mode: 'classic', seed: 4 });
       await t.game('setState', { groups: 7 });
       c = await canvasText(t);
-      t.expect(find(c, /Lines 7/), 'Classic prints its lines: ' + c.texts.map(x => x.text).join(' | '));
+      t.expect(find(c, /Groups 7/), 'Classic prints its groups: ' + c.texts.map(x => x.text).join(' | '));
       const lv = await t.game('getLevels');
       await t.game('newGame', { mode: 'trail', level: lv.find(l => l.name === 'Thermal Water Cascade').id });
       c = await canvasText(t);

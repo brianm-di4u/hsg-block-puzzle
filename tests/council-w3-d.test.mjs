@@ -124,7 +124,7 @@ export const tests = [
       const gap = 844 - (L.slots[0].y + L.slots[0].h);
       t.expect(gap < 150, 'less than 150 px of empty screen under the tray: ' + gap);
       t.expect(L.info.h >= 56, 'the info strip has room for its three rows');
-      t.equal(await t.game('act', 'infoLine'), 'Classic · Lines 0', 'the strip names the mode the HUD hides on a phone');
+      t.equal(await t.game('act', 'infoLine'), 'Classic · Groups 0', 'the strip names the mode the HUD hides on a phone');
       await t.game('newGame', { mode: 'springs' });
       const spInfo = await t.game('act', 'infoLine');
       t.expect(spInfo.startsWith('Springs · Act I') && !/\/ 47/.test(spInfo), 'Springs portrait strip names Springs + Act without duplicating HUD Vents 0/47 (OQ-WF5-01): ' + spInfo);
@@ -148,7 +148,7 @@ export const tests = [
     viewports: ['desktop'],
     async run(t) {
       await t.game('newGame', { mode: 'classic' });
-      t.equal(await t.game('act', 'infoLine'), 'Lines 0', 'no prefix when the HUD shows the mode');
+      t.equal(await t.game('act', 'infoLine'), 'Groups 0', 'no prefix when the HUD shows the mode');
       t.expect(await t.page.isVisible('#h-mode'), 'the HUD mode name is showing');
     },
   },
@@ -298,7 +298,7 @@ export const tests = [
       const cards = await t.page.textContent('#sc-cards');
       t.expect(cards.includes('Display Spring') && cards.includes('Thermal Water Cascade'), 'the cards are there');
       t.expect(!/Source:|research corpus|Wikipedia|Encyclopedia/.test(cards), 'nothing on the Cards screen cites a source or the research corpus');
-      t.expect(cards.includes('Where the facts come from is on the Help screen'), 'and it says where to look');
+      t.expect(cards.includes('Where the facts come from is in How to play'), 'and it says where to look');
       await t.shot('S4-01-cards');
       await t.game('scene', 'help');
       const help = await t.page.textContent('#sc-help');

@@ -164,10 +164,10 @@ export const tests = [
                   // Full unchanged name always in accessible description
                   if (cv.getAttribute('aria-description') !== eraName) probs.push(`ariaDescMismatch(${cv.getAttribute('aria-description')})`);
 
-                  // Row 2 must keep numeric goal ("Lines N") AND numeric progression checkpoint ("Next: ...", "High Flow: 5,500", "Peak Flow: 8,000" / compact)
+                  // Row 2 must keep numeric goal ("Groups N") AND numeric progression checkpoint ("Next: ...", "High Flow: 5,500", "Peak Flow: 8,000" / compact)
                   const botLeft = botRow.find(tx => tx.align === 'left');
                   const botRight = botRow.find(tx => tx.align === 'right');
-                  if (!botLeft || !botLeft.text.includes('Lines ' + st.groups)) probs.push(`missingLines(${botLeft ? botLeft.text : ''})`);
+                  if (!botLeft || !botLeft.text.includes('Groups ' + st.groups)) probs.push(`missingGroups(${botLeft ? botLeft.text : ''})`);
                   if (!botRight || !/\d/.test(botRight.text)) probs.push(`missingProgressionCkpt(bot=${botRow.map(x => x.text).join('|')})`);
 
                   if (probs.length) {

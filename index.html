@@ -6960,7 +6960,7 @@ function goalText() {
     return g + ' · ' + left + ' piece' + (left === 1 ? '' : 's');
   }
   if (S.mode === 'daily') return 'Daily Soak · ' + dayLabel(S.daily);
-  return 'Lines ' + S.groups;
+  return 'Groups ' + S.groups;
 }
 function trailObjectiveText(g = S) {
   const goal = trailGoalStr(g);
@@ -7666,8 +7666,8 @@ function drawInfo(now) {
         if (S.mode === 'classic') {
           const noPrefix = line.replace(/^Classic(?:\s*·\s*(?:Relaxed|Master))?\s*·\s*/, '');
           if (noPrefix !== line) lineCands.push(noPrefix);
-          const linesOnly = 'Lines ' + S.groups;
-          if (!lineCands.includes(linesOnly)) lineCands.push(linesOnly);
+          const groupsOnly = 'Groups ' + S.groups;
+          if (!lineCands.includes(groupsOnly)) lineCands.push(groupsOnly);
         }
         const ckptCands = [ckpt];
         const tightCkpt = ckpt.replace('High Flow: ', 'High ').replace('Peak Flow: ', 'Peak ').replace('Next: ', 'Next ');
@@ -7703,7 +7703,7 @@ function drawInfo(now) {
           rowCands.push((rem > 0 ? rem + ' left' : 'All flowing') + surge);
         } else if (S.mode === 'classic') {
           rowCands.push(line.replace(/^Classic(?:\s*·\s*(?:Relaxed|Master))?\s*·\s*/, ''));
-          rowCands.push('Lines ' + S.groups);
+          rowCands.push('Groups ' + S.groups);
         }
         let chosenLine = rowCands[rowCands.length - 1];
         outerRow2: for (let ci = 0; ci < rowCands.length; ci++) {
@@ -14995,7 +14995,7 @@ function fillCards() {
   $('cards-water-sub').textContent = WATER_CARDS.filter(c => waterCardOpenForView(c)).length + ' of ' + WATER_CARDS.length + ' collected. Clear groups in finished Classic, Daily Soak and Springs games, or keep a Daily Soak streak going.';
   const box = $('cards'); box.innerHTML = '';
   const withCards = LEVELS.filter(l => CARDS[l.id]);
-  $('cards-sub').textContent = withCards.filter(l => SAVE.trail.done.includes(l.id)).length + ' of ' + withCards.length + ' collected. Solve Spring Trail puzzles to collect cards. Water cards, earned in finished Classic, Daily Soak and Springs games, follow below. Where the facts come from is on the Help screen.';
+  $('cards-sub').textContent = withCards.filter(l => SAVE.trail.done.includes(l.id)).length + ' of ' + withCards.length + ' collected. Solve Spring Trail puzzles to collect cards. Water cards, earned in finished Classic, Daily Soak and Springs games, follow below. Where the facts come from is in How to play.';
   withCards.forEach(L => box.appendChild(cardEl(L.id, !SAVE.trail.done.includes(L.id))));
   const ring2 = LEVELS.filter(l => l.ring === 2 && l.fact);
   const ring2Done = ring2.filter(l => SAVE.trail.done.includes(l.id)).length;
