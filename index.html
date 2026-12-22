@@ -5534,7 +5534,7 @@ const TRAY_LAND_SCALE = 0.75;
 function infoBounds(height,big,trail) {
   if (trail) return { w: height < 320 ? 94 : 108, h:height };
   const compact = height < 320, tierFont = big && !compact ? 15 : 13;
-  const labels = [...HEAT_WORDS.map(pair=>pair[1]),'Boil-Hold'];
+  const labels = [...HEAT_WORDS.map(pair=>pair[1]),'Warming','Boil-Hold'];
   const width = Math.max(80,...labels.map(label=>measureW('700 '+tierFont+'px '+FONT_SANS,label)+26));
   return { w:Math.ceil(width), h:height, tierFont, headW:big && !compact ? 78 : 72,
     headH:compact ? 54 : (big ? 76 : 66),tierH:big && !compact ? 28 : 24 };
@@ -7463,7 +7463,7 @@ function drawInfo(now) {
     }
     ctx.strokeStyle = 'rgba(255,240,200,.8)'; ctx.lineWidth = 1.5;
     for (let k = 0; k <= 4; k++) { const yy = ty + 4 + Math.max(4, th - 8) * (1 - k / 4); ctx.beginPath(); ctx.moveTo(cx + tw / 2 + 7, yy); ctx.lineTo(cx + tw / 2 + 13, yy); ctx.stroke(); }
-    const w = boiling && S.boilHold > 0 ? 'Boil-Hold' : heatWord(S.heat) || (teachesHeat()?'Cool':'');
+    const w = boiling && S.boilHold > 0 ? 'Boil-Hold' : heatWord(S.heat) || (teachesHeat() ? (S.heat > 0 ? 'Warming' : 'Cool') : '');
     if (w) {
       const wFs = I.tierFont;
       const wTxt = measureW('700 ' + wFs + 'px ' + FONT_SANS, w);
@@ -7539,10 +7539,10 @@ function drawInfo(now) {
     const topY = I.y + (big ? 16 : 14);
     const rx = I.x + I.w - 14;
     const identity = S.mode === 'springs' ? SPRINGS_ACTS[springsAct(S.springs || 0)].name : era.name;
-    const tier = teachesHeat() && !boiling ? (heatWord(S.heat)||'Cool') : '';
+    const tier = teachesHeat() && !boiling ? (heatWord(S.heat) || (S.heat > 0 ? 'Warming' : 'Cool')) : '';
     const eraIdxFull = 'Era ' + (S.era + 1) + '/' + ERAS.length;
     const eraIdxShort = 'Era ' + (S.era + 1);
-    const minNum = S.mode === 'springs' ? 'Act ' + springsAct(S.springs || 0) : eraIdxFull;
+    const minNum = S.mode === 'springs' ? 'Act ' + springsAct(S.springs || 0) : (tier && S.mode === 'classic' ? tier + ' · ' + eraIdxFull : eraIdxFull);
     const minRight = measureW('700 12px ' + FONT_DISPLAY, minNum) + 2;
     let tw0 = measureW('700 ' + hlFs + 'px ' + FONT_DISPLAY, hl);
     let mw0 = measureW('700 ' + mFs + 'px ' + FONT_SANS, mLabel);
