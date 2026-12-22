@@ -84,8 +84,9 @@ export const tests=[{
     for(let r=0;r<9;r++)for(let col=0;col<6;col++){
       await start(p);
       const a=await p.evaluate(()=>({b:LAY.board,s:LAY.slots,unit:S.tray.map((_,i)=>slotPieceGeom(i).s)}));
-      const to=[66+(col+2)*188/9,151+(r+1.75)*188/9];
-      await touch(c,'touchStart',[72,414]);await touch(c,'touchMove',to);
+      const from=[a.s[0].x+a.s[0].w/2,a.s[0].y+a.s[0].h/2];
+      const to=[a.b.gx+(col+2)*a.b.cell,a.b.gy+(r+1.75)*a.b.cell];
+      await touch(c,'touchStart',from);await touch(c,'touchMove',to);
       const held=await p.evaluate(()=>{
         const before=UI.ghost;
         if(UI.tip?.cur){clearTimeout(UI.tip.timer);tipExpire(UI.tip.cur)}
@@ -102,9 +103,9 @@ export const tests=[{
       const before=pitches();doPlace(0,0,0);const after=pitches();doUndo();return {before,after,restored:pitches()};
     });
     await log(t,'contacts',{trace,spent});
-    const bad=trace.filter(({a,r,col,held,result})=>a.b.gx!==66||a.b.gy!==151||a.b.cell!==188/9||
+    const bad=trace.filter(({a,r,col,held,result})=>a.b.size<240||a.b.cell<24||
       a.s.some((s,i)=>Math.abs(s.x+s.w/2-(72+i*88))>.01)||Math.min(...a.unit)<14||held.owner==null||
-      [held.before,held.after].some(g=>!g?.valid||g.r!==r||g.c!==col)||held.b.gy!==151||
+      [held.before,held.after].some(g=>!g?.valid||g.r!==r||g.c!==col)||held.b.gy!==a.b.gy||
       result.score!==4||result.placed!==1||result.cells.some((x,i)=>x!==r*9+col+i)||result.cells.length!==4);
     t.expect(!bad.length,bad.length+' failed contacts '+JSON.stringify(bad[0]));
     t.equal(spent.before,spent.restored,'Undo restores pitch');

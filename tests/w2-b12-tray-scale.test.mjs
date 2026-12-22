@@ -60,6 +60,7 @@ export const tests = [
           const gms = [0, 1, 2].map(k => ({ id: S.tray[k].id, ...slotPieceGeom(k), wd: PIECES[S.tray[k].id].wd, h: PIECES[S.tray[k].id].h }));
           return {
             board: { x: b.x, y: b.y, size: b.size, gx: b.gx, gy: b.gy, cell: b.cell },
+            slot0Center: [+(sl[0].x + sl[0].w / 2).toFixed(2), +(sl[0].y + sl[0].h / 2).toFixed(2)],
             centers: sl.map(s => +(s.x + s.w / 2).toFixed(2)),
             widths: sl.map(s => +s.w.toFixed(2)),
             heights: sl.map(s => +s.h.toFixed(2)),
@@ -69,7 +70,7 @@ export const tests = [
           };
         });
         t.equal(seed321.tipOn, true, '320x568 seed 321 starts with onboarding tip visible');
-        t.equal([seed321.board.gx, seed321.board.gy], [66, 151], '320x568 baseline grid origin (66,151) preserved');
+        t.expect(seed321.board.size >= 240 && seed321.board.cell >= 24, `320x568 coupled onboarding board >= 240px (>=24px cells, W6-S4-04): got size=${seed321.board.size}, cell=${seed321.board.cell.toFixed(2)}`);
         t.equal(seed321.centers, [72, 160, 248], '320x568 Trial C slot centers at 72, 160, 248');
         t.equal(seed321.widths, [80, 80, 80], '320x568 Trial C 80px wells');
         t.equal(seed321.gaps, [8, 8], '320x568 Trial C 8px gaps');
@@ -82,17 +83,17 @@ export const tests = [
 
         // Real touch drag to (2,2) -> cancel into source well (0 cells/score changed, exact resting pitch) ->
         // re-drag to (2,2) and hold past tip expiry -> release commits EXACTLY row 2 cols 2-5 for +4 pts!
-        const to22 = [66 + (2 + 2) * 188 / 9, 151 + (2 + 1.75) * 188 / 9];
-        await touch('touchStart', [72, 414]);
+        const to22 = [seed321.board.gx + (2 + 2) * seed321.board.cell, seed321.board.gy + (2 + 1.75) * seed321.board.cell];
+        await touch('touchStart', seed321.slot0Center);
         await touch('touchMove', to22);
-        await touch('touchMove', [72, 414]);
+        await touch('touchMove', seed321.slot0Center);
         await touch('touchEnd');
         const afterCancel = await p.evaluate(() => ({ placed: S.placed, score: S.score, occ: S.board.filter(Boolean).length, s0: slotPieceGeom(0).s, gy: LAY.board.gy }));
-        t.equal([afterCancel.placed, afterCancel.score, afterCancel.occ, afterCancel.gy], [0, 0, 0, 151], 'source-well cancel leaves board, score and layout untouched');
+        t.equal([afterCancel.placed, afterCancel.score, afterCancel.occ, afterCancel.gy], [0, 0, 0, seed321.board.gy], 'source-well cancel leaves board, score and layout untouched');
         t.expect(Math.abs(afterCancel.s0 - seed321.gms[0].s) < 0.01, 'cancel preserves resting deal pitch');
 
         // Re-pick, move to (2,2), expire the tip mid-hold (aim & board origin MUST stay locked!), then release to commit!
-        await touch('touchStart', [72, 414]);
+        await touch('touchStart', seed321.slot0Center);
         await touch('touchMove', to22);
         const heldMid = await p.evaluate(() => {
           const before = UI.ghost ? { ...UI.ghost } : null;
@@ -101,7 +102,7 @@ export const tests = [
           return { before, after, gy: LAY.board.gy };
         });
         t.equal([heldMid.before?.r, heldMid.before?.c, heldMid.after?.r, heldMid.after?.c, heldMid.gy],
-          [2, 2, 2, 2, 151], 'held aim stays locked on (2,2) across tip expiry');
+          [2, 2, 2, 2, seed321.board.gy], 'held aim stays locked on (2,2) across tip expiry');
         await touch('touchEnd');
         const committed = await p.evaluate(() => ({
           placed: S.placed, score: S.score,

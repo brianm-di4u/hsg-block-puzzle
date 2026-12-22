@@ -5685,18 +5685,25 @@ function computeLayout() {
     const phone = VW <= 430;
     const mixedTrail = S && S.mode === 'trail' && trailGoalStr(S) === 'stones+vents';
     const stripH = mixedTrail ? (big ? 86 : 74) : (big ? 66 : 58);
-    // Reserve the current lesson and the longest following cue while a finger owns the tray.
+    // Reserve the current lesson and worst-case 3-line cue stably across the active onboarding session (W6-S4-04 / CD-WF6-17).
     const lesson = $('tip'), lessonBottom = Math.max(12, INS.b) - INS.b;
     const tipRoom = UI.lastTipRoom && S.mode !== 'trail'
-      ? Math.max(big ? (H < 500 ? 88 : 104) : 88, lesson.offsetHeight + lessonBottom + 2) : 20;
+      ? Math.max(big ? (H < 500 ? 88 : 104) : 76, lesson.offsetHeight + lessonBottom + 2) : 20;
     const spare = H - hud - stripH - tipRoom;
     const tight = phone && spare < 314;
-    const gap = tight ? 5 : 10, minTray = tight ? Math.max(54,Math.min(90, spare - 196)) : 110;
-    const availPort = spare - gap * 2 - (tight ? 6 : 16);
-    const maxBoardH = availPort - minTray;
-    const maxBoardShare = Math.floor(availPort * 0.72);
-    const minBoard = Math.min(216, maxBoardH);
     const safeWidth = VW - Math.max(INS.l,edgeGuard() ? 24 : 6) - Math.max(INS.r,edgeGuard() ? 24 : 6);
+    const stdAvail = spare - 36;
+    const compactPort = phone && !tight && (stdAvail - 110) < safeWidth - 40;
+    const gap = tight ? 5 : compactPort ? 8 : 10;
+    const minTray = tight
+      ? Math.max(54, Math.min(90, spare - 196))
+      : compactPort
+        ? Math.max(90, Math.min(110, 110 - Math.round((safeWidth - 40 - (stdAvail - 110)) * 0.45)))
+        : 110;
+    const availPort = spare - gap * 2 - (tight ? 6 : compactPort ? 10 : 16);
+    const maxBoardH = availPort - minTray;
+    const maxBoardShare = Math.floor(availPort * (compactPort ? 0.74 : 0.72));
+    const minBoard = Math.min(216, maxBoardH);
     const size = Math.floor(Math.min(safeWidth, Math.max(minBoard, Math.min(maxBoardH, maxBoardShare)), 640));
     const trayH = Math.max(minTray, Math.min(Math.round(size * 0.58), availPort - size));
     const total = stripH + gap + size + gap + trayH;
@@ -12029,7 +12036,7 @@ function tipRender() {
   const t = UI.tip, el = $('tip');
   const blocked = isModalBlockingPlay();
   const visible = !!(t && t.cur && S.scene === 'game' && !S.over);
-  const needRoom = visible && S.mode !== 'trail';
+  const needRoom = !!(t && S.scene === 'game' && !S.over && S.mode !== 'trail');
   const wasPending = !!UI.tipPending;
   UI.tipPending = needRoom !== UI.lastTipRoom && !!teachingBusy();
   const on = visible && (!UI.tipPending || UI.lastTipRoom || LAY?.land);
