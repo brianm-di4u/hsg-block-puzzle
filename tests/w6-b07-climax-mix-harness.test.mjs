@@ -102,6 +102,9 @@ export const tests = [
             turnCancel: mod.isSerialTest({ file: 'w3-b08-turn-cancel.test.mjs', name: 'turn cancel' }),
             heat: mod.isSerialTest({ file: 'w1-b07-heat.test.mjs', name: 'heat' }),
             artPack: mod.isSerialTest({ file: 'w4-b04-art-pack.test.mjs', name: 'art pack' }),
+            fracturePacing: mod.isSerialTest({ file: 'w3-b11-fracture-origin.test.mjs', name: '4x CPU drag/clear <10ms, ordinary frame pacing >=55fps' }),
+            eraHarmony: mod.isSerialTest({ file: 'w3-b03-era-harmony.test.mjs', name: 'quantization boundary' }),
+            terminalMusic: mod.isSerialTest({ file: 'w3-b03-terminal-music.test.mjs', name: 'terminal music' }),
             explicitSerial: mod.isSerialTest({ file: 'any.test.mjs', name: 'custom', serial: true }),
             rules: mod.isSerialTest({ file: 'rules.test.mjs', name: 'clears and scoring' }),
             modes: mod.isSerialTest({ file: 'modes.test.mjs', name: 'daily determinism' }),
@@ -128,6 +131,9 @@ export const tests = [
         t.equal(probe.checks.turnCancel, true, 'turn-cancel isolated serially');
         t.equal(probe.checks.heat, true, 'w1-b07-heat isolated serially');
         t.equal(probe.checks.artPack, true, 'art-pack isolated serially');
+        t.equal(probe.checks.fracturePacing, true, '4x CPU / 55fps / frame pacing isolated serially');
+        t.equal(probe.checks.eraHarmony, true, 'era-harmony quantization boundary isolated serially');
+        t.equal(probe.checks.terminalMusic, true, 'terminal-music audio clock isolated serially');
         t.equal(probe.checks.explicitSerial, true, 'explicit serial:true isolated serially');
         // Standard functional browser tests are eligible for parallel workers.
         t.equal(probe.checks.rules, false, 'rules.test.mjs runs in parallel');

@@ -38,8 +38,8 @@ export function parseWorkers(raw) {
   return Math.max(1, Math.min(MAX_WORKERS, n));
 }
 
-// Perf, frame-cost, CPU-throttle, idle-sleep, and tight wall-clock tests stay strictly serial
-// whenever --workers N > 1 is enabled so concurrent browser contexts never distort timings.
+// Perf, frame-cost, CPU-throttle, idle-sleep, audio-clock quantization, and tight wall-clock tests stay
+// strictly serial whenever --workers N > 1 is enabled so concurrent browser contexts never distort timings.
 export function isSerialTest(test) {
   if (!test) return false;
   if (test.serial === true) return true;
@@ -47,8 +47,8 @@ export function isSerialTest(test) {
   const file = String(test.file || '');
   const name = String(test.name || '');
   if (/(^|[-_.])(perf|timing|idle|art-pack)([-_.]|$)/i.test(file)) return true;
-  if (/\b(fps|frame[- ]?budget|frame[- ]?cost|4x-cpu|cpu[- ]?throttle|load[- ]?time|idle[-_ ]?(?:sleep|wake|reduced|draw)|turn[- ]?cancel)\b/i.test(name)) return true;
-  if (file === 'boot.test.mjs' || file === 'w1-b07-heat.test.mjs' || file === 'w3-b08-turn-cancel.test.mjs') return true;
+  if (/(?:\d+\s*fps\b|\bfps\b|frame[- ]?(?:budget|cost|pacing)|4x[- ]?cpu|cpu[- ]?throttle|load[- ]?time|idle[-_ ]?(?:sleep|wake|reduced|draw)|turn[- ]?cancel|quantiz)/i.test(name)) return true;
+  if (file === 'boot.test.mjs' || file === 'w1-b07-heat.test.mjs' || file === 'w3-b08-turn-cancel.test.mjs' || file === 'w3-b03-era-harmony.test.mjs' || file === 'w3-b03-terminal-music.test.mjs') return true;
   return false;
 }
 
@@ -550,9 +550,15 @@ export async function runSuite({ gameDir, testDir, milestone = 'latest', viewpor
     for (const entry of nodeEntries) await execNodeEntry(entry);
 
     if (parallelGroups.length) {
-      const b = await ensureBrowser();
+      const browserCount = Math.max(1, Math.min(poolSize, Math.ceil(poolSize / 3)));
+      const browsers = [];
+      for (let bi = 0; bi < browserCount; bi++) {
+        browsers.push(await chromium.launch({ headless: !headed, args: gpu ? GPU_ARGS : [] }));
+      }
+      if (gpu) console.log(`gpu: ${browserCount} Chromium browser(s) launched with ${GPU_ARGS.join(' ')}`);
       let nextGroup = 0;
-      const runWorker = async () => {
+      const runWorker = async (workerIdx) => {
+        const b = browsers[workerIdx % browserCount];
         while (true) {
           const gi = nextGroup++;
           if (gi >= parallelGroups.length) return;
@@ -563,10 +569,14 @@ export async function runSuite({ gameDir, testDir, milestone = 'latest', viewpor
           }
         }
       };
-      await Promise.all(Array.from({ length: Math.max(1, poolSize) }, runWorker));
+      try {
+        await Promise.all(Array.from({ length: Math.max(1, poolSize) }, (_, wi) => runWorker(wi)));
+      } finally {
+        await Promise.all(browsers.map((b) => b.close().catch(() => {})));
+      }
     }
 
-    // Phase 3: run perf/timing/idle serial browser tests strictly one at a time with zero worker contention.
+    // Phase 3: run perf/timing/idle serial browser tests strictly one at a time on a fresh browser with zero worker contention.
     if (serialEntries.length) {
       const b = await ensureBrowser();
       for (const entry of serialEntries) {
