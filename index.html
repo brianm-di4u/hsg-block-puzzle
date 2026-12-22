@@ -554,8 +554,11 @@ button.big{width:100%;font-size:1.1em;padding:12px}
 
 /* Trail + cards */
 #b-trail-resume,.trail-lead{margin:0 0 10px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:10px 14px;min-height:48px}
-#b-trail-resume[hidden],.trail-lead[hidden]{display:none}
+#b-trail-resume[hidden],.trail-lead[hidden],.trail-sci-jump[hidden]{display:none}
 .trail-lead .lead-sub{font-size:.78em;font-weight:500;opacity:1;line-height:1.2}
+.trail-sci-jump{width:100%;margin:0 0 10px;padding:8px 14px;min-height:45px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:2px solid var(--toggle-border);background:var(--color-surface);color:var(--color-text);font-size:.9em;font-weight:700;line-height:1.25}
+.trail-sci-jump:hover{border-color:var(--color-primary);color:var(--color-primary);background:var(--color-bg)}
+.trail-sci-jump::after{content:"\2193";flex:none;font-size:1.05em;color:var(--color-primary)}
 .levels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));gap:10px;align-items:stretch}
 .levels .lv-card{display:flex;flex-direction:column;gap:0;min-width:0;height:100%}
 .levels .lv-card>button{flex:1 1 auto;min-height:76px;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom-width:1px}
@@ -1077,6 +1080,7 @@ html #hud{height:calc(var(--hud-h) + var(--play-top));padding-top:calc(12px + va
     <div class="panel-body">
       <button type="button" class="primary big" id="b-trail-resume" hidden></button>
       <button type="button" class="primary big trail-lead" id="b-trail-lead" hidden></button>
+      <button type="button" class="trail-sci-jump" id="b-trail-sci-jump" hidden></button>
       <p class="muted" style="margin:0 0 10px" id="trail-intro"></p>
       <div class="rowstrip" id="row-strip" role="group" aria-label="Bathhouse Row, north to south"></div>
       <div class="levels" id="levels"></div>
@@ -3236,7 +3240,7 @@ function persist(intent = 'none', opts = null) {
 let S = freshGame('classic');
 S.scene = 'title';
 let SEED_PENDING = null;
-const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', returnFocus: { title: null, pause: null, trail: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, fxFreezeAllowPending: false, fxAnchor: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endGoalsEarned: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], endTimerMeta: [], turnTimers: [], warnTimer: 0, vibEndsAt: 0, vibOwner: '', lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
+const UI = { sel: -1, cur: null, ghost: null, ghostCleared: false, ghostRecoilAt: 0, drag: null, boardPress: null, hoverSlot: -1, hoverAt: 0, kbd: false, turnSeq: 0, returnTo: 'title', cardsReturnTo: 'title', trailReturnTo: 'title', cardsScrollTop: 0, returnFocus: { title: null, pause: null, trail: null, cards: null, over: null, win: null }, winNextOffer: null, otherContinueMode: null, titleOffers: null, shareSnapshot: null, dealCache: null, overAt: 0, skipEnd: false, fxFrozen: null, fxFreezeAllowPending: false, fxAnchor: null, pausedAt: null, countRaf: 0, countUntil: 0, countJob: null, aqRaf: 0, aqTarget: '', resultId: 0, overShownId: 0, overShownSig: '', overScrollTop: 0, winScrollTop: 0, overReturnKey: '', winStarsPlayedId: 0, overRewardsPlayedId: 0, endGoalsEarned: 0, endStartedAt: 0, uiSettleUntil: 0, auditionAudio: false, dispHeat: 0, heatAnim: null, heatPulseAt: 0, dispScore: 0, scoreAnim: null, bestGleamed: false, lastTipRoom: false, ambSteamAlpha: 1, inviteSlot: -1, touchTapCount: 0, endTimers: [], endTimerMeta: [], turnTimers: [], warnTimer: 0, vibEndsAt: 0, vibOwner: '', lastTap: null, lastInput: performance.now(), input: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'mouse', tip: null, modePulse: null, tipsSkippedSession: false, replayedModes: new Set(), earned: [], newEras: [], lightbox: null, factView: null, reader: null, cardsCat: 'all', freshCards: new Set(), freshViewed: false, seenCards: -1, seenGoals: -1, justLitLevel: '', calSelected: '', tickerPaused: false };
 const PORTAL = {
   active: false, ready: false, open: false, listenerBound: false,
   from: null, scrollEl: null, scrollTop: 0, pausedBefore: null,
@@ -13901,7 +13905,7 @@ function syncInertness() {
     if (cfActive) cf.removeAttribute('aria-hidden'); else cf.setAttribute('aria-hidden', 'true');
   }
 }
-function showScene(name, restoreEl = null) {
+function showScene(name, restoreEl = null, opts = null) {
   closeClue();
   if (name === 'title' || name === 'trail' || name === 'pause') retireSpeech();
   UI.tabAim = null;
@@ -13968,6 +13972,9 @@ function showScene(name, restoreEl = null) {
   if (name !== 'settings') UI.auditionAudio = false;
   UI.lastInput = performance.now();
   setTimeout(tipRender, 0);
+  const fromBack = !!(opts && opts.fromBack);
+  const fromCardsTrail = !!(opts && opts.fromCardsBtn) && prev === 'cards' && name === 'trail';
+  const returningCardsFromTrail = fromBack && name === 'cards' && prev === 'trail';
   const returningFromCards = name === 'over' && prev === 'cards' && S.over;
   const returningWinFromCards = name === 'win' && prev === 'cards' && S.over && S.won;
   const returningResultFromCards = returningFromCards || returningWinFromCards;
@@ -13978,15 +13985,34 @@ function showScene(name, restoreEl = null) {
   if (subScenes.includes(name) && prev !== name) {
     const prevRoot = SCREENS[prev] ? $(SCREENS[prev]) : null;
     const opener = document.activeElement && prevRoot && prevRoot.contains(document.activeElement) ? document.activeElement : null;
-    if (prev === 'game' || prev === 'pause') { UI.returnTo = 'pause'; if (opener && prev === 'pause') UI.returnFocus.pause = opener; }
+    if (fromBack && name === 'cards') {
+      UI.returnTo = UI.cardsReturnTo || 'title';
+      UI.cardsReturnTo = 'title';
+    } else if (fromBack && name === 'trail') {
+      UI.returnTo = UI.trailReturnTo || 'title';
+      UI.trailReturnTo = 'title';
+    } else if (fromCardsTrail) {
+      const cardsPb = $('sc-cards') && $('sc-cards').querySelector('.panel-body');
+      UI.cardsScrollTop = cardsPb ? cardsPb.scrollTop : 0;
+      UI.cardsReturnTo = UI.returnTo === 'trail' ? (UI.trailReturnTo || 'title') : (UI.returnTo || 'title');
+      UI.returnTo = 'cards';
+      UI.returnFocus.cards = opts.fromCardsBtn || opener || $('b-cards-trail');
+    } else if (prev === 'game' || prev === 'pause') { UI.returnTo = 'pause'; if (opener && prev === 'pause') UI.returnFocus.pause = opener; }
     else if (subScenes.includes(prev) && UI.returnTo === 'pause') UI.returnTo = 'pause';
-    else if (prev === 'trail' && name !== 'trail') { UI.returnTo = 'trail'; if (opener) UI.returnFocus.trail = opener; }
+    else if (prev === 'trail' && name !== 'trail') {
+      UI.trailReturnTo = UI.returnTo === 'cards' ? (UI.cardsReturnTo || 'title') : (UI.returnTo || 'title');
+      UI.returnTo = 'trail';
+      if (opener) UI.returnFocus.trail = opener;
+    }
     else if (prev === 'over' && name === 'cards') { UI.returnTo = 'over'; if (opener) UI.returnFocus.over = opener; }
     else if (prev === 'win' && name === 'cards') { UI.returnTo = 'win'; if (opener) UI.returnFocus.win = opener; }
     else { UI.returnTo = 'title'; if (opener && prev === 'title') UI.returnFocus.title = opener; }
   } else if (name === 'title' || name === 'game' || name === 'over' || name === 'win') {
     UI.returnTo = 'title';
-    if (name === 'game') UI.returnFocus = { title: null, pause: null, trail: null, over: null, win: null };
+    UI.cardsReturnTo = 'title';
+    UI.trailReturnTo = 'title';
+    UI.cardsScrollTop = 0;
+    if (name === 'game') UI.returnFocus = { title: null, pause: null, trail: null, cards: null, over: null, win: null };
   }
   S.scene = name;
   document.documentElement.classList.toggle('on-title', name === 'title');
@@ -14056,6 +14082,7 @@ function showScene(name, restoreEl = null) {
   updateHud();
   if (returningFromCards && pb) pb.scrollTop = UI.overScrollTop || 0;
   else if (returningWinFromCards && pb) pb.scrollTop = UI.winScrollTop || 0;
+  else if (returningCardsFromTrail && pb) pb.scrollTop = UI.cardsScrollTop || 0;
   let effectiveRestore = restoreEl;
   if (returningFromCards && SCREENS.over) {
     const overRoot = $(SCREENS.over);
@@ -14079,7 +14106,7 @@ function showScene(name, restoreEl = null) {
         const root = $(SCREENS[name]);
         if (effectiveRestore && root.contains(effectiveRestore) && isVisibleControl(effectiveRestore)) {
           effectiveRestore.focus({ preventScroll: true });
-          if (returningFromCards && pb && pb.contains(effectiveRestore)) {
+          if ((returningFromCards || returningCardsFromTrail) && pb && pb.contains(effectiveRestore)) {
             const er = effectiveRestore.getBoundingClientRect(), pr = pb.getBoundingClientRect();
             if (er.top < pr.top + 2 || er.bottom > pr.bottom - 2) {
               effectiveRestore.scrollIntoView({ block: 'nearest', behavior: 'auto' });
@@ -14119,11 +14146,16 @@ function focusFirst(id) {
   if (el) el.focus({ preventScroll: true });
 }
 function back(user = true) {
-  const target = (UI.returnTo === 'pause' && S.tray) ? 'pause' : UI.returnTo === 'trail' ? 'trail' : (UI.returnTo === 'over' && S.over) ? 'over' : (UI.returnTo === 'win' && S.over && S.won) ? 'win' : 'title';
+  const target = (UI.returnTo === 'pause' && S.tray) ? 'pause'
+    : UI.returnTo === 'trail' ? 'trail'
+    : UI.returnTo === 'cards' ? 'cards'
+    : (UI.returnTo === 'over' && S.over) ? 'over'
+    : (UI.returnTo === 'win' && S.over && S.won) ? 'win'
+    : 'title';
   const restore = UI.returnFocus[target] || null;
   UI.returnFocus[target] = null;
   if (user && S.scene !== target) menuLatch(-1);
-  showScene(target, restore);
+  showScene(target, restore, { fromBack: true });
 }
 // The goal of Springs and of each Trail puzzle as a number beside the score (S4-14): [label, value], or null where the goal is score.
 function hudGoal() {
@@ -14709,7 +14741,34 @@ function fillTrail() {
       () => { sfx('click'); jumpToTrailStop(rIdx, rl.name); });
   } else {
     setTrailLead(leadBtn, 'View Fact cards collection', 'All ' + LEVELS.length + ' Trail puzzles solved · ' + total + '/' + (LEVELS.length * 3) + '★', 'cards', '',
-      () => { sfx('click', { dir: 1 }); showScene('cards'); });
+      () => {
+        sfx('click', { dir: 1 });
+        if (UI.returnTo === 'cards') {
+          const restore = UI.returnFocus.cards || null;
+          UI.returnFocus.cards = null;
+          showScene('cards', restore, { fromBack: true });
+        } else {
+          showScene('cards');
+        }
+      });
+  }
+
+  const sciJumpBtn = $('b-trail-sci-jump');
+  const ring2 = LEVELS.filter(l => l.ring === 2 && l.fact);
+  const ring2Done = ring2.filter(l => SAVE.trail.done.includes(l.id)).length;
+  const ring2FirstIdx = LEVELS.findIndex((l, i) => l.ring === 2 && unlocked(i));
+  const ring2Open = ((r1Done && total >= TRAIL_RING2_STARS) || ring2Done > 0) && ring2FirstIdx >= 0;
+  if (sciJumpBtn) {
+    sciJumpBtn.hidden = !ring2Open;
+    if (ring2Open) {
+      const firstSci = LEVELS[ring2FirstIdx];
+      sciJumpBtn.textContent = 'Jump to Spring Science (' + ring2Done + '/' + ring2.length + ' facts)';
+      sciJumpBtn.dataset.targetLevel = firstSci.id;
+      sciJumpBtn.onclick = () => { audioInit(); sfx('click', { dir: 1 }); jumpToTrailStop(ring2FirstIdx, firstSci.name); };
+    } else {
+      delete sciJumpBtn.dataset.targetLevel;
+      sciJumpBtn.onclick = null;
+    }
   }
 
   let nextReq = '';
@@ -15508,7 +15567,7 @@ function wireDom() {
   $('rd-row-next').addEventListener('click', () => { audioInit(); stepReaderRow(1); });
   $('ov-hero').addEventListener('click', () => { const h = $('ov-hero'); if (S.mode === 'trail' || h.disabled || h.dataset.static === '1') return; audioInit(); sfx('click', { dir: 1 }); openLightbox(Number(h.dataset.era) || 0, h); });
   document.querySelectorAll('#cards-tabs [data-cat]').forEach(b => b.addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); setCardsFilter(b.dataset.cat); }));
-  $('b-cards-trail').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); showScene('trail'); });
+  $('b-cards-trail').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); showScene('trail', null, { fromCardsBtn: $('b-cards-trail') }); });
   $('b-continue').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.continueMode, $('b-continue')); });
   $('b-continue-other').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); resumeFromTitle(UI.otherContinueMode, $('b-continue-other')); });
   $('b-new-springs').addEventListener('click', () => { audioInit(); sfx('click', { dir: 1 }); startMode('springs', $('b-new-springs'), UI.titleOffers ? UI.titleOffers.springs : null); });

@@ -174,8 +174,13 @@ export const tests = [
       t.equal(trailDest, { scene: 'trail', cardsOn: false, trailOn: true, vovFactExists: true },
         'activating #b-cards-trail navigates directly to #sc-trail with solved Ring 2 Read fact reachable');
 
-      // Back from #sc-trail returns cleanly to Title (no back-loop into #sc-cards)
+      // Back from #sc-trail returns cleanly to #sc-cards with focus restored (W6-S2-05 / CD-WF6-16),
+      // and Back from #sc-cards returns cleanly to Title (no back-loop into #sc-trail).
       await press('#sc-trail [data-back]');
+      await p.waitForSelector('#sc-cards.on', { timeout: 4000 });
+      t.equal(await p.evaluate(() => document.activeElement?.id), 'b-cards-trail',
+        'Back from #sc-trail restores focus to #b-cards-trail inside #sc-cards');
+      await press('#sc-cards [data-back]');
       await p.waitForSelector('#sc-title.on', { timeout: 4000 });
 
       // Keyboard Enter activation from #sc-cards -> #sc-trail
