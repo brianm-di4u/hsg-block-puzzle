@@ -9,6 +9,7 @@
     "preflight": "node tools/preflight-check.mjs",
     "pretest": "node tools/preflight-check.mjs && node --test tests-node/save.test.mjs tests-node/return-loop.test.mjs tests-node/stats-history.test.mjs tests-node/progress-flags.test.mjs",
     "test": "node shared/test-harness/run.mjs .",
+    "test:parallel": "node shared/test-harness/run.mjs . --workers 6",
     "test:save": "node --test tests-node/save.test.mjs tests-node/return-loop.test.mjs tests-node/stats-history.test.mjs tests-node/progress-flags.test.mjs",
     "art:pack": "node shared/test-harness/art-pack.mjs .",
     "art:verify": "node shared/test-harness/art-pack.mjs . --verify",

@@ -573,6 +573,101 @@ export const tests = [
     },
   },
   {
+    name: 'W6-S6-02 CI-active hardware-invariant CDP threadTicks script-cost & zero-alloc guard across 4 workloads and o9 drags',
+    serial: true,
+    async run(t) {
+      await t.seed(77);
+      await t.game('newGame', { mode: 'springs' });
+      await t.game('act', 'hideToast');
+      await t.waitForStable();
+      await t.waitFrames(4);
+
+      const bootPerf = await t.game('act', 'perf');
+      const bootArt = await t.game('act', 'art');
+      t.expect(bootPerf.spriteCount >= 16 && bootPerf.spriteCount <= 22,
+        `CI guard: post-boot spriteCache in [16, 22] (got ${bootPerf.spriteCount})`);
+      t.expect(bootPerf.beadGlowBytes > 0 && bootPerf.beadGlowBytes <= 65536,
+        `CI guard: 9-slice beadGlow <= 64 KB (got ${bootPerf.beadGlowBytes} B)`);
+      const waterCap = bootArt.software ? 300 : (t.viewport === 'mobile' ? 512 : 560);
+      t.expect(bootPerf.waterSize <= waterCap,
+        `CI guard: #water backing store <= ${waterCap}px (software=${bootArt.software}, got ${bootPerf.waterSize}px)`);
+
+      // Deterministic pure-JS calibration unit executed inside requestAnimationFrame so Blink records
+      // real CDP threadTicks ScriptDuration; scriptMs / calMs is invariant across fast and slow VMs.
+      const cal = await (async () => {
+        const cdp = await t.page.context().newCDPSession(t.page);
+        let timeDomain = 'threadTicks';
+        try {
+          await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+        } catch {
+          timeDomain = 'timeTicks';
+          await cdp.send('Performance.enable');
+        }
+        const get = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(m => [m.name, m.value]));
+        const samples = [];
+        for (let rep = 0; rep < 3; rep++) {
+          const a = await get();
+          await t.page.evaluate(() => new Promise(res => requestAnimationFrame(() => {
+            let x = 0x12345678 | 0;
+            for (let i = 0; i < 4000000; i++) x = (Math.imul(x ^ i, 2654435761) + (x >>> 13)) | 0;
+            res(x);
+          })));
+          const b = await get();
+          samples.push(+(((b.ScriptDuration || 0) - (a.ScriptDuration || 0)) * 1000).toFixed(3));
+        }
+        await cdp.send('Performance.disable').catch(() => {});
+        await cdp.detach();
+        samples.sort((x, y) => x - y);
+        return { timeDomain, calMs: samples[1], samples };
+      })();
+      t.equal(cal.timeDomain, 'threadTicks', 'CDP Performance.enable activates threadTicks timeDomain');
+      t.expect(Number.isFinite(cal.calMs) && cal.calMs > 0.2, `CDP threadTicks calibration positive (${cal.calMs} ms)`);
+      t.log(`CI threadTicks calibration: calMs=${cal.calMs} ms samples=${JSON.stringify(cal.samples)} software=${bootArt.software}`);
+
+      const calDenom = Math.max(0.5, cal.calMs);
+      const checkCost = (label, cost, isDrag = false) => {
+        const normScript = +(cost.scriptMs / calDenom).toFixed(3);
+        const normTask = +(cost.taskMs / calDenom).toFixed(3);
+        const maxLayouts = isDrag ? 2 : Math.max(24, Math.ceil(cost.frames * 0.6));
+        const maxStyles = isDrag ? 2 : Math.max(28, Math.ceil(cost.frames * 0.7));
+        t.equal(cost.timeDomain, 'threadTicks', `${label}: threadTicks domain active`);
+        t.expect(cost.frames > 0 && Number.isFinite(cost.taskMs) && Number.isFinite(cost.scriptMs),
+          `${label}: valid CDP frameCost metrics`);
+        if (!bootArt.software) {
+          t.expect(cost.taskMs < 16.67, `${label}: GPU unthrottled threadTicks taskMs < 16.67 ms (got ${cost.taskMs} ms)`);
+        }
+        t.expect(normTask < (bootArt.software ? 4.5 : 2.5),
+          `${label}: hardware-normalized taskMs/calMs < ${bootArt.software ? 4.5 : 2.5} (got ${normTask}, taskMs=${cost.taskMs}, calMs=${cal.calMs})`);
+        t.expect(normScript < 1.0, `${label}: hardware-normalized scriptMs/calMs < 1.0 (got ${normScript}, scriptMs=${cost.scriptMs}, calMs=${cal.calMs})`);
+        t.expect(cost.layoutMs / calDenom <= 0.35 && cost.styleMs / calDenom <= 0.35,
+          `${label}: zero DOM layout/style thrash (layoutMs=${cost.layoutMs}, styleMs=${cost.styleMs}, calMs=${cal.calMs})`);
+        t.expect(cost.layoutCount <= maxLayouts && cost.recalcStyleCount <= maxStyles,
+          `${label}: bounded DOM recalcs (layouts=${cost.layoutCount}<=${maxLayouts}, styles=${cost.recalcStyleCount}<=${maxStyles})`);
+        return { normScript, normTask };
+      };
+
+      for (const key of ['control', 'crossing', 'fourVents', 'mixedSynthetic']) {
+        const w = WORKLOADS[key];
+        const { actual, beforePerf } = await runBrowserWorkload(t, w);
+        const s = await samplePacingAndCost(t, 650);
+        const allocs = s.p1.spriteAllocs - beforePerf.spriteAllocs;
+        const { normScript, normTask } = checkCost(`CI-threadTicks ${w.id}`, s.cost, false);
+        t.log(`CI-threadTicks ${w.id}: taskMs=${s.cost.taskMs}(${normTask}x) scriptMs=${s.cost.scriptMs}(${normScript}x) layout=${s.cost.layoutMs}ms(${s.cost.layoutCount}) style=${s.cost.styleMs}ms(${s.cost.recalcStyleCount}) allocs=+${allocs} sprites=${s.spriteCount} fx=${actual.fxCount}`);
+        t.equal(allocs, 0, `CI guard ${w.id}: 0 mid-clear offscreen sprite allocations`);
+        t.expect(s.spriteCount <= 22, `CI guard ${w.id}: spriteCache <= 22 (${s.spriteCount})`);
+        t.expect(actual.fxCount <= 180, `CI guard ${w.id}: FX <= 180 (${actual.fxCount})`);
+
+        if (key === 'fourVents' || key === 'mixedSynthetic') {
+          const drag = await sweepO9Drag(t, 550);
+          const dragNorm = checkCost(`CI-threadTicks o9-drag-${w.id}`, drag.cost, true);
+          t.log(`CI-threadTicks o9-drag (${w.id}): taskMs=${drag.cost.taskMs}(${dragNorm.normTask}x) scriptMs=${drag.cost.scriptMs}(${dragNorm.normScript}x) layout=${drag.cost.layoutMs}ms(${drag.cost.layoutCount}) style=${drag.cost.styleMs}ms(${drag.cost.recalcStyleCount}) allocs=+${drag.spriteAllocsDelta} sprites=${drag.spriteCount}`);
+          t.equal(drag.spriteAllocsDelta, 0, `CI guard o9-drag (${w.id}): 0 mid-drag offscreen sprite allocations`);
+          t.expect(drag.spriteCount <= 22, `CI guard o9-drag (${w.id}): spriteCache <= 22 (${drag.spriteCount})`);
+        }
+      }
+    },
+  },
+  {
     name: 'W6-S6-01 VRAM <=2 LRU backdrops, 0 modal/idle GPU draws, slider zero-thrash, MAX_FX=180, reversible autoLite & rv>1 write-lock',
     url: 'index.html?gl=force',
     async run(t) {

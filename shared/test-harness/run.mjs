@@ -4,24 +4,53 @@
 // Usage:
 //   node shared/test-harness/run.mjs games/<slug> [--milestone m1] [--viewport desktop|mobile|both]
 //                                               [--only <substring>] [--file <substring>] [--headed] [--no-gallery]
-//                                               [--gpu] [--file-url] [--slow] [--clean]
+//                                               [--gpu] [--file-url] [--slow] [--clean] [--workers <N|auto>]
 //   node shared/test-harness/run.mjs smoke
 //
 // Discovers games/<slug>/tests/*.test.mjs. Each test file exports:
 //   export const tests = [{ name, viewports?: ['desktop','mobile'], allowConsoleErrors?: false,
 //                           url?: 'index.html?x=1', initScript?: () => {...}, fileUrl?: false, slow?: false,
-//                           node?: false, run: async (t) => { ... } }]
-// See README.md in this folder for the `t` API. HS_GPU=1 in the environment is the same as --gpu.
+//                           node?: false, serial?: boolean, run: async (t) => { ... } }]
+// See README.md in this folder for the `t` API. HS_GPU=1 in the environment is the same as --gpu;
+// HSG_WORKERS=<N|auto> sets bounded parallel workers for non-timing browser tests (perf/timing stay serial).
 
 import { chromium } from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { writeGallery } from './gallery.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
+export const MAX_WORKERS = 8;
+
+export function parseWorkers(raw) {
+  if (raw == null || raw === '') return 1;
+  const s = String(raw).trim().toLowerCase();
+  if (s === 'auto') {
+    const cores = typeof os.availableParallelism === 'function' ? os.availableParallelism() : (os.cpus()?.length || 4);
+    return Math.max(2, Math.min(6, Math.floor(cores / 2) || 2));
+  }
+  const n = Number(s);
+  if (!Number.isInteger(n) || n < 1) return null;
+  return Math.max(1, Math.min(MAX_WORKERS, n));
+}
+
+// Perf, frame-cost, CPU-throttle, idle-sleep, and tight wall-clock tests stay strictly serial
+// whenever --workers N > 1 is enabled so concurrent browser contexts never distort timings.
+export function isSerialTest(test) {
+  if (!test) return false;
+  if (test.serial === true) return true;
+  if (test.serial === false) return false;
+  const file = String(test.file || '');
+  const name = String(test.name || '');
+  if (/(^|[-_.])(perf|timing|idle|art-pack)([-_.]|$)/i.test(file)) return true;
+  if (/\b(fps|frame[- ]?budget|frame[- ]?cost|4x-cpu|cpu[- ]?throttle|load[- ]?time|idle[-_ ]?(?:sleep|wake|reduced|draw)|turn[- ]?cancel)\b/i.test(name)) return true;
+  if (file === 'boot.test.mjs' || file === 'w1-b07-heat.test.mjs' || file === 'w3-b08-turn-cancel.test.mjs') return true;
+  return false;
+}
 
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
@@ -35,8 +64,9 @@ const MIME = {
 };
 
 function parseArgs(argv) {
+  const envWorkers = parseWorkers(process.env.HSG_WORKERS);
   const a = { target: null, milestone: 'latest', viewport: 'both', only: null, file: null, headed: false, gallery: true,
-    gpu: process.env.HS_GPU === '1', fileUrl: false, slow: false, clean: false };
+    gpu: process.env.HS_GPU === '1', fileUrl: false, slow: false, clean: false, workers: envWorkers || 1 };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === '--milestone') a.milestone = argv[++i];
@@ -49,10 +79,19 @@ function parseArgs(argv) {
     else if (v === '--file-url') a.fileUrl = true;
     else if (v === '--slow') a.slow = true;
     else if (v === '--clean') a.clean = true;
+    else if (v === '--workers' || v.startsWith('--workers=')) {
+      const raw = v === '--workers' ? argv[++i] : v.slice('--workers='.length);
+      const parsed = parseWorkers(raw);
+      if (!parsed) {
+        console.error(`invalid --workers value "${raw}" (expected integer 1..${MAX_WORKERS} or "auto")`);
+        process.exit(2);
+      }
+      a.workers = parsed;
+    }
     else if (!a.target) a.target = v;
   }
   if (!a.target) {
-    console.error('usage: node shared/test-harness/run.mjs games/<slug> [--milestone m1] [--viewport desktop|mobile|both] [--only name] [--file name]');
+    console.error('usage: node shared/test-harness/run.mjs games/<slug> [--milestone m1] [--viewport desktop|mobile|both] [--only name] [--file name] [--workers N|auto]');
     process.exit(2);
   }
   return a;
@@ -275,7 +314,13 @@ function makeT({ page, viewportName, shotDir, milestone, origin, results, test }
     // { frames, fps, taskMs, scriptMs, layoutMs, styleMs }. The budget for 60 fps is taskMs well under 16.7.
     async frameCost(ms = 2000) {
       const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Performance.enable', { timeDomain: 'threadTicks' }).catch(() => cdp.send('Performance.enable'));
+      let timeDomain = 'threadTicks';
+      try {
+        await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+      } catch {
+        timeDomain = 'timeTicks';
+        await cdp.send('Performance.enable');
+      }
       const get = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
       const a = await get();
       const { frames, wall } = await page.evaluate((dur) => new Promise((res) => {
@@ -287,8 +332,17 @@ function makeT({ page, viewportName, shotDir, milestone, origin, results, test }
       await cdp.send('Performance.disable').catch(() => {});
       await cdp.detach();
       const per = (k) => +(((b[k] || 0) - (a[k] || 0)) * 1000 / Math.max(1, frames)).toFixed(2);
-      return { frames, fps: +(frames * 1000 / wall).toFixed(1), taskMs: per('TaskDuration'), scriptMs: per('ScriptDuration'),
-        layoutMs: per('LayoutDuration'), styleMs: per('RecalcStyleDuration') };
+      return {
+        frames,
+        fps: +(frames * 1000 / wall).toFixed(1),
+        taskMs: per('TaskDuration'),
+        scriptMs: per('ScriptDuration'),
+        layoutMs: per('LayoutDuration'),
+        styleMs: per('RecalcStyleDuration'),
+        timeDomain,
+        layoutCount: Math.max(0, Math.round((b.LayoutCount || 0) - (a.LayoutCount || 0))),
+        recalcStyleCount: Math.max(0, Math.round((b.RecalcStyleCount || 0) - (a.RecalcStyleCount || 0))),
+      };
     },
     // Slow the page's CPU by `rate`× (CDP Emulation), e.g. 4 for a mid-range phone; 1 turns it off.
     async cpuThrottle(rate = 4) {
@@ -327,8 +381,66 @@ async function runNodeTest(test, milestone) {
   return results;
 }
 
+async function runBrowserJob(browser, { test, vpName, gameDir, relGame, origin, milestone, gpu, fileUrl }) {
+  const results = { failures: [], logs: [], consoleErrors: [], external: [] };
+  // file:// mode loads the game exactly as a player opening index.html from disk would (tainted canvases,
+  // no fetch of local files, no ES-module imports). Only the game's own folder may be read.
+  const asFile = fileUrl || !!test.fileUrl;
+  const gameFileUrl = pathToFileURL(gameDir).href + '/';
+  const { width, height, ...device } = VIEWPORTS[vpName];
+  const context = await browser.newContext({ viewport: { width, height }, ...device, reducedMotion: test.reducedMotion ? 'reduce' : 'no-preference', colorScheme: test.colorScheme || 'light' });
+  await context.addInitScript(() => { window.__TEST__ = true; });
+  if (test.initScript) await context.addInitScript(test.initScript);
+  // Games must be self-contained: block and record any request that leaves the local server.
+  await context.route('**/*', (route) => {
+    const u = route.request().url();
+    if (u.startsWith(origin) || u.startsWith('data:') || u.startsWith('blob:') || (asFile && u.startsWith(gameFileUrl))) return route.continue();
+    results.external.push(u);
+    return route.abort();
+  });
+  const page = await context.newPage();
+  // On CI the software renderer can need more than Playwright's 30 s default for a screenshot or a wait.
+  if (process.env.CI) context.setDefaultTimeout(90000); // the context, so pages a test opens itself get it too
+  page.on('console', (m) => { if (m.type() === 'error') results.consoleErrors.push(m.text()); });
+  page.on('pageerror', (e) => results.consoleErrors.push('pageerror: ' + e.message));
+
+  const shotDir = path.join(gameDir, 'screenshots', milestone, vpName);
+  const t = makeT({ page, viewportName: vpName, shotDir, milestone, origin, results, test });
+  t.fileUrl = asFile;
+  t.gpu = gpu;
+  const rel = test.url || 'index.html';
+  const q = rel.search(/[?#]/);
+  const url = asFile ? pathToFileURL(path.join(gameDir, q < 0 ? rel : rel.slice(0, q))).href + (q < 0 ? '' : rel.slice(q))
+    : `${origin}/${relGame ? relGame + '/' : ''}${rel}`;
+  const started = Date.now();
+  try {
+    // Windows runners now and then refuse a local socket (ERR_NO_BUFFER_SPACE); one retry gets past it.
+    await page.goto(url, { waitUntil: 'load' }).catch(async (e) => {
+      if (!/ERR_NO_BUFFER_SPACE/.test(String(e))) throw e;
+      await new Promise((r) => setTimeout(r, 2000));
+      await page.goto(url, { waitUntil: 'load' });
+    });
+    await page.waitForFunction(() => !!window.__game, null, { timeout: 10000 }).catch(() => t.fail('window.__game test hooks never appeared'));
+    t.loadMs = Date.now() - started;
+    await test.run(t);
+  } catch (e) {
+    t.fail('threw: ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+  }
+  if (!test.allowConsoleErrors) for (const c of results.consoleErrors) t.fail('console error: ' + c);
+  for (const u of results.external) t.fail('external request blocked: ' + u);
+  await context.close();
+
+  const pass = results.failures.length === 0;
+  const ms = Date.now() - started;
+  console.log(`${pass ? 'PASS' : 'FAIL'}  [${vpName}] ${test.name}  (${ms} ms, ${t.shots.length} shots)`);
+  for (const f of results.failures) console.log('      ✗ ' + f);
+  for (const l of results.logs) console.log('      · ' + l);
+  return { name: test.name, file: test.file, viewport: vpName, pass, ms, failures: results.failures, logs: results.logs, shots: t.shots };
+}
+
 export async function runSuite({ gameDir, testDir, milestone = 'latest', viewport = 'both', only = null, file = null, headed = false, gallery = true,
-  gpu = false, fileUrl = false, slow = false, clean = false }) {
+  gpu = false, fileUrl = false, slow = false, clean = false, workers = 1 }) {
+  const suiteStarted = Date.now();
   let tests = await loadTests(testDir, only, file);
   if (!tests.length) { console.error(`no tests found in ${testDir}`); return { ok: false }; }
   // Slow tests (long balance sims) run only when asked for, or at the final milestone.
@@ -353,12 +465,23 @@ export async function runSuite({ gameDir, testDir, milestone = 'latest', viewpor
   }
   if (skipped.length) console.log(`skipping ${skipped.length} slow test(s); add --slow to run them`);
 
-  const server = await startServer();
-  const origin = `http://127.0.0.1:${server.address().port}`;
-  const relGame = path.relative(ROOT, gameDir).replace(/\\/g, '/');
-  const browser = await chromium.launch({ headless: !headed, args: gpu ? GPU_ARGS : [] });
-  if (gpu) console.log('gpu: Chromium launched with ' + GPU_ARGS.join(' '));
+  const effectiveWorkers = parseWorkers(workers) || 1;
   const vps = viewport === 'both' ? ['desktop', 'mobile'] : [viewport];
+  const entries = [];
+  for (const test of tests) {
+    if (test.node) {
+      entries.push({ idx: entries.length, kind: 'node', test, vpName: 'node' });
+    } else {
+      for (const vpName of (test.viewports || ['desktop', 'mobile']).filter((v) => vps.includes(v))) {
+        entries.push({ idx: entries.length, kind: 'browser', serial: isSerialTest(test), test, vpName });
+      }
+    }
+  }
+
+  const hasBrowser = entries.some((e) => e.kind === 'browser');
+  const server = hasBrowser ? await startServer() : null;
+  const origin = server ? `http://127.0.0.1:${server.address().port}` : '';
+  const relGame = path.relative(ROOT, gameDir).replace(/\\/g, '/');
   const repDir = path.join(gameDir, 'screenshots', milestone);
   if (clean && !only && !file) {
     // Delete files, not folders: a Windows shell sitting in a folder locks it (EBUSY).
@@ -367,82 +490,108 @@ export async function runSuite({ gameDir, testDir, milestone = 'latest', viewpor
       if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) { try { fs.unlinkSync(path.join(dir, f)); } catch { /* locked or a folder */ } }
     }
   }
-  const report = { game: relGame, milestone, started: new Date().toISOString(), gpu, fileUrl, tests: [] };
+  const orderedResults = new Array(entries.length);
   let failed = 0;
 
-  for (const test of tests) {
-    if (test.node) {
-      const started = Date.now();
-      const results = await runNodeTest(test, milestone);
-      const pass = results.failures.length === 0;
-      if (!pass) failed++;
-      report.tests.push({ name: test.name, file: test.file, viewport: 'node', pass, ms: Date.now() - started, failures: results.failures, logs: results.logs, shots: [] });
-      console.log(`${pass ? 'PASS' : 'FAIL'}  [node] ${test.name}  (${Date.now() - started} ms)`);
-      for (const f of results.failures) console.log('      ✗ ' + f);
-      for (const l of results.logs) console.log('      · ' + l);
-      continue;
+  const execNodeEntry = async (entry) => {
+    const started = Date.now();
+    const results = await runNodeTest(entry.test, milestone);
+    const pass = results.failures.length === 0;
+    if (!pass) failed++;
+    const ms = Date.now() - started;
+    orderedResults[entry.idx] = { name: entry.test.name, file: entry.test.file, viewport: 'node', pass, ms, failures: results.failures, logs: results.logs, shots: [] };
+    console.log(`${pass ? 'PASS' : 'FAIL'}  [node] ${entry.test.name}  (${ms} ms)`);
+    for (const f of results.failures) console.log('      ✗ ' + f);
+    for (const l of results.logs) console.log('      · ' + l);
+  };
+
+  let browser = null;
+  const ensureBrowser = async () => {
+    if (!browser) {
+      browser = await chromium.launch({ headless: !headed, args: gpu ? GPU_ARGS : [] });
+      if (gpu) console.log('gpu: Chromium launched with ' + GPU_ARGS.join(' '));
     }
-    for (const vpName of (test.viewports || ['desktop', 'mobile']).filter((v) => vps.includes(v))) {
-      const results = { failures: [], logs: [], consoleErrors: [], external: [] };
-      // file:// mode loads the game exactly as a player opening index.html from disk would (tainted canvases,
-      // no fetch of local files, no ES-module imports). Only the game's own folder may be read.
-      const asFile = fileUrl || !!test.fileUrl;
-      const gameFileUrl = pathToFileURL(gameDir).href + '/';
-      const { width, height, ...device } = VIEWPORTS[vpName];
-      const context = await browser.newContext({ viewport: { width, height }, ...device, reducedMotion: test.reducedMotion ? 'reduce' : 'no-preference', colorScheme: test.colorScheme || 'light' });
-      await context.addInitScript(() => { window.__TEST__ = true; });
-      if (test.initScript) await context.addInitScript(test.initScript);
-      // Games must be self-contained: block and record any request that leaves the local server.
-      await context.route('**/*', (route) => {
-        const u = route.request().url();
-        if (u.startsWith(origin) || u.startsWith('data:') || u.startsWith('blob:') || (asFile && u.startsWith(gameFileUrl))) return route.continue();
-        results.external.push(u);
-        return route.abort();
-      });
-      const page = await context.newPage();
-      // On CI the software renderer can need more than Playwright's 30 s default for a screenshot or a wait.
-      if (process.env.CI) context.setDefaultTimeout(90000); // the context, so pages a test opens itself get it too
-      page.on('console', (m) => { if (m.type() === 'error') results.consoleErrors.push(m.text()); });
-      page.on('pageerror', (e) => results.consoleErrors.push('pageerror: ' + e.message));
+    return browser;
+  };
 
-      const shotDir = path.join(gameDir, 'screenshots', milestone, vpName);
-      const t = makeT({ page, viewportName: vpName, shotDir, milestone, origin, results, test });
-      t.fileUrl = asFile;
-      t.gpu = gpu;
-      const rel = test.url || 'index.html';
-      const q = rel.search(/[?#]/);
-      const url = asFile ? pathToFileURL(path.join(gameDir, q < 0 ? rel : rel.slice(0, q))).href + (q < 0 ? '' : rel.slice(q))
-        : `${origin}/${relGame ? relGame + '/' : ''}${rel}`;
-      const started = Date.now();
-      try {
-        // Windows runners now and then refuse a local socket (ERR_NO_BUFFER_SPACE); one retry gets past it.
-        await page.goto(url, { waitUntil: 'load' }).catch(async (e) => {
-          if (!/ERR_NO_BUFFER_SPACE/.test(String(e))) throw e;
-          await new Promise((r) => setTimeout(r, 2000));
-          await page.goto(url, { waitUntil: 'load' });
-        });
-        await page.waitForFunction(() => !!window.__game, null, { timeout: 10000 }).catch(() => t.fail('window.__game test hooks never appeared'));
-        t.loadMs = Date.now() - started;
-        await test.run(t);
-      } catch (e) {
-        t.fail('threw: ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+  const parallelBrowserCount = entries.filter((e) => e.kind === 'browser' && !e.serial).length;
+  const serialBrowserCount = entries.filter((e) => e.kind === 'browser' && e.serial).length;
+
+  if (effectiveWorkers <= 1) {
+    for (const entry of entries) {
+      if (entry.kind === 'node') {
+        await execNodeEntry(entry);
+      } else {
+        const b = await ensureBrowser();
+        const rec = await runBrowserJob(b, { test: entry.test, vpName: entry.vpName, gameDir, relGame, origin, milestone, gpu, fileUrl });
+        if (!rec.pass) failed++;
+        orderedResults[entry.idx] = rec;
       }
-      if (!test.allowConsoleErrors) for (const c of results.consoleErrors) t.fail('console error: ' + c);
-      for (const u of results.external) t.fail('external request blocked: ' + u);
-      await context.close();
+    }
+  } else {
+    // Phase 1: run Node-only tests first so synchronous JS work never stalls Playwright IPC.
+    const nodeEntries = entries.filter((e) => e.kind === 'node');
+    const parallelEntries = entries.filter((e) => e.kind === 'browser' && !e.serial);
+    const serialEntries = entries.filter((e) => e.kind === 'browser' && e.serial);
 
-      const pass = results.failures.length === 0;
-      if (!pass) failed++;
-      report.tests.push({ name: test.name, file: test.file, viewport: vpName, pass, ms: Date.now() - started, failures: results.failures, logs: results.logs, shots: t.shots });
-      console.log(`${pass ? 'PASS' : 'FAIL'}  [${vpName}] ${test.name}  (${Date.now() - started} ms, ${t.shots.length} shots)`);
-      for (const f of results.failures) console.log('      ✗ ' + f);
-      for (const l of results.logs) console.log('      · ' + l);
+    // Group parallelizable browser entries by file to preserve intra-file ordering & closure isolation,
+    // sorted descending by job count (LPT scheduling) so heavy files start immediately.
+    const byFile = new Map();
+    for (const entry of parallelEntries) {
+      const key = entry.test.file || '__anon__';
+      if (!byFile.has(key)) byFile.set(key, []);
+      byFile.get(key).push(entry);
+    }
+    const parallelGroups = [...byFile.values()].sort((a, b) => b.length - a.length);
+    const poolSize = Math.min(effectiveWorkers, parallelGroups.length);
+
+    console.log(`workers: ${effectiveWorkers} (${parallelEntries.length} parallel across ${parallelGroups.length} file(s), ${serialEntries.length} serial, ${nodeEntries.length} node)`);
+
+    for (const entry of nodeEntries) await execNodeEntry(entry);
+
+    if (parallelGroups.length) {
+      const b = await ensureBrowser();
+      let nextGroup = 0;
+      const runWorker = async () => {
+        while (true) {
+          const gi = nextGroup++;
+          if (gi >= parallelGroups.length) return;
+          for (const entry of parallelGroups[gi]) {
+            const rec = await runBrowserJob(b, { test: entry.test, vpName: entry.vpName, gameDir, relGame, origin, milestone, gpu, fileUrl });
+            if (!rec.pass) failed++;
+            orderedResults[entry.idx] = rec;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.max(1, poolSize) }, runWorker));
+    }
+
+    // Phase 3: run perf/timing/idle serial browser tests strictly one at a time with zero worker contention.
+    if (serialEntries.length) {
+      const b = await ensureBrowser();
+      for (const entry of serialEntries) {
+        const rec = await runBrowserJob(b, { test: entry.test, vpName: entry.vpName, gameDir, relGame, origin, milestone, gpu, fileUrl });
+        if (!rec.pass) failed++;
+        orderedResults[entry.idx] = rec;
+      }
     }
   }
 
-  await browser.close();
-  server.close();
-  report.finished = new Date().toISOString();
+  if (browser) await browser.close();
+  if (server) server.close();
+  const report = {
+    game: relGame,
+    milestone,
+    started: new Date(suiteStarted).toISOString(),
+    finished: new Date().toISOString(),
+    wallMs: Date.now() - suiteStarted,
+    gpu,
+    fileUrl,
+    workers: effectiveWorkers,
+    parallelTests: effectiveWorkers > 1 ? parallelBrowserCount : 0,
+    serialTests: effectiveWorkers > 1 ? serialBrowserCount : (parallelBrowserCount + serialBrowserCount),
+    tests: orderedResults,
+  };
   report.passed = report.tests.length - failed;
   report.failed = failed;
   fs.mkdirSync(repDir, { recursive: true });
@@ -469,9 +618,14 @@ export async function runSuite({ gameDir, testDir, milestone = 'latest', viewpor
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const a = parseArgs(process.argv.slice(2));
-  const gameDir = a.target === 'smoke' ? path.join(HERE, 'smoke') : path.resolve(ROOT, a.target);
-  const { ok } = await runSuite({ gameDir, testDir: path.join(gameDir, 'tests'), milestone: a.milestone, viewport: a.viewport, only: a.only, file: a.file, headed: a.headed, gallery: a.gallery,
-    gpu: a.gpu, fileUrl: a.fileUrl, slow: a.slow, clean: a.clean });
-  process.exit(ok ? 0 : 1);
+  (async () => {
+    const a = parseArgs(process.argv.slice(2));
+    const gameDir = a.target === 'smoke' ? path.join(HERE, 'smoke') : path.resolve(ROOT, a.target);
+    const { ok } = await runSuite({ gameDir, testDir: path.join(gameDir, 'tests'), milestone: a.milestone, viewport: a.viewport, only: a.only, file: a.file, headed: a.headed, gallery: a.gallery,
+      gpu: a.gpu, fileUrl: a.fileUrl, slow: a.slow, clean: a.clean, workers: a.workers });
+    process.exit(ok ? 0 : 1);
+  })().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
 }

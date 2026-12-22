@@ -4740,15 +4740,15 @@ async function measureAudio(build, seconds, o = {}) {
   const rate = o.rate || 22050, OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const oc = new OC(2, Math.ceil(rate * seconds), rate), made = build(oc, oc.destination);
   const buf = await oc.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length;
-  let peak = 0, mid = 0, side = 0, run = 0, longest = 0; const secs = [];
+  let peak = 0, mid = 0, side = 0, run = 0, longest = 0, clipped = 0; const secs = [];
   for (let s = 0; s * rate < n; s++) {
     const end = Math.min(n, (s + 1) * rate); let e = 0;
-    for (let i = s * rate; i < end; i++) { const a = (L[i] + R[i]) / 2, d = (L[i] - R[i]) / 2, p = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (p > peak) peak = p; e += a * a; side += d * d; }
+    for (let i = s * rate; i < end; i++) { const a = (L[i] + R[i]) / 2, d = (L[i] - R[i]) / 2, p = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (p > peak) peak = p; if (p >= 0.9999) clipped++; e += a * a; side += d * d; }
     mid += e; const r = Math.sqrt(e / (end - s * rate)); secs.push(+r.toFixed(5));
     if (r < 0.001) { run++; longest = Math.max(longest, run); } else run = 0;
   }
   const rms = Math.sqrt(mid / n), db = (x) => +(20 * Math.log10(Math.max(x, 1e-9))).toFixed(1);
-  const res = { seconds, peak: +peak.toFixed(4), rms: +rms.toFixed(4), peakDb: db(peak), rmsDb: db(rms), longestSilence: longest, stereo: +(Math.sqrt(side / n) / (rms || 1)).toFixed(3), secs, built: typeof made === 'function' ? made() : made };
+  const res = { seconds, peak: +peak.toFixed(4), clipped, rms: +rms.toFixed(4), peakDb: db(peak), rmsDb: db(rms), longestSilence: longest, stereo: +(Math.sqrt(side / n) / (rms || 1)).toFixed(3), secs, built: typeof made === 'function' ? made() : made };
   if (o.wav) {
     const bytes = new Uint8Array(44 + n * 4), v = new DataView(bytes.buffer), str = (at, s) => { for (let i = 0; i < s.length; i++) bytes[at + i] = s.charCodeAt(i); };
     str(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 4, true);
@@ -4855,8 +4855,8 @@ function cueAt(name, o, t, jit) {   // schedules one cue on whatever AU holds ri
   CUE_BUS = bus.inNode;
   try { playCue(name, o, t); } finally { CUE_BUS = prevBus; }
 }
-// Renders one piece, one scene, one cue ('cue:place'), or a full staggered 6-cue climax mix ('mix:<era id>') through the
-// full master + reverb + limiter + soft ceiling chain as heard by the player.
+// Renders one piece, one scene, one cue ('cue:place'), or a full staggered climax mix ('mix:<era id>') matching
+// live doPlace() choreography (including ventSpawn +0.14 s and boil +0.34 s) through master + reverb + limiter + soft ceiling.
 async function audioRender(name, seconds = 30, wantWav = false, opt = {}) {
   const lv = { ...defaultSave().settings, ...opt };
   const chain = (oc, dest) => {   // master gain, then the limiter, then (for a probe) a high-pass standing in for a small speaker
@@ -4887,27 +4887,42 @@ async function audioRender(name, seconds = 30, wantWav = false, opt = {}) {
   }, seconds, { wav: wantWav });
   if (name.startsWith('mix:')) {
     const id = name.slice(4);
+    const mixCues = [
+      { name: 'place', offset: 0 },
+      { name: 'clear', offset: 0.04 },
+      { name: 'vent', offset: 0.14 },
+      { name: 'tufa', offset: 0.14 },
+      { name: 'ventSpawn', offset: 0.14 },
+      { name: 'heat', offset: 0.28 },
+      { name: 'bonus', offset: 0.28 },
+      { name: 'boil', offset: 0.34 },
+      { name: 'era', offset: 0.48 },
+      { name: 'ach', offset: 0.48 },
+    ];
     return measureAudio((oc, dest) => {
       const mix = chain(oc, dest), still = { f: 1, g: 1, o: 0, pan: 0 };
       const kit2 = makeAudioKit(oc, mix, { seed: 11, music: lv.musicVol, ambience: lv.ambVol });
       kit2.music.intensity(1);
       kit2.music.play(SCORES[id], { at: 0, fade: 0.05 }); kit2.amb.set('heat', 1); kit2.amb.play(SCENES['bath-' + id], { at: 0, fade: 0.05 }); kit2.scheduleUntil(seconds);
       withAU(oc, mix, () => {
-        // Real staggered 6-cue milestone stress burst (place 0 -> clear +40 -> vent+tufa +140 -> heat+bonus +280 -> era+ach +480 ms, W6-S5-02 / W6-S6-03)
+        // Real staggered milestone stress burst matching live doPlace() choreography (W6-S5-02 / W6-S6-02 / W6-S6-03):
+        // place 0 -> clear +40 -> vent+tufa+ventSpawn +140 -> heat+bonus +280 -> boil +340 -> era+ach +480 ms
         for (let t = 2; t < seconds - 2; t += 3) {
           cueAt('place', { n: 9 }, t, still);
           cueAt('clear', { G: 4, heat: 12, run: 3 }, t + 0.04, still);
           cueAt('vent', {}, t + 0.14, still);
           cueAt('tufa', {}, t + 0.14, still);
+          cueAt('ventSpawn', {}, t + 0.14, still);
           cueAt('heat', { tier: 4 }, t + 0.28, still);
           cueAt('bonus', {}, t + 0.28, still);
+          cueAt('boil', {}, t + 0.34, still);
           cueAt('era', {}, t + 0.48, still);
           cueAt('ach', {}, t + 0.48, still);
         }
         cueAt('win', {}, seconds / 2, still);
         cueAt('place', { n: 4 }, seconds / 2, still);
       });
-      return () => kit2.music.info();
+      return () => ({ ...kit2.music.info(), climaxCues: mixCues.map(c => ({ ...c })) });
     }, seconds, { wav: wantWav });
   }
   throw new Error('unknown sound ' + name);
