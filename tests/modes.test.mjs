@@ -200,11 +200,12 @@ export const tests = [
       t.expect(ovEraD.startsWith('Era of the Day: '), 'Daily results header names Era of the Day: ' + ovEraD);
       t.expect(/Era of the Day/.test(ovStatsD) && /Silver \(5,500\+\)/.test(ovStatsD) && /Pure Soak/.test(ovStatsD) && !/Era reached/.test(ovStatsD), 'Daily results show Era of the Day, Silver par, Pure Soak badge, and no Era reached: ' + ovStatsD);
 
-      // Using a hint forfeits the Pure Soak badge
+      // Using a hint forfeits the Pure Soak badge (trigger Hint on a playable tray first — doomed 0-undo trays stay protected per W6-S3-04)
       await t.game('newGame', { mode: 'daily', date: '2026-11-14' });
-      await t.game('setState', { board: full.slice(), tray: [{ id: 'o1' }, { id: 'o9' }, { id: 'o9' }], score: 2600, placed: 10, undosUsed: 0, hintsUsed: 0 });
+      await t.game('setState', { board: EMPTY(), tray: [{ id: 'o1' }, { id: 'o1' }, { id: 'o1' }], score: 2600, placed: 10, undosUsed: 0, hintsUsed: 0, hintRound: -1, round: 5 });
       const hr = await t.game('act', 'hint');
       t.expect(hr.ok, 'Daily hint works');
+      await t.game('setState', { board: full.slice(), tray: [{ id: 'o1' }, { id: 'o9' }, { id: 'o9' }], score: 2600, placed: 10, undosUsed: 0 });
       await t.game('act', 'place', 0, 0, 0);
       await t.page.waitForFunction(() => window.__game.getState().scene === 'over', null, { timeout: 4000 });
       const ovStatsD2 = await t.page.textContent('#ov-stats');
