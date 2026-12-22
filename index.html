@@ -12325,6 +12325,7 @@ function commitPendingEnd(pe = S?.pendingEnd, showLive = false) {
     L.recentScore = pe.score;
     L.recentIdx = SAVE.recentOwners?.[pe.mode + ':' + op.diff]?.indexOf(L.id) ?? -1;
   }
+  if (UI.tip && !UI.tip.modeOnly && (UI.tip.placed >= 3 || UI.tip.shown.size >= 3)) tipEnd(false);
   return true;
 }
 function endGame(res) {
@@ -14097,6 +14098,7 @@ function showScene(name, restoreEl = null, opts = null) {
   if (name !== 'game') {
     if (pauseChain || subScenes.includes(name)) suspendNotices(true);
     else {
+      if ((name === 'title' || (name === 'over' && !S.pendingEnd)) && UI.tip && !UI.tip.modeOnly && UI.tip.shown.size >= 4) tipEnd(false);
       if (UI.tip && UI.tip.timer) { clearTimeout(UI.tip.timer); UI.tip.timer = 0; UI.tip.endsAt = 0; }
       clearSuspendedNotices(); clearGoalToasts(); hideToast();
     }
