@@ -17,8 +17,30 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..');
-const INVENTORY_PATH = 'C:/HSAR Games/_game_pipeline/runs/_portfolio-2026-12-12/boards/block-puzzle.json';
-const INVENTORY = JSON.parse(fs.readFileSync(INVENTORY_PATH, 'utf8'));
+const DEFAULT_INVENTORY = [
+  { id: 'classic', label: 'Classic', metric: 'points', min: 1, max: 10000000, dimensions: { difficulty: ['relaxed', 'standard', 'master'] } },
+  { id: 'springs', label: 'Springs', metric: 'points', min: 1, max: 10000000, dimensions: { difficulty: ['relaxed', 'standard', 'master'] } },
+  { id: 'daily', label: 'Daily Soak', metric: 'points', min: 1, max: 10000000, dimensions: { date: 'date' } },
+  {
+    id: 'trail', label: 'Spring Trail', metric: 'stars', min: 1, max: 3,
+    dimensions: {
+      level: [
+        'display-spring', 'hale-bathhouse', 'maurice-spring-fountain', 'buckstaff-bathhouse',
+        'fordyce-bathhouse', 'superior-bathhouse', 'quapaw-bathhouse', 'ozark-bathhouse',
+        'lamar-bathhouse', 'grand-promenade', 'tufa-terrace-trail', 'thermal-water-cascade',
+        'valley-of-vapors', 'boiling-springs', 'four-principal-springs', 'hot-springs-creek',
+        'noble-fountain', 'thrust-faults', 'bigfork-chert', 'bicarbonate-water',
+        'tufa-stone', 'boltwoods-waters', 'gallons-a-day', 'forty-seven-springs',
+      ],
+    },
+  },
+];
+const INVENTORY_PATH = process.env.HSG_WORKSPACE
+  ? path.join(process.env.HSG_WORKSPACE, '_game_pipeline', 'runs', '_portfolio-2026-12-12', 'boards', 'block-puzzle.json')
+  : '';
+const INVENTORY = INVENTORY_PATH && fs.existsSync(INVENTORY_PATH)
+  ? JSON.parse(fs.readFileSync(INVENTORY_PATH, 'utf8'))
+  : DEFAULT_INVENTORY;
 const KEY = 'hs-thermal-blocks-v1';
 const CHANNEL = 'hsg-scores-v1';
 const GAME = 'block-puzzle';
